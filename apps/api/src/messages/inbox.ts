@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, Header, HttpCode, NotFoundException, Param, Put, Query, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Header, HttpCode, NotFoundException, Param, ParseUUIDPipe, Put, Query, Req, UseGuards } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { Database } from '../database';
 import { Fields, flag, object, positiveInt, text } from '../input';
@@ -21,7 +21,11 @@ export class MessageInboxController {
 
   @Get()
   @Header('Cache-Control', 'private, no-store')
-  async list(@Req() req: MemberRequest, @Query() query: Fields) {
+  async list(
+    @Req() req: MemberRequest,
+    @Query() query: Fields,
+    @Query('memberId', new ParseUUIDPipe({ version: '4', optional: true })) memberId?: string,
+  ) {
     const folder = query.folder ?? 'all';
     if (!['all', 'unread', 'archive'].some(value => value === folder)) throw new BadRequestException('Unknown inbox folder.');
     const before = cursor(query.before);
@@ -45,6 +49,7 @@ export class MessageInboxController {
       ), page AS (
         SELECT * FROM threads
         WHERE archived = ${folder === 'archive'}
+          ${memberId ? Prisma.sql`AND member_id = ${memberId}::uuid` : Prisma.empty}
           ${orderId ? Prisma.sql`AND order_id = ${orderId}` : Prisma.empty}
           ${requestId ? Prisma.sql`AND request_id = ${requestId}` : Prisma.empty}
           ${listingId ? Prisma.sql`AND listing_id = ${listingId}` : Prisma.empty}

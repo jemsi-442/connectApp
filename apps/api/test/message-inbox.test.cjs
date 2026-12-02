@@ -38,6 +38,10 @@ test('one inbox keeps Friends and separate jobs distinct, with participant-only 
   const all = await list();
   assert.equal(all.items.length, 3);
   assert.equal(all.unreadThreads, 2);
+  const withProvider = '?memberId=' + identities[1].memberId;
+  assert.deepEqual(await list(withProvider), all);
+  assert.deepEqual((await list(withProvider, outsider)).items, []);
+  assert.deepEqual(await list('?memberId=' + randomUUID()), { items: [], nextCursor: null, unreadThreads: 2 });
   const friends = all.items.find(row => row.kind === 'FRIENDS');
   assert.equal(friends.requestId, undefined);
   assert.equal(friends.firstUnreadMessageId, dm.id);
@@ -88,7 +92,7 @@ test('one inbox keeps Friends and separate jobs distinct, with participant-only 
   assert.deepEqual([...preview.items, ...tail.items], all.items);
   await request(inbox + '?folder=oops', { token: customer, expected: 400 });
   await request(inbox + '?before=oops', { token: customer, expected: 400 });
-  for (const invalid of ['orderId=0', 'requestId=invalid', 'orderId=2147483648', 'requestId=1&orderId=1']) {
+  for (const invalid of ['memberId=Jamie', 'memberId=', 'orderId=0', 'requestId=invalid', 'orderId=2147483648', 'requestId=1&orderId=1']) {
     await request(inbox + '?' + invalid, { token: customer, expected: 400 });
   }
   assert.deepEqual(await list('', outsider), { items: [], nextCursor: null, unreadThreads: 0 });
@@ -102,6 +106,7 @@ test('one inbox keeps Friends and separate jobs distinct, with participant-only 
   assert.deepEqual((await list('?folder=archive')).items, [{ ...service, archived: true }]);
   assert.deepEqual((await list('?q=route_A')).items, []);
   assert.deepEqual((await list('?folder=archive&q=route_A')).items, [{ ...oldHit, archived: true }]);
+  assert.deepEqual((await list(withProvider + '&folder=archive&q=route_A')).items, [{ ...oldHit, archived: true }]);
   assert.equal((await list()).unreadThreads, 1);
   assert.equal((await list('', provider)).items.length, 3);
   await archive('service', next.id, customer, false);

@@ -51,6 +51,7 @@ test('listing inquiries isolate buyers and preserve participant history after wi
   assert.equal(preview.kind, 'ASSET');
   assert.equal(preview.firstUnreadMessageId, first.id);
   const forListing = '?listingId=' + listingId;
+  assert.deepEqual((await inbox(seller, forListing + '&memberId=' + buyerProfile.memberId)).items, [preview]);
   assert.deepEqual(await inbox(seller, forListing), unread);
   assert.deepEqual((await inbox(buyer, forListing)).items.map(item => item.conversationId), [first.conversationId]);
   assert.deepEqual((await inbox(other, '?listingId=' + otherListingId)).items, []);

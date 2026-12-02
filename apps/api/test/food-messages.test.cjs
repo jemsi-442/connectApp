@@ -14,7 +14,7 @@ const archive = (token, id, expected = 204) => put('/me/messages/food/' + id + '
 
 test('food chat keeps order receipts distinct and scopes inbox, replies and read state to participants', async t => {
   const [buyer, merchant, other] = await Promise.all([member(), member(), member()]);
-  const [buyerProfile, merchantProfile] = await Promise.all([[buyer, 'Alex'], [merchant, 'Maya'], [other, 'Jamie']]
+  const [buyerProfile, merchantProfile] = await Promise.all([[buyer, 'Alex'], [merchant, 'Maya'], [other, 'Alex']]
     .map(([token, displayName]) => put('/me', token, { displayName })));
   const storePath = '/me/food/restaurants/' + randomUUID();
   const name = 'Kisiwa Kitchen';
@@ -53,6 +53,9 @@ test('food chat keeps order receipts distinct and scopes inbox, replies and read
   assert.deepEqual(found.items[2], { kind: 'FOOD', orderId: one.id, restaurantName: name, member: buyerProfile,
     latestMessage: { ...first, sentByMe: false }, unreadCount: 1, firstUnreadMessageId: first.id, archived: false });
   const receipt = '?orderId=' + one.id;
+  const buyerOrders = await inbox(merchant, '?memberId=' + buyerProfile.memberId);
+  assert.deepEqual(buyerOrders.items.map(item => item.orderId), [two.id, one.id]);
+  assert.equal(buyerOrders.unreadThreads, 3);
   assert.deepEqual(await inbox(merchant, receipt + '&folder=unread&q=kIsIwA'), {
     items: [found.items[2]], nextCursor: null, unreadThreads: 3,
   });
