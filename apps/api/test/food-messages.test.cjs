@@ -70,6 +70,9 @@ test('food chat keeps order receipts distinct and scopes inbox, replies and read
   await remove(storePath, merchant);
   await put('/me/food/incoming-orders/' + one.id + '/status', merchant, { status: 'REJECTED' });
   const reply = await send(one, merchant, 'We ran out of rice.', key);
+  const bell = await inbox(merchant, '?q=ring%20the%20bell');
+  assert.deepEqual(bell.items.map(m => m.latestMessage.id), [reply.id]);
+  assert.deepEqual((await inbox(other, '?q=ring%20the%20bell')).items, []);
   const last = await request(chat(one.id) + '?limit=1', { token: merchant });
   assert.equal(last.viewerRole, 'MERCHANT');
   assert.deepEqual(last.member, buyerProfile);

@@ -1,18 +1,23 @@
 import { Prisma } from '@prisma/client';
 
+function matchesMessage(query?: string) {
+  return query ? Prisma.sql`bool_or(strpos(lower(m.text), lower(${query})) > 0)` : Prisma.sql`false`;
+}
+
 // Apply inbox filters only after finding each conversation's latest message.
-export function friendsThreads(uid: string) {
+export function friendsThreads(uid: string, query?: string) {
   return Prisma.sql`
     WITH activity AS (
-      SELECT recipient_uid AS peer, id, false AS unread FROM direct_messages WHERE sender_uid = ${uid}
+      SELECT recipient_uid AS peer, id, text, false AS unread FROM direct_messages WHERE sender_uid = ${uid}
       UNION ALL
-      SELECT sender_uid, id, read_at IS NULL FROM direct_messages WHERE recipient_uid = ${uid}
+      SELECT sender_uid, id, text, read_at IS NULL FROM direct_messages WHERE recipient_uid = ${uid}
     ), grouped AS (
-      SELECT peer, max(id) AS latest, count(*) FILTER (WHERE unread)::int AS unread_count
-      FROM activity GROUP BY peer
+      SELECT peer, max(id) AS latest, count(*) FILTER (WHERE unread)::int AS unread_count,
+        ${matchesMessage(query)} AS message_match
+      FROM activity m GROUP BY peer
     )
     SELECT 'FRIENDS'::text AS kind, m.id, m.text, m.created_at, (m.sender_uid = ${uid}) AS sent_by_me,
-      p.member_id, p.display_name, t.unread_count,
+      p.member_id, p.display_name, t.unread_count, t.message_match,
       CASE WHEN m.sender_uid = ${uid} THEN m.sender_archived ELSE m.recipient_archived END AS archived,
       NULL::int AS request_id, NULL::text AS service_name, NULL::text AS provider_name,
       NULL::int AS conversation_id, NULL::int AS listing_id, NULL::text AS listing_title,
@@ -20,7 +25,7 @@ export function friendsThreads(uid: string) {
     FROM grouped t JOIN profiles p ON p.firebase_uid = t.peer JOIN direct_messages m ON m.id = t.latest`;
 }
 
-export function serviceThreads(uid: string) {
+export function serviceThreads(uid: string, query?: string) {
   return Prisma.sql`
     WITH participating AS (
       SELECT r.id, r.customer_uid, p.owner_uid, r.service_name, r.provider_name
@@ -28,11 +33,12 @@ export function serviceThreads(uid: string) {
       WHERE r.customer_uid = ${uid} OR p.owner_uid = ${uid}
     ), grouped AS (
       SELECT m.request_id, max(m.id) AS latest,
-        count(*) FILTER (WHERE m.unread AND m.sender_uid <> ${uid})::int AS unread_count
+        count(*) FILTER (WHERE m.unread AND m.sender_uid <> ${uid})::int AS unread_count,
+        ${matchesMessage(query)} AS message_match
       FROM service_messages m JOIN participating r ON r.id = m.request_id GROUP BY m.request_id
     )
     SELECT 'SERVICE'::text AS kind, m.id, m.text, m.created_at AT TIME ZONE 'UTC' AS created_at,
-      (m.sender_uid = ${uid}) AS sent_by_me, peer.member_id, peer.display_name, t.unread_count,
+      (m.sender_uid = ${uid}) AS sent_by_me, peer.member_id, peer.display_name, t.unread_count, t.message_match,
       CASE WHEN m.sender_uid = ${uid} THEN m.sender_archived ELSE m.recipient_archived END AS archived,
       r.id AS request_id, r.service_name, r.provider_name,
       NULL::int AS conversation_id, NULL::int AS listing_id, NULL::text AS listing_title,
@@ -41,18 +47,19 @@ export function serviceThreads(uid: string) {
     JOIN profiles peer ON peer.firebase_uid = CASE WHEN r.customer_uid = ${uid} THEN r.owner_uid ELSE r.customer_uid END`;
 }
 
-export function assetThreads(uid: string) {
+export function assetThreads(uid: string, query?: string) {
   return Prisma.sql`
     WITH participating AS (
       SELECT id, listing_id, listing_title, CASE WHEN buyer_uid = ${uid} THEN seller_uid ELSE buyer_uid END AS peer
       FROM asset_conversations WHERE buyer_uid = ${uid} OR seller_uid = ${uid}
     ), grouped AS (
       SELECT m.conversation_id, max(m.id) AS latest,
-        count(*) FILTER (WHERE m.unread AND m.sender_uid <> ${uid})::int AS unread_count
+        count(*) FILTER (WHERE m.unread AND m.sender_uid <> ${uid})::int AS unread_count,
+        ${matchesMessage(query)} AS message_match
       FROM asset_messages m JOIN participating c ON c.id = m.conversation_id GROUP BY m.conversation_id
     )
     SELECT 'ASSET'::text AS kind, m.id, m.text, m.created_at, (m.sender_uid = ${uid}) AS sent_by_me,
-      p.member_id, p.display_name, t.unread_count,
+      p.member_id, p.display_name, t.unread_count, t.message_match,
       CASE WHEN m.sender_uid = ${uid} THEN m.sender_archived ELSE m.recipient_archived END AS archived,
       NULL::int AS request_id, NULL::text AS service_name, NULL::text AS provider_name,
       c.id AS conversation_id, c.listing_id, c.listing_title,
@@ -61,18 +68,19 @@ export function assetThreads(uid: string) {
     JOIN profiles p ON p.firebase_uid = c.peer`;
 }
 
-export function foodThreads(uid: string) {
+export function foodThreads(uid: string, query?: string) {
   return Prisma.sql`
     WITH participating AS (
       SELECT id, restaurant_name, CASE WHEN buyer_uid = ${uid} THEN merchant_uid ELSE buyer_uid END AS peer
       FROM food_orders WHERE buyer_uid = ${uid} OR merchant_uid = ${uid}
     ), grouped AS (
       SELECT m.order_id, max(m.id) AS latest,
-        count(*) FILTER (WHERE m.unread AND m.sender_uid <> ${uid})::int AS unread_count
+        count(*) FILTER (WHERE m.unread AND m.sender_uid <> ${uid})::int AS unread_count,
+        ${matchesMessage(query)} AS message_match
       FROM food_messages m JOIN participating o ON o.id = m.order_id GROUP BY m.order_id
     )
     SELECT 'FOOD'::text AS kind, m.id, m.text, m.created_at, (m.sender_uid = ${uid}) AS sent_by_me,
-      p.member_id, p.display_name, t.unread_count,
+      p.member_id, p.display_name, t.unread_count, t.message_match,
       CASE WHEN m.sender_uid = ${uid} THEN m.sender_archived ELSE m.recipient_archived END AS archived,
       NULL::int AS request_id, NULL::text AS service_name, NULL::text AS provider_name,
       NULL::int AS conversation_id, NULL::int AS listing_id, NULL::text AS listing_title,

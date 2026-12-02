@@ -577,13 +577,13 @@ Blocking either participant, withdrawing or deleting the listing, or deactivatin
 | `GET /me/messages?folder=all` | Show active threads, most recent message first |
 | `GET /me/messages?folder=unread` | Show active threads with incoming unread messages |
 | `GET /me/messages?folder=archive` | Show threads you archived |
-| `GET /me/messages?q=Brightline&limit=10` | Search participant display names, service names, provider names, listing titles and restaurant names in the selected folder |
+| `GET /me/messages?q=Brightline&limit=10` | Search message text, participant display names, service names, provider names, listing titles and restaurant names in the selected folder |
 | `PUT /me/messages/:kind/:messageId/archive` | Send `{"archived":true}` to archive or `{"archived":false}` to restore (HTTP 204) |
 | `PUT /me/services/conversations/:id/read/:messageId` | Mark incoming service messages through a displayed message as read (HTTP 204) |
 
 Each item includes `kind` (`FRIENDS`, `SERVICE`, `ASSET` or `FOOD`), the other member's public ID and display name, `latestMessage`, `unreadCount` and `archived`. A service item also includes `requestId`, `serviceName` and `providerName`. A food item includes `orderId` and `restaurantName`. Open the order conversation by `orderId`. An asset item includes `conversationId`, `listingId` and `listingTitle`. Open its history by `conversationId`. Open a Friends conversation by `member.memberId` or a service conversation by `requestId`. The response's `unreadThreads` badge counts unarchived threads with unread incoming messages across the entire inbox, even when a search returns an empty page.
 
-The default folder is `all`. Search is a case-insensitive literal substring. Use the returned `nextCursor` as `before` with the same folder and search. Ordering uses the latest message's UTC timestamp, source and message ID for deterministic ties. Page sizes range from 1 to 50 (default 20).
+The default folder is `all`. Search matches a case-insensitive literal substring anywhere in the conversation, including earlier messages from either participant. Each matching thread appears once and shows its latest message. Use the returned `nextCursor` as `before` with the same folder and search. Ordering uses the latest message's UTC timestamp, source and message ID for deterministic ties. Page sizes range from 1 to 50 (default 20).
 
 For archive writes, use lowercase `friends`, `service`, `asset` or `food` and the `latestMessage.id` from the displayed item. Archiving affects only your view and preserves unread state. A newer incoming or outgoing message returns the conversation to the active inbox. Retrying an older archive action cannot hide that new activity. An unrelated member's message returns HTTP 404. The original Friends inbox route retains its full Friends-only listing.
 

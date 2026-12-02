@@ -29,18 +29,18 @@ export class MessageInboxController {
     const q = query.q === undefined ? undefined : text(query.q, 'conversation search', 120);
     const rows = await this.db.$queryRaw<((ThreadRow | { id: null }) & { unread_threads: number })[]>`
       WITH threads AS (
-        SELECT * FROM (${friendsThreads(req.uid)}) friends
+        SELECT * FROM (${friendsThreads(req.uid, q)}) friends
         UNION ALL
-        SELECT * FROM (${serviceThreads(req.uid)}) services
+        SELECT * FROM (${serviceThreads(req.uid, q)}) services
         UNION ALL
-        SELECT * FROM (${assetThreads(req.uid)}) assets
+        SELECT * FROM (${assetThreads(req.uid, q)}) assets
         UNION ALL
-        SELECT * FROM (${foodThreads(req.uid)}) food
+        SELECT * FROM (${foodThreads(req.uid, q)}) food
       ), page AS (
         SELECT * FROM threads
         WHERE archived = ${folder === 'archive'}
           ${folder === 'unread' ? Prisma.sql`AND unread_count > 0` : Prisma.empty}
-          ${q ? Prisma.sql`AND (strpos(lower(display_name), lower(${q})) > 0
+          ${q ? Prisma.sql`AND (message_match OR strpos(lower(display_name), lower(${q})) > 0
                               OR strpos(lower(service_name), lower(${q})) > 0
                               OR strpos(lower(restaurant_name), lower(${q})) > 0
                               OR strpos(lower(listing_title), lower(${q})) > 0

@@ -32,7 +32,7 @@ test('one inbox keeps Friends and separate jobs distinct, with participant-only 
   await request(inbox, { expected: 401 });
   assert.deepEqual(await list(), { items: [], nextCursor: null, unreadThreads: 0 });
   const dm = await direct();
-  const first = await send(a.id, provider, 'First message');
+  const first = await send(a.id, provider, 'First message: route_A');
   const next = await send(a.id, provider, 'Second message');
   const other = await send(b.id, customer, 'Another job');
   const all = await list();
@@ -53,6 +53,13 @@ test('one inbox keeps Friends and separate jobs distinct, with participant-only 
   assert.equal((await list('?q=brightLINE')).items.length, 2);
   assert.equal((await list('?q=wi-fi')).items.length, 2);
   assert.equal((await list('?q=Jamie')).items.length, 3);
+  assert.deepEqual((await list('?q=FROM%20friends')).items, [friends]);
+  assert.deepEqual((await list('?q=route_A&folder=unread')).items, [service]);
+  assert.deepEqual((await list('?q=_')).items, [service]);
+  assert.deepEqual((await list('?q=route_A', outsider)).items, []);
+  const matchPage = await list('?q=message&limit=1');
+  assert.deepEqual(matchPage.items, [service]);
+  assert.equal(matchPage.nextCursor, null);
   assert.deepEqual(await list('?q=%25'), { items: [], unreadThreads: 2, nextCursor: null });
   const preview = await list('?limit=1');
   const tail = await list('?before=' + encodeURIComponent(preview.nextCursor));
@@ -68,6 +75,8 @@ test('one inbox keeps Friends and separate jobs distinct, with participant-only 
   await archive('service', next.id, customer, true);
   await archive('service', next.id, customer, true);
   assert.deepEqual((await list('?folder=archive')).items, [{ ...service, archived: true }]);
+  assert.deepEqual((await list('?q=route_A')).items, []);
+  assert.deepEqual((await list('?folder=archive&q=route_A')).items, [{ ...service, archived: true }]);
   assert.equal((await list()).unreadThreads, 1);
   assert.equal((await list('', provider)).items.length, 3);
   await archive('service', next.id, customer, false);

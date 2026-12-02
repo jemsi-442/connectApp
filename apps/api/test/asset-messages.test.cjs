@@ -60,6 +60,9 @@ test('listing inquiries isolate buyers and preserve participant history after wi
   assert.equal((await inbox(seller, '?folder=unread')).items.find(m => m.conversationId === first.conversationId).unreadCount, 1);
   assert.equal((await inbox(seller, '?folder=archive')).items.length, 0);
   const latest = await reply(seller, 'Friday works.');
+  const visit = await inbox(buyer, '?q=visit');
+  assert.deepEqual(visit.items.map(m => m.latestMessage.id), [latest.id]);
+  assert.deepEqual((await inbox(other, '?q=visit')).items, []);
   await read(seller, followUp.id);
   assert.equal((await inbox(seller)).unreadThreads, 2);
 
