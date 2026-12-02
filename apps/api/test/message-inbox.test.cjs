@@ -47,6 +47,14 @@ test('one inbox keeps Friends and separate jobs distinct, with participant-only 
   assert.equal(friends.firstUnreadMessageId, dm.id);
   assert.deepEqual(friends.member, identities[1]);
   assert.deepEqual(friends.latestMessage, { ...dm, sentByMe: false });
+  assert.deepEqual(await list(withProvider + '&kind=FRIENDS&q=Jamie'), { items: [friends], nextCursor: null, unreadThreads: 2 });
+  const serviceHead = await list('?kind=SERVICE&limit=1');
+  assert.ok(serviceHead.nextCursor);
+  const serviceTail = await list('?kind=SERVICE&limit=1&before=' + encodeURIComponent(serviceHead.nextCursor));
+  assert.deepEqual([...serviceHead.items, ...serviceTail.items], all.items.filter(row => row.kind === 'SERVICE'));
+  assert.equal(serviceTail.nextCursor, null);
+  assert.deepEqual(await list('?kind=FOOD'), { items: [], nextCursor: null, unreadThreads: 2 });
+  await request(inbox + '?kind=UNKNOWN', { token: customer, expected: 400 });
   const service = all.items.find(row => row.requestId === a.id);
   assert.equal(service.serviceName, 'Wi-Fi setup');
   assert.equal(service.providerName, 'Brightline');
@@ -104,6 +112,7 @@ test('one inbox keeps Friends and separate jobs distinct, with participant-only 
   await archive('service', next.id, customer, true);
   await archive('service', next.id, customer, true);
   assert.deepEqual((await list('?folder=archive')).items, [{ ...service, archived: true }]);
+  assert.deepEqual((await list('?folder=archive&kind=FRIENDS')).items, []);
   assert.deepEqual((await list('?q=route_A')).items, []);
   assert.deepEqual((await list('?folder=archive&q=route_A')).items, [{ ...oldHit, archived: true }]);
   assert.deepEqual((await list(withProvider + '&folder=archive&q=route_A')).items, [{ ...oldHit, archived: true }]);

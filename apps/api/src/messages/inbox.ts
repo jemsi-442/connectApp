@@ -3,7 +3,7 @@ import { Prisma } from '@prisma/client';
 import { Database } from '../database';
 import { Fields, flag, object, positiveInt, text } from '../input';
 import { MemberGuard, MemberRequest } from '../member-guard';
-import { assetThreads, foodThreads, friendsThreads, preview, serviceThreads, ThreadRow } from './threads';
+import { assetThreads, foodThreads, friendsThreads, preview, serviceThreads, threadKinds, ThreadRow } from './threads';
 
 function cursor(value: unknown) {
   if (value === undefined) return;
@@ -28,6 +28,8 @@ export class MessageInboxController {
   ) {
     const folder = query.folder ?? 'all';
     if (!['all', 'unread', 'archive'].some(value => value === folder)) throw new BadRequestException('Unknown inbox folder.');
+    const kind = threadKinds.find(value => value === query.kind);
+    if (query.kind !== undefined && !kind) throw new BadRequestException('Unknown conversation kind.');
     const before = cursor(query.before);
     const limit = query.limit === undefined ? 20 : positiveInt(query.limit, 'limit', 50);
     const q = query.q === undefined ? undefined : text(query.q, 'conversation search', 120);
@@ -49,6 +51,7 @@ export class MessageInboxController {
       ), page AS (
         SELECT * FROM threads
         WHERE archived = ${folder === 'archive'}
+          ${kind ? Prisma.sql`AND kind = ${kind}` : Prisma.empty}
           ${memberId ? Prisma.sql`AND member_id = ${memberId}::uuid` : Prisma.empty}
           ${orderId ? Prisma.sql`AND order_id = ${orderId}` : Prisma.empty}
           ${requestId ? Prisma.sql`AND request_id = ${requestId}` : Prisma.empty}

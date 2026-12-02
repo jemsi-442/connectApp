@@ -606,6 +606,7 @@ Blocking either participant, withdrawing or deleting the listing, or deactivatin
 | `GET /me/messages?folder=all` | Show active threads, most recent message first |
 | `GET /me/messages?folder=unread` | Show active threads with incoming unread messages |
 | `GET /me/messages?folder=archive` | Show threads you archived |
+| `GET /me/messages?kind=FOOD&folder=unread` | Show food order conversations with incoming unread messages |
 | `GET /me/messages?memberId=<uuid>` | Find your conversations with one member across Friends, services, listings and food orders |
 | `GET /me/messages?orderId=42` | Find the conversation for food order 42 |
 | `GET /me/messages?requestId=17` | Find the conversation for service request 17 |
@@ -617,6 +618,8 @@ Blocking either participant, withdrawing or deleting the listing, or deactivatin
 Each item includes `kind` (`FRIENDS`, `SERVICE`, `ASSET` or `FOOD`), the other member's public ID and display name, `latestMessage`, `unreadCount` and `archived`. A service item also includes `requestId`, `serviceName` and `providerName`. A food item includes `orderId` and `restaurantName`. Open the order conversation by `orderId`. An asset item includes `conversationId`, `listingId` and `listingTitle`. Open its history by `conversationId`. Open a Friends conversation by `member.memberId` or a service conversation by `requestId`. The response's `unreadThreads` badge counts unarchived threads with unread incoming messages across the entire inbox, even when a search returns an empty page.
 
 Use the other person's public UUID (`member.memberId` on an inbox item) for `memberId`. You can combine it with `folder`, `q` and one of the numeric filters. For example, a seller can use `?listingId=23&memberId=<buyer-uuid>` to find that buyer's inquiry.
+
+To show one type of conversation, pass its uppercase `kind` value (`FRIENDS`, `SERVICE`, `ASSET` or `FOOD`). Omit `kind` to include all types. The filter works with the existing folder, search, member and context filters.
 
 Supply at most one of `orderId`, `requestId` or `listingId`, using a positive integer. Each filter works with `folder` and `q`. Sellers can page through separate conversations with each buyer on a listing. Buyers see only their own inquiry. Participants can still find their conversations by listing ID after the seller removes the listing. An empty `items` array means the selected folder contains no matching conversation visible to you.
 

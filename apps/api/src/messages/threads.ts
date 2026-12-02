@@ -94,8 +94,10 @@ export function foodThreads(uid: string, query?: string) {
     JOIN profiles p ON p.firebase_uid = o.peer`;
 }
 
+export const threadKinds = ['FRIENDS', 'SERVICE', 'ASSET', 'FOOD'] as const;
+
 export type ThreadRow = {
-  kind: 'FRIENDS' | 'SERVICE' | 'ASSET' | 'FOOD', id: number, text: string, created_at: Date, sent_by_me: boolean,
+  kind: typeof threadKinds[number], id: number, text: string, created_at: Date, sent_by_me: boolean,
   first_unread_message_id: number | null, matched_message_id: number | null,
   member_id: string, display_name: string, unread_count: number, archived: boolean,
   conversation_id: number | null, listing_id: number | null, listing_title: string | null,

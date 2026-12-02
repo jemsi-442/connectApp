@@ -47,7 +47,7 @@ test('food chat keeps order receipts distinct and scopes inbox, replies and read
   await read(one, merchant, second.id, 404);
   await archive(other, first.id, 404);
 
-  const found = await inbox(merchant, '?folder=unread&q=kIsIwA');
+  const found = await inbox(merchant, '?kind=FOOD&folder=unread&q=kIsIwA');
   assert.equal(found.unreadThreads, 3);
   assert.deepEqual(found.items.map(i => i.orderId), [three.id, two.id, one.id]);
   assert.deepEqual(found.items[2], { kind: 'FOOD', orderId: one.id, restaurantName: name, member: buyerProfile,
