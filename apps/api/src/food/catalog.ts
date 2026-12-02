@@ -22,8 +22,10 @@ function dishTextMatches(search: CatalogFilters['search']) {
   return search ? [{ name: search }, { description: search }, { section: search }] : undefined;
 }
 
-function availableDishes({ price, search }: CatalogFilters) {
-  return { available: true, price, OR: dishTextMatches(search) };
+function availableDishes({ price, search, maxTotalWithDelivery }: CatalogFilters, deliveryFee: Prisma.Decimal) {
+  const budget = maxTotalWithDelivery?.minus(deliveryFee);
+  const lte = budget && price.lte ? Prisma.Decimal.min(budget, price.lte) : budget ?? price.lte;
+  return { available: true, price: { gte: price.gte, lte }, OR: dishTextMatches(search) };
 }
 
 function openIn(area: Area) {
@@ -102,16 +104,17 @@ export class FoodCatalog {
 
   async menu(id: number, input: ReturnType<typeof publicMenuInput>) {
     const { limit, before, after, priceAscending, section } = input;
-    const row = await this.db.foodRestaurant.findFirst({
-      where: { id, ...openIn(input) }, select: { ...restaurantFields, menu: {
-        where: { ...availableDishes(input), section, id: { lt: before }, AND: after ? {
+    const { restaurant, menu } = await this.db.$transaction(async tx => {
+      const restaurant = await tx.foodRestaurant.findFirst({ where: { id, ...openIn(input) }, select: restaurantFields });
+      if (!restaurant) throw new NotFoundException('Restaurant unavailable in this area.');
+      const menu = await tx.foodMenuItem.findMany({
+        where: { restaurantId: id, ...availableDishes(input, restaurant.deliveryFee), section, id: { lt: before }, AND: after ? {
           OR: [{ price: { gt: after.price } }, { price: after.price, id: { gt: after.id } }],
         } : undefined },
         select: dishFields, orderBy: priceAscending ? [{ price: 'asc' }, { id: 'asc' }] : { id: 'desc' }, take: limit + 1,
-      } },
-    });
-    if (!row) throw new NotFoundException('Restaurant unavailable in this area.');
-    const { menu, ...restaurant } = row;
+      });
+      return { restaurant, menu };
+    }, { isolationLevel: 'RepeatableRead' });
     const { items, nextCursor } = page(menu, limit);
     const last = items.at(-1);
     return { restaurant, items, nextCursor: priceAscending && nextCursor && last ? `${last.price.toFixed()}:${last.id}` : nextCursor };
@@ -129,10 +132,11 @@ export class FoodCatalog {
 
   sections(id: number, filters: CatalogFilters) {
     return this.db.$transaction(async tx => {
-      const restaurant = await tx.foodRestaurant.findFirst({ where: { id, ...openIn(filters) }, select: { id: true } });
+      const restaurant = await tx.foodRestaurant.findFirst({ where: { id, ...openIn(filters) }, select: { deliveryFee: true } });
       if (!restaurant) throw new NotFoundException('Restaurant unavailable in this area.');
       const groups = await tx.foodMenuItem.groupBy({
-        by: ['section'], where: { restaurantId: id, ...availableDishes(filters) }, orderBy: { section: 'asc' }, _count: { _all: true },
+        by: ['section'], where: { restaurantId: id, ...availableDishes(filters, restaurant.deliveryFee) },
+        orderBy: { section: 'asc' }, _count: { _all: true },
       });
       return { items: groups.map(group => ({ section: group.section, count: group._count._all })) };
     }, { isolationLevel: 'RepeatableRead' });

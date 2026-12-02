@@ -27,13 +27,13 @@ export function catalogFilters(query: Fields) {
   if (minPrice && maxPrice && minPrice.gt(maxPrice)) {
     throw new BadRequestException('Minimum dish price must be at or below maximum dish price.');
   }
-  return { ...serviceArea(query), search: catalogSearch(query.q), price: { gte: minPrice, lte: maxPrice } };
+  const maxTotalWithDelivery = query.maxTotalWithDelivery === undefined ? undefined : amount(query.maxTotalWithDelivery, 'maximum total with delivery', true);
+  return { ...serviceArea(query), search: catalogSearch(query.q), price: { gte: minPrice, lte: maxPrice }, maxTotalWithDelivery };
 }
 
 export function restaurantListInput(query: Fields) {
   const maxDeliveryFee = query.maxDeliveryFee === undefined ? undefined : amount(query.maxDeliveryFee, 'maximum delivery fee', true);
-  const maxTotalWithDelivery = query.maxTotalWithDelivery === undefined ? undefined : amount(query.maxTotalWithDelivery, 'maximum total with delivery', true);
-  return { ...catalogFilters(query), ...paging(query), maxDeliveryFee, maxTotalWithDelivery };
+  return { ...catalogFilters(query), ...paging(query), maxDeliveryFee };
 }
 
 export function publicMenuInput(query: Fields) {
