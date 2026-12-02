@@ -17,6 +17,14 @@ function menuSection(value: unknown) {
   return value === undefined ? undefined : text(value, 'section', 60);
 }
 
+function deliveredTotal(value: unknown) {
+  // Adding a unit price and delivery fee can produce a 13-digit whole amount.
+  if (typeof value !== 'string' || !/^\d{1,13}(\.\d{1,4})?$/.test(value)) {
+    throw new BadRequestException('Supply a nonnegative total with up to four fractional digits.');
+  }
+  return new Prisma.Decimal(value);
+}
+
 export function ownerMenuInput(query: Fields) {
   return { ...paging(query), search: catalogSearch(query.q), section: menuSection(query.section) };
 }
@@ -27,13 +35,22 @@ export function catalogFilters(query: Fields) {
   if (minPrice && maxPrice && minPrice.gt(maxPrice)) {
     throw new BadRequestException('Minimum dish price must be at or below maximum dish price.');
   }
-  const maxTotalWithDelivery = query.maxTotalWithDelivery === undefined ? undefined : amount(query.maxTotalWithDelivery, 'maximum total with delivery', true);
+  const maxTotalWithDelivery = query.maxTotalWithDelivery === undefined ? undefined : deliveredTotal(query.maxTotalWithDelivery);
   return { ...serviceArea(query), search: catalogSearch(query.q), price: { gte: minPrice, lte: maxPrice }, maxTotalWithDelivery };
 }
 
 export function restaurantListInput(query: Fields) {
+  const sort = query.sort ?? 'newest';
+  if (sort !== 'newest' && sort !== 'total_asc') throw new BadRequestException('Choose newest or total_asc.');
+  if (sort === 'total_asc' && query.before !== undefined) throw new BadRequestException('Use after for total ordering.');
+  let after;
+  if (query.after !== undefined) {
+    const parts = typeof query.after === 'string' ? query.after.split(':') : [];
+    if (sort !== 'total_asc' || parts.length !== 2) throw new BadRequestException('Invalid restaurant cursor.');
+    after = { total: deliveredTotal(parts[0]), id: positiveInt(parts[1], 'restaurant cursor id') };
+  }
   const maxDeliveryFee = query.maxDeliveryFee === undefined ? undefined : amount(query.maxDeliveryFee, 'maximum delivery fee', true);
-  return { ...catalogFilters(query), ...paging(query), maxDeliveryFee };
+  return { ...catalogFilters(query), ...paging(query), maxDeliveryFee, totalAscending: sort === 'total_asc', after };
 }
 
 export function publicMenuInput(query: Fields) {

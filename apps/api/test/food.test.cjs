@@ -3,6 +3,48 @@ const { randomUUID } = require('node:crypto');
 const { test } = require('node:test');
 const { member, request } = require('./http.cjs');
 
+test('restaurant discovery orders matching dishes by delivered total across pages', async t => {
+  const token = await member();
+  const area = randomUUID();
+  const write = (path, body) => request(path, { method: 'PUT', token, body });
+  await write('/me', { displayName: 'Catalog owner' });
+  async function restaurant(name, deliveryFee, dishName, price) {
+    const path = '/me/food/restaurants/' + randomUUID();
+    const store = await write(path, { name, market: 'TZ', area, deliveryFee, open: true });
+    t.after(() => request(path, { method: 'DELETE', token, expected: 204 }));
+    const add = (name, price) => write(path + '/menu/' + randomUUID(),
+      { name, price, section: 'Mains', description: name, available: true });
+    await add(dishName, price);
+    return { id: store.id, add };
+  }
+  const first = await restaurant('Kitchen', '2000', 'Pilau', '3000.0001');
+  await first.add('Soup', '10');
+  const second = await restaurant('Pilau House', '0', 'Vegetables', '5000.0001');
+  const lowest = await restaurant('Lunch box', '0', 'Pilau', '4500');
+  const high = await restaurant('Large orders', '900000000000', 'Pilau', '900000000000.9999');
+  const last = await restaurant('Catering', '999999999999', 'Pilau', '999999999999');
+  const browse = '/food/restaurants?market=TZ&area=' + area;
+  const sorted = browse + '&q=pilau&sort=total_asc';
+  const firstPage = await request(sorted + '&limit=2');
+  assert.deepEqual(firstPage.items.map(r => r.id), [lowest.id, first.id]);
+  assert.equal(firstPage.nextCursor, '5000.0001:' + first.id);
+  const nextPage = await request(sorted + '&limit=1&after=' + encodeURIComponent(firstPage.nextCursor));
+  assert.deepEqual(nextPage.items.map(r => r.id), [second.id]);
+  assert.equal(nextPage.items[0].matchingDish, null);
+  assert.equal(nextPage.nextCursor, '5000.0001:' + second.id);
+  const largePage = await request(sorted + '&limit=1&after=' + encodeURIComponent(nextPage.nextCursor));
+  assert.equal(largePage.nextCursor, '1800000000000.9999:' + high.id);
+  const tail = await request(sorted + '&after=' + encodeURIComponent(largePage.nextCursor));
+  assert.deepEqual(tail.items.map(r => r.id), [last.id]);
+  assert.equal(tail.nextCursor, null);
+  const capped = await request(sorted + '&maxDeliveryFee=0&maxTotalWithDelivery=5000.0001');
+  assert.deepEqual(capped.items.map(r => r.id), [lowest.id, second.id]);
+  for (const invalid of ['sort=unknown', 'sort=total_asc&before=1', 'after=1:1',
+    'sort=total_asc&after=1', 'sort=total_asc&after=1.00001:3', 'sort=total_asc&after=1:0']) {
+    await request(browse + '&' + invalid, { expected: 400 });
+  }
+});
+
 test('cheapest-first menu pages preserve search, budget and equal-price ties', async t => {
   const token = await member();
   const area = randomUUID();

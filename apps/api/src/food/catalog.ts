@@ -75,7 +75,7 @@ export class FoodCatalog {
   constructor(private readonly db: Database) {}
 
   async browse(input: ReturnType<typeof restaurantListInput>) {
-    const { limit, before, search, price, maxDeliveryFee, maxTotalWithDelivery } = input;
+    const { limit, before, after, totalAscending, search, price, maxDeliveryFee, maxTotalWithDelivery } = input;
     const pattern = search && `%${search.contains}%`;
     const dishMatch = pattern ? Prisma.sql`(i.name ILIKE ${pattern} OR i.description ILIKE ${pattern} OR i.section ILIKE ${pattern})` : Prisma.sql`TRUE`;
     const rows = await this.db.$queryRaw<RestaurantBrowseRow[]>`
@@ -97,13 +97,17 @@ export class FoodCatalog {
         ${pattern ? Prisma.sql`AND (d.matches OR r.name ILIKE ${pattern})` : Prisma.empty}
         ${maxDeliveryFee ? Prisma.sql`AND r.delivery_fee <= ${maxDeliveryFee}` : Prisma.empty}
         ${before ? Prisma.sql`AND r.id < ${before}` : Prisma.empty}
-      ORDER BY r.id DESC LIMIT ${limit + 1}`;
+        ${after ? Prisma.sql`AND (d.price + r.delivery_fee, r.id) > (${after.total}::numeric, ${after.id}::int)` : Prisma.empty}
+      ORDER BY ${totalAscending ? Prisma.sql`d.price + r.delivery_fee, r.id` : Prisma.sql`r.id DESC`}
+      LIMIT ${limit + 1}`;
     const { items, nextCursor } = page(rows, limit);
     const restaurants = items.map(({ memberId, dishId, dishName, section, price, matches, ...restaurant }) => {
       const matchingDish = matches ? withDelivery({ id: dishId, name: dishName, section, price }, restaurant.deliveryFee) : null;
       return { ...restaurant, owner: { memberId }, matchingDish };
     });
-    return { items: restaurants, nextCursor };
+    const last = items.at(-1);
+    return { items: restaurants, nextCursor: totalAscending && nextCursor && last
+      ? `${last.price.plus(last.deliveryFee).toFixed()}:${last.id}` : nextCursor };
   }
 
   async menu(id: number, input: ReturnType<typeof publicMenuInput>) {

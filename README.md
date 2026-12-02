@@ -291,6 +291,8 @@ Use `minPrice` and `maxPrice` on either public list to filter by the price of on
 
 On the public menu, add `sort=price_asc` to show the lowest-priced dishes first. Equal prices use ascending dish ID. To continue, pass the returned `nextCursor` as `after` with the same sort and filters. The default `sort=newest` uses a numeric `before` cursor.
 
+On the restaurant list, use `sort=total_asc` to compare the cost of one dish delivered. For example, `q=pilau&sort=total_asc` orders restaurants by their cheapest matching pilau plus delivery. When only the restaurant name matches, its cheapest available dish within the price filters determines its position. Equal totals use ascending restaurant ID. Pass `nextCursor` as `after` with the same sort and filters to continue. Each page reflects current prices and fees.
+
 On the restaurant list, `maxDeliveryFee` sets an inclusive cap on the current delivery fee in the market currency. Use a nonnegative decimal with up to four fractional digits. Combine it with dish filters, for example `q=pilau&maxPrice=10000&maxDeliveryFee=2000`, and keep the same limits on subsequent pages.
 
 Each public restaurant list item includes `matchingDish` with the ID, name, section and unit price of the lowest-priced available dish that meets the current search and price filters. Equal prices use the lowest dish ID. With no filters, this is the restaurant's cheapest available dish. When only the restaurant name matches the search, `matchingDish` is `null`. The dish price uses the restaurant's currency and the delivery fee is listed separately.
