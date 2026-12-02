@@ -71,10 +71,40 @@ test('checkout snapshots, concurrent retries and participant receipts over HTTP'
   assert.deepEqual(last.items.map(row => row.id), [receipt.id]);
   assert.equal(last.nextCursor, null);
 
+  const otherStorePath = '/me/food/restaurants/' + randomUUID();
+  const otherStore = await put(otherStorePath, seller, { ...store, name: 'Second kitchen', deliveryFee: '0' });
+  t.after(() => request(otherStorePath, { method: 'DELETE', token: seller, expected: 204 }));
+  const otherDish = await put(otherStorePath + '/menu/' + randomUUID(), seller, dish);
+  const otherOrder = await put(orders + '/' + randomUUID(), buyer, { ...checkout, restaurantId: otherStore.id,
+    items: [{ itemId: otherDish.id, quantity: 1 }], expectedTotal: dish.price });
+  const newer = await put(orders + '/' + randomUUID(), buyer, checkout);
+  await put(incoming + '/' + separate.id + '/status', seller, { status: 'CONFIRMED' });
+  const placedHere = '?restaurantId=' + restaurantId + '&status=PLACED';
+  for (const [base, token] of [[incoming, seller], [orders, buyer]]) {
+    const head = await request(base + placedHere + '&limit=1', { token });
+    assert.deepEqual(head.items.map(row => row.id), [newer.id]);
+    assert.equal(head.nextCursor, newer.id);
+    const tail = await request(base + placedHere + '&before=' + head.nextCursor, { token });
+    assert.deepEqual(tail.items.map(row => row.id), [receipt.id]);
+    assert.equal(tail.nextCursor, null);
+    assert.deepEqual((await request(base + '?status=PLACED', { token })).items.map(row => row.id),
+      [newer.id, otherOrder.id, receipt.id]);
+    assert.deepEqual((await request(base + '?restaurantId=' + otherStore.id, { token })).items.map(row => row.id), [otherOrder.id]);
+    for (const invalid of ['status=UNKNOWN', 'restaurantId=0', 'restaurantId=1.2']) {
+      await request(base + '?' + invalid, { token, expected: 400 });
+    }
+  }
+  const confirmedHere = '?restaurantId=' + restaurantId + '&status=CONFIRMED';
+  assert.deepEqual((await request(incoming + confirmedHere, { token: seller })).items.map(row => row.id), [separate.id]);
+  assert.deepEqual(await request(orders + confirmedHere, { token: buyer }), { items: [], nextCursor: null });
+  assert.deepEqual(await request(incoming + confirmedHere, { token: another }), { items: [], nextCursor: null });
+  await request(orders + placedHere, { expected: 401 });
+
   await put(dishPath, seller, { ...dish, price: '3000', name: 'Changed dish' });
   await put(storePath, seller, { ...store, open: false, deliveryFee: '5000', name: 'Changed kitchen' });
   await put(orders + '/' + randomUUID(), buyer, checkout, 404);
   await removeStore();
+  assert.deepEqual((await request(incoming + placedHere, { token: seller })).items.map(row => row.id), [newer.id, receipt.id]);
   assert.deepEqual(await request(ownRead, { token: buyer }), receipt);
   assert.deepEqual(await request(merchantRead, { token: seller }), receipt);
   assert.deepEqual(await put(place, buyer, checkout), receipt);

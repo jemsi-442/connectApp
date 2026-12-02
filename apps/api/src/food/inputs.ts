@@ -1,6 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { FoodOrderStatus, Prisma } from '@prisma/client';
-import { amount, Fields, flag, market, object, text } from '../input';
+import { amount, Fields, flag, market, object, paging, positiveInt, text } from '../input';
 
 export function serviceArea(fields: Fields) {
   const area = text(fields.area, 'delivery area', 120);
@@ -51,6 +51,13 @@ export function orderInput(body: unknown) {
   }
   return { ...basketInput(data), restaurantId, expectedTotal: new Prisma.Decimal(expectedTotal),
     currency, deliveryAddress: text(data.deliveryAddress, 'delivery address', 400) };
+}
+
+export function orderListInput(query: Fields) {
+  const status = Object.values(FoodOrderStatus).find(value => value === query.status);
+  if (query.status !== undefined && !status) throw new BadRequestException('Choose a valid food order status.');
+  const restaurantId = query.restaurantId === undefined ? undefined : positiveInt(query.restaurantId, 'restaurant id');
+  return { ...paging(query), status, restaurantId };
 }
 
 export function fulfilmentStatus(body: unknown): FoodOrderStatus {

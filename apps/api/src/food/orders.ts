@@ -3,9 +3,9 @@ import { FoodOrderStatus, Prisma } from '@prisma/client';
 import { createHash } from 'node:crypto';
 import { requireContact } from '../safety/contact';
 import { Database } from '../database';
-import { page, paging } from '../input';
+import { page } from '../input';
 import { priceBasket } from './catalog';
-import { orderInput } from './inputs';
+import { orderInput, orderListInput } from './inputs';
 
 const summary = {
   id: true, restaurantId: true, restaurantName: true, marketCode: true, area: true,
@@ -109,9 +109,10 @@ export class FoodOrders {
     }, { isolationLevel: 'ReadCommitted' });
   }
 
-  async list(participant: Participant, { limit, before }: ReturnType<typeof paging>) {
+  async list(participant: Participant, { limit, before, status, restaurantId }: ReturnType<typeof orderListInput>) {
     const rows = await this.db.foodOrder.findMany({
-      where: { ...participant, id: { lt: before } }, select: summary, orderBy: { id: 'desc' }, take: limit + 1,
+      where: { ...participant, status, restaurantId, id: { lt: before } }, select: summary,
+      orderBy: { id: 'desc' }, take: limit + 1,
     });
     return page(rows, limit);
   }

@@ -319,6 +319,8 @@ On a new submission the API rechecks market, service area, restaurant availabili
 
 The receipt records the restaurant name, delivery address, dish names, quantities, unit prices, line totals, delivery fee, subtotal and total as they stood at checkout. Later edits or removal of the catalog preserve these values. The initial status is `PLACED`. The merchant can now confirm or reject the order. Payment collection is a separate step. Both list routes use `limit`, `before` and `nextCursor`. Delivery addresses appear only in participant receipt details. An unrelated member requesting a receipt receives HTTP 404.
 
+Both order lists accept optional `status` and `restaurantId` filters, individually or together. For example, `GET /me/food/incoming-orders?restaurantId=7&status=PLACED` lists orders awaiting a decision at restaurant 7. A buyer can use `GET /me/food/orders?status=OUT_FOR_DELIVERY` to find orders on the way. Use one status from the tracking table below and keep the same filters when passing `nextCursor` as `before`. Filtering by restaurant also works after its catalog has been removed.
+
 ## Food order conversations
 
 The buyer and the restaurant owner can open a private conversation from the order receipt using its numeric order ID. Each order has its own history and appears in the shared Messages inbox after the first message. The restaurant name comes from the receipt, so a later rename or catalog removal preserves the original context. An order placed by the restaurant owner has no second participant and its chat routes return HTTP 404.
