@@ -5,7 +5,7 @@ import { requireContact } from '../safety/contact';
 import { Database } from '../database';
 import { page } from '../input';
 import { priceBasket } from './catalog';
-import { orderHistoryInput, orderQueueInput, orderInput, orderListInput } from './inputs';
+import { orderHistoryInput, orderQueueInput, orderInput, orderListInput, serviceArea } from './inputs';
 
 const summary = {
   id: true, restaurantId: true, restaurantName: true, marketCode: true, area: true,
@@ -92,6 +92,17 @@ export class FoodOrders {
         }, select: receipt,
       });
     }, { isolationLevel: 'ReadCommitted' });
+  }
+
+  reorderQuote(buyerUid: string, id: number, area: ReturnType<typeof serviceArea>) {
+    return this.db.$transaction(async tx => {
+      const order = await tx.foodOrder.findFirst({
+        where: { id, buyerUid }, select: { restaurantId: true, items: { select: { itemId: true, quantity: true } } },
+      });
+      if (!order) throw new NotFoundException('Order unavailable.');
+      const quantities = new Map(order.items.map(item => [item.itemId, item.quantity]));
+      return priceBasket(tx, order.restaurantId, { ...area, quantities });
+    }, { isolationLevel: 'RepeatableRead' });
   }
 
   tracking(participant: Participant, id: number) {

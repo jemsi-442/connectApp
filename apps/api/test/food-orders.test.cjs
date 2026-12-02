@@ -3,6 +3,59 @@ const { randomUUID } = require('node:crypto');
 const { test } = require('node:test');
 const { member, request } = require('./http.cjs');
 
+test('the buyer can quote a previous basket at current prices and explicitly check out again', async t => {
+  const [buyer, seller, outsider] = await Promise.all([member(), member(), member()]);
+  const put = (path, token, body, expected = 200) => request(path, { method: 'PUT', token, body, expected });
+  for (const token of [buyer, seller]) await put('/me', token, { displayName: 'Reorder test member' });
+  const restaurant = '/me/food/restaurants/' + randomUUID();
+  const original = { market: 'TZ', area: 'Original area', name: 'Test Kitchen', open: true, deliveryFee: '500' };
+  const store = await put(restaurant, seller, original);
+  const remove = () => request(restaurant, { method: 'DELETE', token: seller, expected: 204 });
+  t.after(remove);
+  const dishPath = restaurant + '/menu/' + randomUUID();
+  const dish = { section: 'Main', name: 'Rice', description: 'Steamed rice', price: '1000', available: true };
+  const rice = await put(dishPath, seller, dish);
+  const side = await put(restaurant + '/menu/' + randomUUID(), seller, { ...dish, name: 'Beans', price: '600' });
+  const orders = '/me/food/orders';
+  const items = [{ itemId: rice.id, quantity: 2 }, { itemId: side.id, quantity: 1 }];
+  const checkout = { restaurantId: store.id, market: 'TZ', area: original.area, currency: 'TZS',
+    expectedTotal: '3100', items, deliveryAddress: 'Original address' };
+  const first = await put(orders + '/' + randomUUID(), buyer, checkout);
+  const own = orders + '/' + first.id;
+  const current = { ...original, area: 'New area', deliveryFee: '800' };
+  await put(restaurant, seller, current);
+  const location = { market: 'TZ', area: current.area };
+  const quote = (token, body = location, expected = 200) => request(own + '/reorder-quote', { method: 'POST', token, body, expected });
+  await quote(undefined, location, 401);
+  await quote(seller, location, 404);
+  await quote(outsider, location, 404);
+  await quote(buyer, {}, 400);
+  await quote(buyer, { ...location, area: original.area }, 404);
+  await put(dishPath, seller, { ...dish, available: false });
+  await quote(buyer, location, 409);
+  await put(dishPath, seller, { ...dish, name: 'Brown rice', price: '1200' });
+  const priced = await quote(buyer);
+  assert.deepEqual(priced, await request('/food/restaurants/' + store.id + '/quote', {
+    method: 'POST', body: { ...location, items },
+  }));
+  assert.equal(priced.total, '3800');
+  assert.deepEqual(priced.items.map(item => [item.name, item.quantity]), [['Brown rice', 2], ['Beans', 1]]);
+  assert.deepEqual(await quote(buyer), priced);
+  assert.deepEqual((await request(orders, { token: buyer })).items.map(order => order.id), [first.id]);
+  const again = orders + '/' + randomUUID();
+  const newCheckout = { ...checkout, ...location, deliveryAddress: 'New address' };
+  await put(again, buyer, newCheckout, 409);
+  const second = await put(again, buyer, { ...newCheckout, currency: priced.currency, expectedTotal: priced.total });
+  assert.notEqual(second.id, first.id);
+  assert.deepEqual(second.items, priced.items);
+  assert.equal(second.deliveryAddress, 'New address');
+  assert.deepEqual(await request(own, { token: buyer }), first);
+  await put(restaurant, seller, { ...current, open: false });
+  await quote(buyer, location, 404);
+  await remove();
+  await quote(buyer, location, 404);
+});
+
 test('checkout snapshots, concurrent retries and participant receipts over HTTP', async t => {
   const [seller, buyer, another] = await Promise.all([member(), member(), member()]);
   const put = (path, token, body, expected = 200) => request(path, { method: 'PUT', token, body, expected });

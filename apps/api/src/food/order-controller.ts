@@ -1,7 +1,7 @@
-import { Body, Controller, Get, Header, Param, ParseUUIDPipe, Put, Query, Req, UseGuards } from '@nestjs/common';
-import { Fields, positiveInt } from '../input';
+import { Body, Controller, Get, Header, HttpCode, Param, ParseUUIDPipe, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
+import { Fields, object, positiveInt } from '../input';
 import { MemberGuard, MemberRequest } from '../member-guard';
-import { fulfilmentStatus, orderHistoryInput, orderQueueInput, orderInput, orderListInput } from './inputs';
+import { fulfilmentStatus, orderHistoryInput, orderQueueInput, orderInput, orderListInput, serviceArea } from './inputs';
 import { FoodOrders } from './orders';
 
 @Controller('me/food')
@@ -32,6 +32,13 @@ export class FoodOrdersController {
   @Header('Cache-Control', 'private, no-store')
   purchase(@Req() req: MemberRequest, @Param('id') id: string) {
     return this.orders.detail({ buyerUid: req.uid }, positiveInt(id, 'order id'));
+  }
+
+  @Post('orders/:id/reorder-quote')
+  @HttpCode(200)
+  @Header('Cache-Control', 'private, no-store')
+  reorderQuote(@Req() req: MemberRequest, @Param('id') id: string, @Body() body: unknown) {
+    return this.orders.reorderQuote(req.uid, positiveInt(id, 'order id'), serviceArea(object(body)));
   }
 
   @Get('incoming-orders')

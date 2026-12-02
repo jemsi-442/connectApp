@@ -297,6 +297,7 @@ Sign in and open a member profile with `PUT /me` before placing an order. The fo
 | `GET /me/food/orders` | List the buyer's orders |
 | `GET /me/food/orders/active` | Track the buyer's orders from placement through dispatch |
 | `GET /me/food/orders/:id` | Read the buyer's receipt by numeric order ID |
+| `POST /me/food/orders/:id/reorder-quote` | Price the buyer's original dishes and quantities for another checkout |
 | `GET /me/food/incoming-orders` | List orders received by this restaurant owner across their restaurants |
 | `GET /me/food/incoming-orders/summary` | Count the owner's orders by current fulfilment status |
 | `GET /me/food/incoming-orders/kitchen` | Read confirmed and preparing orders with their dishes and quantities |
@@ -318,6 +319,8 @@ Example checkout body for restaurant 7 and the TZS 20,500 quote above
 ```
 
 Generate one key per intended order. Retry a timed-out request with that same key and basket. A successful submission or replay returns HTTP 200 and the saved receipt. A different checkout using a previously committed key returns HTTP 409. Item order, area name capitalization and equivalent decimal representations do not affect replay.
+
+For **Order again**, send the current delivery market and area, such as `{"market":"TZ","area":"Mikocheni"}`, to the reorder quote route. It returns the standard basket quote with current dish names, prices and delivery fee. An unavailable dish returns HTTP 409 for the whole basket. An inaccessible receipt, closed restaurant or unserved area returns HTTP 404. After the buyer reviews the quote, submit a fresh checkout key, the selected delivery address and the quoted items, currency and total to place the new order.
 
 On a new submission the API rechecks market, service area, restaurant availability, dishes and prices. An unavailable restaurant returns HTTP 404. An unavailable dish or a change in currency or total returns HTTP 409. Request a fresh quote and let the buyer review it before resubmitting. A failed submission leaves the key available.
 
