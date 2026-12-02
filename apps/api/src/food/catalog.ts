@@ -102,8 +102,8 @@ export class FoodCatalog {
       LIMIT ${limit + 1}`;
     const { items, nextCursor } = page(rows, limit);
     const restaurants = items.map(({ memberId, dishId, dishName, section, price, matches, ...restaurant }) => {
-      const matchingDish = matches ? withDelivery({ id: dishId, name: dishName, section, price }, restaurant.deliveryFee) : null;
-      return { ...restaurant, owner: { memberId }, matchingDish };
+      const dish = withDelivery({ id: dishId, name: dishName, section, price }, restaurant.deliveryFee);
+      return { ...restaurant, owner: { memberId }, matchingDish: matches ? dish : null, fallbackDish: matches ? null : dish };
     });
     const last = items.at(-1);
     return { items: restaurants, nextCursor: totalAscending && nextCursor && last
