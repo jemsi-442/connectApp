@@ -259,6 +259,7 @@ A restaurant serves one named delivery area in one market. An authenticated memb
 | `GET /me/food/restaurants` | List your restaurants, including closed ones |
 | `PUT /me/food/restaurants/:key` | Create or update a restaurant, delivery area, fee and opening status |
 | `PUT /me/food/restaurants/:key/open` | Pause or resume new orders for an existing restaurant |
+| `PUT /me/food/restaurants/:key/delivery-fee` | Set the restaurant's delivery fee |
 | `GET /me/food/restaurants/:key/menu` | Read your dishes, including unavailable ones |
 | `PUT /me/food/restaurants/:key/menu/:dishKey` | Create or update a dish and its availability |
 | `PUT /me/food/restaurants/:key/menu/:dishKey/availability` | Mark an existing dish as available or sold out |
@@ -274,6 +275,8 @@ A restaurant serves one named delivery area in one market. An authenticated memb
 Owner routes require a Firebase bearer token. Send the full set of fields when creating or editing restaurant and dish details. A restaurant takes its currency from its active market when created. Its market and price currency are fixed for the life of the catalog.
 
 Send `{"open":false}` to the restaurant's open route to pause new orders. Customers can still track existing orders, and the owner can continue preparing and delivering them. Send `{"open":true}` to resume. Repeating either update succeeds with HTTP 204.
+
+Send `{"deliveryFee":"2500"}` to the delivery fee route, or `{"deliveryFee":"0"}` for free delivery. Use a decimal string in the restaurant's currency with up to four fractional digits. A successful update returns HTTP 204. If the new fee changes a basket's total before checkout, the buyer receives HTTP 409 with `BASKET_PRICE_CHANGED` and the revised quote. Existing receipts retain the delivery fee charged at checkout.
 
 To change only a dish's price, send a positive decimal string such as `{"price":"3500.50"}` to its price route. Prices use the restaurant's currency and allow up to four fractional digits. The route also accepts sold-out dishes and returns HTTP 204 on success. New basket quotes use the updated price.
 

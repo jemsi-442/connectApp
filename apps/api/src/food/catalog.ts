@@ -152,8 +152,8 @@ export class FoodCatalog {
     });
   }
 
-  async setOpen(ownerUid: string, clientKey: string, open: boolean) {
-    const { count } = await this.db.foodRestaurant.updateMany({ where: { ownerUid, clientKey }, data: { open } });
+  async updateRestaurant(ownerUid: string, clientKey: string, data: { open: boolean } | { deliveryFee: Prisma.Decimal }) {
+    const { count } = await this.db.foodRestaurant.updateMany({ where: { ownerUid, clientKey }, data });
     if (!count) throw new NotFoundException('Restaurant unavailable.');
   }
 

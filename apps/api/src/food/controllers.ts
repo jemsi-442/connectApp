@@ -55,7 +55,13 @@ export class MyRestaurantsController {
   @Put(':key/open')
   @HttpCode(204)
   setOpen(@Req() req: MemberRequest, @Param('key', key) restaurant: string, @Body() body: unknown) {
-    return this.catalog.setOpen(req.uid, restaurant, flag(object(body).open, 'open'));
+    return this.catalog.updateRestaurant(req.uid, restaurant, { open: flag(object(body).open, 'open') });
+  }
+
+  @Put(':key/delivery-fee')
+  @HttpCode(204)
+  deliveryFee(@Req() req: MemberRequest, @Param('key', key) restaurant: string, @Body() body: unknown) {
+    return this.catalog.updateRestaurant(req.uid, restaurant, { deliveryFee: amount(object(body).deliveryFee, 'delivery fee', true) });
   }
 
   @Get(':key/menu')

@@ -117,7 +117,12 @@ test('checkout snapshots, concurrent retries and participant receipts over HTTP'
   const changed = await put(place, buyer, checkout, 409);
   assert.equal(changed.code, 'BASKET_PRICE_CHANGED');
   assert.deepEqual(changed.currentQuote, await quote());
-  await put(storePath, seller, { ...store, deliveryFee: '150.75' });
+  const feePath = storePath + '/delivery-fee';
+  await put(feePath, undefined, { deliveryFee: '150.75' }, 401);
+  await put(feePath, another, { deliveryFee: '150.75' }, 404);
+  for (const deliveryFee of [-1, '-1', '1.00001']) await put(feePath, seller, { deliveryFee }, 400);
+  await put(feePath, seller, { deliveryFee: '150.75' }, 204);
+  await put(feePath, seller, { deliveryFee: '150.75' }, 204);
   const changedAgain = await put(place, buyer, { ...checkout, expectedTotal: changed.currentQuote.total }, 409);
   assert.equal(changedAgain.code, 'BASKET_PRICE_CHANGED');
   assert.equal(changedAgain.currentQuote.total, '4250.75');
@@ -142,6 +147,12 @@ test('checkout snapshots, concurrent retries and participant receipts over HTTP'
   for (const field of ['requestHash', 'buyerUid', 'merchantUid']) assert.ok(!(field in receipt));
   await put(place, buyer, { ...checkout, deliveryAddress: 'Different address' }, 409);
   const ownRead = orders + '/' + receipt.id;
+  await put(feePath, seller, { deliveryFee: '0' }, 204);
+  const freeDelivery = await quote();
+  assert.equal(freeDelivery.deliveryFee, '0');
+  assert.equal(freeDelivery.total, quoted.subtotal);
+  assert.deepEqual(await request(ownRead, { token: buyer }), receipt);
+  await put(feePath, seller, { deliveryFee: store.deliveryFee }, 204);
   const merchantRead = incoming + '/' + receipt.id;
   await request(ownRead, { expected: 401 });
   for (const [path, token] of [[ownRead, another], [merchantRead, another], [ownRead, seller], [merchantRead, buyer]]) {
