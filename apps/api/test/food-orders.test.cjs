@@ -120,6 +120,20 @@ test('checkout snapshots, concurrent retries and participant receipts over HTTP'
   await put(storePath, seller, { ...store, open: false, deliveryFee: '5000', name: 'Changed kitchen' });
   await put(orders + '/' + randomUUID(), buyer, checkout, 404);
   await removeStore();
+  const active = orders + '/active';
+  const activeHere = active + '?restaurantId=' + restaurantId;
+  const activeHead = await request(activeHere + '&limit=1', { token: buyer });
+  assert.deepEqual(activeHead.items.map(row => row.id), [newer.id]);
+  assert.equal(activeHead.nextCursor, newer.id);
+  assert.equal('deliveryAddress' in activeHead.items[0], false);
+  assert.equal('allowedNextStatuses' in activeHead.items[0], false);
+  const activeTail = await request(activeHere + '&before=' + activeHead.nextCursor, { token: buyer });
+  assert.deepEqual(activeTail.items.map(row => row.id), [receipt.id]);
+  assert.equal(activeTail.nextCursor, null);
+  assert.deepEqual(await request(active + '?restaurantId=' + otherStore.id, { token: buyer }), { items: [], nextCursor: null });
+  for (const invalid of ['restaurantId=0', 'before=-1', 'limit=51']) {
+    await request(active + '?' + invalid, { token: buyer, expected: 400 });
+  }
   assert.deepEqual(await request(restaurantSummary, { token: seller }), firstStoreTotals);
   assert.deepEqual((await request(incoming + placedHere, { token: seller })).items.map(row => row.id), [newer.id, receipt.id]);
   assert.deepEqual(await request(ownRead, { token: buyer }), receipt);

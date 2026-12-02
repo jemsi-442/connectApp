@@ -295,6 +295,7 @@ Sign in and open a member profile with `PUT /me` before placing an order. The fo
 |---|---|
 | `PUT /me/food/orders/:key` | Place an order using a buyer-generated UUID v4 |
 | `GET /me/food/orders` | List the buyer's orders |
+| `GET /me/food/orders/active` | Track the buyer's orders from placement through dispatch |
 | `GET /me/food/orders/:id` | Read the buyer's receipt by numeric order ID |
 | `GET /me/food/incoming-orders` | List orders received by this restaurant owner across their restaurants |
 | `GET /me/food/incoming-orders/summary` | Count the owner's orders by current fulfilment status |
@@ -345,6 +346,8 @@ Use a Firebase bearer token and a new UUID v4 key for each message of up to 2,00
 Participants can follow up after delivery or rejection. A block in either direction stops new sends with HTTP 403. Each participant can still read their history and retry an already saved message. The conversation response includes `viewerRole` (`BUYER` or `MERCHANT`) so the client can open the corresponding receipt.
 
 ## Food order tracking
+
+Use `GET /api/v1/me/food/orders/active` to show all of the buyer's in-progress orders, newest order ID first. Each summary includes `status` and the UTC `statusChangedAt` from its latest tracking event. Delivered and rejected orders leave this view and remain in order history. Optionally select a restaurant with `restaurantId`. Use `limit` (1–50, default 20) and pass `nextCursor` as `before` with the same restaurant filter to continue.
 
 The buyer can follow an order using `GET /api/v1/me/food/orders/:id/tracking`. The restaurant owner can read the same timeline using `GET /api/v1/me/food/incoming-orders/:id/tracking`. The response includes `orderId`, current `status` and a chronological `history` array. Each event has a `status` and a UTC `occurredAt` timestamp. The first event uses the original checkout time, including for orders placed before tracking was introduced.
 

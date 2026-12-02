@@ -22,6 +22,12 @@ test('only the merchant advances orders and tracking preserves each committed tr
   const incoming = '/me/food/incoming-orders/' + order.id;
   const update = (status, expected) => put(incoming + '/status', merchant, { status }, expected);
   const initial = await request(own + '/tracking', { token: buyer });
+  const active = '/me/food/orders/active';
+  await request(active, { expected: 401 });
+  assert.deepEqual(await request(active, { token: merchant }), { items: [], nextCursor: null });
+  const latestStatus = async () => (await request(active, { token: buyer })).items
+    .map(row => [row.id, row.status, row.statusChangedAt]);
+  assert.deepEqual(await latestStatus(), [[order.id, 'PLACED', order.createdAt]]);
   assert.deepEqual(initial, { orderId: order.id, status: 'PLACED',
     history: [{ status: 'PLACED', occurredAt: order.createdAt }] });
   assert.deepEqual(await request(incoming + '/tracking', { token: merchant }),
@@ -39,13 +45,19 @@ test('only the merchant advances orders and tracking preserves each committed tr
   const [confirmed, retry] = await Promise.all([update('CONFIRMED'), update('CONFIRMED')]);
   assert.deepEqual(confirmed, retry);
   assert.deepEqual(confirmed.allowedNextStatuses, ['PREPARING']);
+  assert.deepEqual(await latestStatus(), [[order.id, 'CONFIRMED', confirmed.history.at(-1).occurredAt]]);
   await update('REJECTED', 409);
   await update('DELIVERED', 409);
-  assert.deepEqual((await update('PREPARING')).allowedNextStatuses, ['OUT_FOR_DELIVERY']);
+  const preparing = await update('PREPARING');
+  assert.deepEqual(preparing.allowedNextStatuses, ['OUT_FOR_DELIVERY']);
+  assert.deepEqual(await latestStatus(), [[order.id, 'PREPARING', preparing.history.at(-1).occurredAt]]);
   await update('CONFIRMED', 409);
-  assert.deepEqual((await update('OUT_FOR_DELIVERY')).allowedNextStatuses, ['DELIVERED']);
+  const dispatched = await update('OUT_FOR_DELIVERY');
+  assert.deepEqual(dispatched.allowedNextStatuses, ['DELIVERED']);
+  assert.deepEqual(await latestStatus(), [[order.id, 'OUT_FOR_DELIVERY', dispatched.history.at(-1).occurredAt]]);
   const delivered = await update('DELIVERED');
   assert.deepEqual(delivered.allowedNextStatuses, []);
+  assert.deepEqual(await latestStatus(), []);
   const sequence = ['PLACED', 'CONFIRMED', 'PREPARING', 'OUT_FOR_DELIVERY', 'DELIVERED'];
   assert.deepEqual(delivered.history.map(event => event.status), sequence);
   for (const event of delivered.history) assert.ok(Number.isFinite(Date.parse(event.occurredAt)));
@@ -66,6 +78,7 @@ test('only the merchant advances orders and tracking preserves each committed tr
   const rejected = await put(declinePath, merchant, { status: 'REJECTED' });
   assert.deepEqual(rejected.history.map(event => event.status), ['PLACED', 'REJECTED']);
   assert.deepEqual(rejected.allowedNextStatuses, []);
+  assert.deepEqual(await latestStatus(), []);
   assert.deepEqual(await put(declinePath, merchant, { status: 'REJECTED' }), rejected);
   await put(declinePath, merchant, { status: 'CONFIRMED' }, 409);
 

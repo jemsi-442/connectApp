@@ -53,11 +53,15 @@ export function orderInput(body: unknown) {
     currency, deliveryAddress: text(data.deliveryAddress, 'delivery address', 400) };
 }
 
+export function orderHistoryInput(query: Fields) {
+  const restaurantId = query.restaurantId === undefined ? undefined : positiveInt(query.restaurantId, 'restaurant id');
+  return { ...paging(query), restaurantId };
+}
+
 export function orderListInput(query: Fields) {
   const status = Object.values(FoodOrderStatus).find(value => value === query.status);
   if (query.status !== undefined && !status) throw new BadRequestException('Choose a valid food order status.');
-  const restaurantId = query.restaurantId === undefined ? undefined : positiveInt(query.restaurantId, 'restaurant id');
-  return { ...paging(query), status, restaurantId };
+  return { ...orderHistoryInput(query), status };
 }
 
 export function orderQueueInput(query: Fields) {

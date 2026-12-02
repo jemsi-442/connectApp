@@ -5,7 +5,7 @@ import { requireContact } from '../safety/contact';
 import { Database } from '../database';
 import { page } from '../input';
 import { priceBasket } from './catalog';
-import { orderQueueInput, orderInput, orderListInput } from './inputs';
+import { orderHistoryInput, orderQueueInput, orderInput, orderListInput } from './inputs';
 
 const summary = {
   id: true, restaurantId: true, restaurantName: true, marketCode: true, area: true,
@@ -27,6 +27,7 @@ const nextStatuses: Record<FoodOrderStatus, FoodOrderStatus[]> = {
   REJECTED: [],
   DELIVERED: [],
 };
+const activeStatuses = Object.values(FoodOrderStatus).filter(status => nextStatuses[status].length > 0);
 
 function fulfilmentActions(participant: Participant, status: FoodOrderStatus) {
   return 'merchantUid' in participant ? { allowedNextStatuses: nextStatuses[status] } : {};
@@ -122,6 +123,17 @@ export class FoodOrders {
     return { items: items.map(row => ({ ...row, ...fulfilmentActions(participant, row.status) })), nextCursor };
   }
 
+  async activePurchases(buyerUid: string, { restaurantId, limit, before }: ReturnType<typeof orderHistoryInput>) {
+    // Keep the selected status and its tracking timestamp consistent during a merchant update.
+    const [rows] = await this.db.$transaction([this.db.foodOrder.findMany({
+      where: { buyerUid, restaurantId, status: { in: activeStatuses }, id: { lt: before } },
+      select: { ...summary, events: { select: { occurredAt: true }, orderBy: { id: 'desc' }, take: 1 } },
+      orderBy: { id: 'desc' }, take: limit + 1,
+    })], { isolationLevel: 'RepeatableRead' });
+    const { items, nextCursor } = page(rows, limit);
+    return { items: items.map(({ events: [latest], ...order }) => ({ ...order, statusChangedAt: latest.occurredAt })), nextCursor };
+  }
+
   async kitchenQueue(merchantUid: string, { restaurantId, limit, after }: ReturnType<typeof orderQueueInput>) {
     const rows = await this.db.foodOrder.findMany({
       where: { merchantUid, restaurantId, status: { in: ['CONFIRMED', 'PREPARING'] }, id: { gt: after } },
@@ -159,7 +171,7 @@ export class FoodOrders {
     for (const { status, _count } of groups) {
       byStatus[status] = _count._all;
       total += _count._all;
-      if (nextStatuses[status].length > 0) active += _count._all;
+      if (activeStatuses.includes(status)) active += _count._all;
     }
     return { total, active, byStatus };
   }
