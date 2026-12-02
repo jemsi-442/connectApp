@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Header, Param, ParseUUIDPipe, Put, Query, Req, UseGuards } from '@nestjs/common';
 import { Fields, paging, positiveInt } from '../input';
 import { MemberGuard, MemberRequest } from '../member-guard';
-import { coverage, providerInput, requestInput, serviceCategory } from './inputs';
+import { coverage, providerInput, requestInput, requestListInput, serviceCategory } from './inputs';
 import { ServiceProviders } from './providers';
 import { ServiceReviews } from './reviews';
 import { ServiceRequests } from './requests';
@@ -58,7 +58,7 @@ export class MemberServicesController {
   @Get('requests')
   @Header('Cache-Control', 'private, no-store')
   mine(@Req() req: MemberRequest, @Query() query: Fields) {
-    return this.requests.list({ customerUid: req.uid }, paging(query));
+    return this.requests.list({ customerUid: req.uid }, requestListInput(query));
   }
 
   @Get('requests/:id')
@@ -82,7 +82,7 @@ export class MemberServicesController {
   @Get('incoming-requests')
   @Header('Cache-Control', 'private, no-store')
   incoming(@Req() req: MemberRequest, @Query() query: Fields) {
-    return this.requests.list({ provider: { ownerUid: req.uid } }, paging(query));
+    return this.requests.list({ provider: { ownerUid: req.uid } }, requestListInput(query));
   }
 
   @Get('incoming-requests/:id')

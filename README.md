@@ -450,6 +450,8 @@ A successful submission returns HTTP 200 and a receipt with status `RECEIVED`. T
 
 Only the customer and the receiving provider can read the receipt using their respective routes. An unrelated member receives HTTP 404. Malformed input returns HTTP 400, missing credentials return HTTP 401, and submitting a request to your own provider profile returns HTTP 409.
 
+To find jobs awaiting a first visit proposal, use `GET /me/services/incoming-requests?status=RECEIVED`. Each summary includes the customer's original `preferredTime`, or `null` if none was supplied. The submitted and incoming request lists both accept one optional `status` value from `RECEIVED`, `AWAITING_CUSTOMER`, `AWAITING_PROVIDER`, `VISIT_CONFIRMED` and `COMPLETED`. Omit it to see all stages. Results use descending request ID order. Keep the same status and pass `nextCursor` as `before` to continue.
+
 ### Conversations about a service request
 
 The customer and receiving provider can open a conversation using the numeric ID from either receipt. This also works for existing requests and for a provider who has paused new work. Each conversation includes the original job description and preferred time, even before the first reply.

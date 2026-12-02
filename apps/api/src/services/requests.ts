@@ -3,12 +3,12 @@ import { createHash } from 'node:crypto';
 import { reviewFields } from './reviews';
 import { recordServiceContact } from '../notifications/service-events';
 import { Database } from '../database';
-import { page, paging } from '../input';
-import { requestInput } from './inputs';
+import { page } from '../input';
+import { requestInput, requestListInput } from './inputs';
 
 const summary = { id: true, providerId: true, providerName: true, serviceName: true, title: true,
-  status: true, createdAt: true, marketCode: true, area: true, currency: true, startingPrice: true } as const;
-const receipt = { ...summary, completedAt: true, workSummary: true, review: { select: reviewFields }, serviceKey: true, description: true, preferredTime: true, budget: true } as const;
+  status: true, createdAt: true, marketCode: true, area: true, currency: true, startingPrice: true, preferredTime: true } as const;
+const receipt = { ...summary, completedAt: true, workSummary: true, review: { select: reviewFields }, serviceKey: true, description: true, budget: true } as const;
 type Participant = { customerUid: string } | { provider: { ownerUid: string } };
 
 @Injectable()
@@ -57,9 +57,9 @@ export class ServiceRequests {
     }, { isolationLevel: 'ReadCommitted' });
   }
 
-  async list(participant: Participant, { limit, before }: ReturnType<typeof paging>) {
+  async list(participant: Participant, { limit, before, status }: ReturnType<typeof requestListInput>) {
     const rows = await this.db.serviceRequest.findMany({
-      where: { ...participant, id: { lt: before } }, select: summary, orderBy: { id: 'desc' }, take: limit + 1,
+      where: { ...participant, status, id: { lt: before } }, select: summary, orderBy: { id: 'desc' }, take: limit + 1,
     });
     return page(rows, limit);
   }

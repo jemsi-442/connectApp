@@ -76,6 +76,26 @@ test('discover a provider in a covered area and submit a private service request
   await request(incoming + '/' + receipt.id, { token: customer, expected: 404 });
   await request(mine + '/' + receipt.id, { token: provider, expected: 404 });
 
+  const third = await put(mine + '/' + randomUUID(), customer, { ...job, preferredTime: null });
+  const proposedTime = new Date(Date.now() + 86400000).toISOString();
+  await put('/me/services/conversations/' + second.id + '/visit-proposals/1', provider,
+    { startsAt: proposedTime, timeZone: 'UTC' });
+  for (const [base, token] of [[mine, customer], [incoming, provider]]) {
+    const received = base + '?status=RECEIVED&limit=1';
+    const head = await request(received, { token });
+    assert.deepEqual(head.items.map(row => [row.id, row.preferredTime]), [[third.id, null]]);
+    assert.equal(head.nextCursor, third.id);
+    const tail = await request(received + '&before=' + head.nextCursor, { token });
+    assert.deepEqual(tail.items.map(row => [row.id, row.preferredTime]), [[receipt.id, job.preferredTime]]);
+    assert.equal(tail.nextCursor, null);
+    const pending = await request(base + '?status=AWAITING_CUSTOMER', { token });
+    assert.deepEqual(pending.items.map(row => row.id), [second.id]);
+    assert.deepEqual(await request(base + '?status=COMPLETED', { token }), { items: [], nextCursor: null });
+    assert.deepEqual(await request(received, { token: stranger }), { items: [], nextCursor: null });
+    await request(base + '?status=UNKNOWN', { token, expected: 400 });
+    assert.deepEqual((await request(base, { token })).items.map(row => row.id), [third.id, second.id, receipt.id]);
+  }
+
   await put(ownerPath, provider, { ...profile, name: 'New provider name', services: [profile.services[1]] });
   await put(mine + '/' + randomUUID(), customer, job, 404);
   assert.deepEqual(await request(incoming + '/' + receipt.id, { token: provider }), receipt);

@@ -1,6 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
-import { ServiceCategory } from '@prisma/client';
-import { amount, Fields, flag, market, object, text } from '../input';
+import { ServiceCategory, ServiceRequestStatus } from '@prisma/client';
+import { amount, Fields, flag, market, object, paging, text } from '../input';
 
 export function serviceCategory(value: unknown) {
   const category = Object.values(ServiceCategory).find(option => option === value);
@@ -10,6 +10,12 @@ export function serviceCategory(value: unknown) {
 
 export function coverage(fields: Fields) {
   return { marketCode: market(fields.market), areaKey: text(fields.area, 'service area', 120).toLowerCase() };
+}
+
+export function requestListInput(query: Fields) {
+  const status = Object.values(ServiceRequestStatus).find(value => value === query.status);
+  if (query.status !== undefined && !status) throw new BadRequestException('Choose a valid service request status.');
+  return { ...paging(query), status };
 }
 
 function serviceKey(value: unknown) {
