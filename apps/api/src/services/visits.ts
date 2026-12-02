@@ -1,13 +1,11 @@
-import { BadRequestException, Body, ConflictException, Controller, Header, Param, Put, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, Get, Header, Param, Put, Query, Req, UseGuards } from '@nestjs/common';
 import { recordServiceContact } from '../notifications/service-events';
 import { Database } from '../database';
-import { object, positiveInt, text } from '../input';
+import { Fields, object, positiveInt, text } from '../input';
 import { MemberGuard, MemberRequest } from '../member-guard';
 import { lockParticipant } from './participants';
 
-function proposalInput(body: unknown) {
-  const data = object(body);
-  const stamp = data.startsAt;
+function visitTime(stamp: unknown) {
   if (typeof stamp !== 'string' || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z$/.test(stamp)) {
     throw new BadRequestException('Supply startsAt as a UTC timestamp ending in Z.');
   }
@@ -15,6 +13,12 @@ function proposalInput(body: unknown) {
   if (!Number.isFinite(startsAt.getTime()) || startsAt.toISOString() !== stamp.replace(/(\d\d:\d\d:\d\d)Z$/, '$1.000Z')) {
     throw new BadRequestException('Supply a valid calendar date and time.');
   }
+  return startsAt;
+}
+
+function proposalInput(body: unknown) {
+  const data = object(body);
+  const startsAt = visitTime(data.startsAt);
   const zone = text(data.timeZone, 'service location time zone', 100);
   if (zone !== 'UTC' && !zone.includes('/')) throw new BadRequestException('Supply an IANA time zone or UTC.');
   let timeZone: string;
@@ -26,12 +30,45 @@ function proposalInput(body: unknown) {
   return { startsAt, timeZone, note: data.note == null ? null : text(data.note, 'visit note', 500) };
 }
 
-@Controller('me/services/conversations/:id/visit-proposals')
+function visitCursor(value: unknown) {
+  if (value === undefined) return;
+  const parts = typeof value === 'string' ? value.split('~') : [];
+  if (parts.length !== 2) throw new BadRequestException('Invalid visit cursor.');
+  return { startsAt: visitTime(parts[0]), requestId: positiveInt(parts[1], 'visit cursor') };
+}
+
+@Controller('me/services')
 @UseGuards(MemberGuard)
 export class ServiceVisitsController {
   constructor(private readonly db: Database) {}
 
-  @Put(':revision')
+  @Get('visits/upcoming')
+  @Header('Cache-Control', 'private, no-store')
+  async upcoming(@Req() req: MemberRequest, @Query() query: Fields) {
+    const after = visitCursor(query.after);
+    const limit = query.limit === undefined ? 20 : positiveInt(query.limit, 'limit', 50);
+    const member = { memberId: true, displayName: true } as const;
+    const rows = await this.db.visitProposal.findMany({
+      where: {
+        confirmedAt: { not: null }, startsAt: { gt: new Date() },
+        request: { status: 'VISIT_CONFIRMED', OR: [{ customerUid: req.uid }, { provider: { ownerUid: req.uid } }] },
+        OR: after && [{ startsAt: { gt: after.startsAt } }, { startsAt: after.startsAt, requestId: { gt: after.requestId } }],
+      },
+      select: { requestId: true, revision: true, startsAt: true, timeZone: true,
+        request: { select: { customerUid: true, serviceName: true, providerName: true, title: true, area: true,
+          customer: { select: member }, provider: { select: { owner: { select: member } } } } } },
+      orderBy: [{ startsAt: 'asc' }, { requestId: 'asc' }], take: limit + 1,
+    });
+    const items = rows.slice(0, limit).map(({ request, ...visit }) => {
+      const { customerUid, customer, provider, ...job } = request;
+      const isCustomer = customerUid === req.uid;
+      return { ...visit, ...job, viewerRole: isCustomer ? 'CUSTOMER' : 'PROVIDER', member: isCustomer ? provider.owner : customer };
+    });
+    const last = items.at(-1);
+    return { items, nextCursor: rows.length > limit && last ? `${last.startsAt.toISOString()}~${last.requestId}` : null };
+  }
+
+  @Put('conversations/:id/visit-proposals/:revision')
   @Header('Cache-Control', 'private, no-store')
   propose(@Req() req: MemberRequest, @Param('id') id: string, @Param('revision') version: string, @Body() body: unknown) {
     const requestId = positiveInt(id, 'request id');
@@ -61,7 +98,7 @@ export class ServiceVisitsController {
     });
   }
 
-  @Put(':revision/confirmation')
+  @Put('conversations/:id/visit-proposals/:revision/confirmation')
   @Header('Cache-Control', 'private, no-store')
   confirm(@Req() req: MemberRequest, @Param('id') id: string, @Param('revision') version: string, @Body() body: unknown) {
     const requestId = positiveInt(id, 'request id');

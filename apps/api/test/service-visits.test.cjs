@@ -6,8 +6,8 @@ const { member, request } = require('./http.cjs');
 test('participants propose, counter and confirm one specific visit revision over HTTP', async t => {
   const [provider, customer, stranger] = await Promise.all([member(), member(), member()]);
   const put = (path, token, body, expected = 200) => request(path, { method: 'PUT', token, body, expected });
-  await put('/me', provider, { displayName: 'Service provider' });
-  await put('/me', customer, { displayName: 'Customer' });
+  const providerProfile = await put('/me', provider, { displayName: 'Service provider' });
+  const customerProfile = await put('/me', customer, { displayName: 'Customer' });
   const service = { key: randomUUID(), name: 'Wi-Fi setup', startingPrice: '45000' };
   const profile = { name: 'Home Tech', market: 'TZ', category: 'TECHNICIAN', description: 'Home networks',
     available: true, areas: [randomUUID()], services: [service] };
@@ -78,6 +78,29 @@ test('participants propose, counter and confirm one specific visit revision over
   assert.equal(direct.startsAt, proposal.startsAt);
 
   await put(visits(third.id) + '1', provider, proposal);
+  const fourth = await submit();
+  await put(visits(fourth.id) + '1', provider, proposal);
+  await put(visits(fourth.id) + '1/confirmation', customer, {});
+  const upcoming = '/me/services/visits/upcoming';
+  await request(upcoming, { expected: 401 });
+  assert.deepEqual(await request(upcoming, { token: stranger }), { items: [], nextCursor: null });
+  const schedule = await request(upcoming, { token: customer });
+  const expected = [second, fourth, first].map(job => ({
+    requestId: job.id, revision: job.id === first.id ? 2 : 1,
+    startsAt: job.id === first.id ? counter.startsAt : proposal.startsAt, timeZone: proposal.timeZone,
+    area: job.area, title: job.title, serviceName: job.serviceName, providerName: job.providerName,
+    viewerRole: 'CUSTOMER', member: providerProfile,
+  }));
+  assert.deepEqual(schedule, { items: expected, nextCursor: null });
+  assert.deepEqual((await request(upcoming, { token: provider })).items,
+    expected.map(visit => ({ ...visit, viewerRole: 'PROVIDER', member: customerProfile })));
+  const head = await request(upcoming + '?limit=1', { token: customer });
+  assert.deepEqual(head.items, expected.slice(0, 1));
+  const tail = await request(upcoming + '?after=' + encodeURIComponent(head.nextCursor), { token: customer });
+  assert.deepEqual(tail, { items: expected.slice(1), nextCursor: null });
+  for (const invalid of ['after=oops', 'after=2030-02-30T07:00:00Z~1', 'limit=0']) {
+    await request(upcoming + '?' + invalid, { token: customer, expected: 400 });
+  }
   const [accept, revise] = await Promise.all([
     put(visits(third.id) + '1/confirmation', customer, {}, [200, 409]),
     put(visits(third.id) + '2', customer, counter, [200, 409]),

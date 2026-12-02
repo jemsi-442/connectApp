@@ -44,6 +44,7 @@ test('complete visits and publish verified customer reviews with provider-wide r
   }
   await put(complete(a.id), provider, summary, 409);
   await delay(Math.max(0, startsAt.getTime() - Date.now()) + 50);
+  assert.deepEqual(await request('/me/services/visits/upcoming', { token: provider }), { items: [], nextCursor: null });
   const [done, repeat] = await Promise.all([put(complete(a.id), provider, summary), put(complete(a.id), provider, summary)]);
   assert.deepEqual(done, repeat);
   assert.equal(done.status, 'COMPLETED');

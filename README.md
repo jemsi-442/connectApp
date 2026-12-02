@@ -473,8 +473,11 @@ Open the service conversation to see the current appointment proposal alongside 
 
 | Method and path (relative to `/api/v1`) | Purpose |
 |---|---|
+| `GET /me/services/visits/upcoming` | List your upcoming confirmed appointments as a customer or provider |
 | `PUT /me/services/conversations/:id/visit-proposals/:revision` | Propose a visit or suggest a different time |
 | `PUT /me/services/conversations/:id/visit-proposals/:revision/confirmation` | Accept that revision and optionally send a confirmation note |
+
+The upcoming list orders confirmed visits by start time, then by request ID for simultaneous appointments. Each item includes the confirmed revision, UTC start, service location time zone, area, job title, service name, provider name and your role. The `member` field identifies the other participant by public ID and display name. Use `requestId` to open the conversation. Each page includes only appointments whose start is still in the future. Pass `nextCursor` as `after` to continue. The default page size is 20 and `limit` accepts 1–50.
 
 The provider creates revision `1`. Supply a future UTC instant (`YYYY-MM-DDTHH:mm:ssZ` or with three fractional digits) and the IANA time zone of the service location. For example, the following proposal represents 10:00 am in Dar es Salaam. Format `startsAt` in the returned `timeZone` when displaying the appointment.
 
