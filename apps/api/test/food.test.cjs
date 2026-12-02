@@ -22,13 +22,15 @@ test('restaurant ownership, local discovery and server-priced baskets over HTTP'
   assert.equal(store.id, retry.id);
   assert.equal(store.currency, 'TZS');
   assert.deepEqual((await request(browse)).items, []);
+  assert.deepEqual((await request(browse + '&q=kitchen')).items, []);
 
   const dishPath = path + '/menu/' + randomUUID();
   await write(dishPath, dish, other, 404);
   await request(path + '/menu', { token: other, expected: 404 });
   const [first, same] = await Promise.all([write(dishPath, dish), write(dishPath, dish)]);
   assert.equal(first.id, same.id);
-  const second = await write(path + '/menu/' + randomUUID(), { ...dish, name: 'Juice', price: '1200' });
+  const second = await write(path + '/menu/' + randomUUID(), { ...dish, name: 'Juice', section: 'Drinks',
+    description: '100% mango', price: '1200' });
   const restaurantApi = '/food/restaurants/' + store.id;
   const menuPath = restaurantApi + '/menu?' + service;
   const menu = await request(menuPath + '&limit=1');
@@ -38,6 +40,15 @@ test('restaurant ownership, local discovery and server-priced baskets over HTTP'
   assert.deepEqual((await request('/food/restaurants?market=KE&area=' + encodeURIComponent(area))).items, []);
   assert.equal(menu.restaurant.ownerUid, undefined);
   assert.equal(menu.items[0].clientKey, undefined);
+  for (const [term, id] of [['  RiCe  ', first.id], ['vegetables', first.id], ['drinks', second.id], ['%', second.id]]) {
+    const filter = '&q=' + encodeURIComponent(term);
+    assert.deepEqual((await request(browse + filter)).items.map(item => item.id), [store.id]);
+    assert.deepEqual((await request(menuPath + filter)).items.map(item => item.id), [id]);
+  }
+  assert.deepEqual((await request(browse + '&q=_')).items, []);
+  assert.deepEqual((await request(menuPath + '&q=kitchen')).items, []);
+  await request(menuPath + '&q=%20', { expected: 400 });
+  await request(browse + '&q=' + 'x'.repeat(121), { expected: 400 });
 
   const items = [{ itemId: first.id, quantity: 2, price: '1' }, { itemId: second.id, quantity: 1 }];
   const quote = (changes = {}, expected = 200) => request(restaurantApi + '/quote', { method: 'POST',
@@ -57,8 +68,13 @@ test('restaurant ownership, local discovery and server-priced baskets over HTTP'
 
   const foreignPath = '/me/food/restaurants/' + randomUUID();
   t.after(() => request(foreignPath, { method: 'DELETE', token: other, expected: 204 }));
-  await write(foreignPath, { ...restaurant, name: 'Second kitchen' }, other);
+  const secondStore = await write(foreignPath, { ...restaurant, name: 'Second kitchen' }, other);
   const foreignDish = await write(foreignPath + '/menu/' + randomUUID(), dish, other);
+  const searchPage = await request(browse + '&q=rice&limit=1');
+  assert.deepEqual(searchPage.items.map(item => item.id), [secondStore.id]);
+  const remaining = await request(browse + '&q=rice&before=' + searchPage.nextCursor);
+  assert.deepEqual(remaining.items.map(item => item.id), [store.id]);
+  assert.equal(remaining.nextCursor, null);
   const missing = await quote({ items: [{ itemId: 2147483647, quantity: 2 }, { itemId: foreignDish.id, quantity: 1 }] }, 409);
   assert.deepEqual(missing.unavailableItemIds, [foreignDish.id, 2147483647]);
   assert.equal(missing.availableItemsQuote, null);
@@ -66,10 +82,14 @@ test('restaurant ownership, local discovery and server-priced baskets over HTTP'
   await write(dishPath, { ...dish, price: '3200' });
   assert.equal((await quote()).total, '10100');
   await write(dishPath, { ...dish, available: false });
+  assert.deepEqual((await request(browse + '&q=rice')).items.map(item => item.id), [secondStore.id]);
+  assert.deepEqual((await request(menuPath + '&q=rice')).items, []);
+  assert.deepEqual((await request(browse + '&q=test')).items.map(item => item.id), [store.id]);
   await quote({}, 409);
   assert.deepEqual((await request(menuPath)).items.map(item => item.id), [second.id]);
   assert.equal((await request(path + '/menu', { token: owner })).items.length, 2);
   await write(path, { ...restaurant, open: false });
+  assert.deepEqual((await request(browse + '&q=mango')).items, []);
   await request(menuPath, { expected: 404 });
   await quote({}, 404);
   assert.ok(!(await request(browse)).items.some(item => item.id === store.id));

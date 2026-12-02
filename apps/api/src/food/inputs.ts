@@ -1,10 +1,17 @@
 import { BadRequestException } from '@nestjs/common';
 import { FoodOrderStatus, Prisma } from '@prisma/client';
-import { amount, Fields, flag, market, object, paging, positiveInt, text } from '../input';
+import { amount, escapeLike, Fields, flag, market, object, paging, positiveInt, text } from '../input';
 
 export function serviceArea(fields: Fields) {
   const area = text(fields.area, 'delivery area', 120);
   return { marketCode: market(fields.market), areaKey: area.toLowerCase() };
+}
+
+export function catalogInput(query: Fields) {
+  const search = query.q === undefined ? undefined : {
+    contains: escapeLike(text(query.q, 'search term', 120)), mode: Prisma.QueryMode.insensitive,
+  };
+  return { ...serviceArea(query), ...paging(query), search };
 }
 
 export function restaurantInput(body: unknown) {

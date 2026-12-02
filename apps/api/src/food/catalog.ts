@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { Prisma } from '@prisma/client';
 import { Database } from '../database';
 import { page, paging } from '../input';
-import { basketInput, menuInput, restaurantInput, serviceArea } from './inputs';
+import { basketInput, catalogInput, menuInput, restaurantInput, serviceArea } from './inputs';
 
 const restaurantFields = {
   owner: { select: { memberId: true } }, id: true, name: true, area: true, marketCode: true, currency: true, deliveryFee: true,
@@ -11,6 +11,11 @@ const dishFields = { id: true, name: true, description: true, section: true, pri
 
 type Area = ReturnType<typeof serviceArea>;
 type Page = ReturnType<typeof paging>;
+type CatalogInput = ReturnType<typeof catalogInput>;
+
+function availableDishes(search: CatalogInput['search']) {
+  return { available: true, OR: search ? [{ name: search }, { description: search }, { section: search }] : undefined };
+}
 
 function openIn(area: Area) {
   return { marketCode: area.marketCode, areaKey: area.areaKey, open: true, market: { active: true } };
@@ -47,18 +52,21 @@ export async function priceBasket(tx: Prisma.TransactionClient, id: number, inpu
 export class FoodCatalog {
   constructor(private readonly db: Database) {}
 
-  async browse(area: Area, { limit, before }: Page) {
+  async browse(input: CatalogInput) {
+    const { limit, before, search } = input;
     const rows = await this.db.foodRestaurant.findMany({
-      where: { ...openIn(area), id: { lt: before }, menu: { some: { available: true } } },
+      where: { ...openIn(input), id: { lt: before }, menu: { some: { available: true } },
+        OR: search ? [{ name: search }, { menu: { some: availableDishes(search) } }] : undefined },
       select: restaurantFields, orderBy: { id: 'desc' }, take: limit + 1,
     });
     return page(rows, limit);
   }
 
-  async menu(id: number, area: Area, { limit, before }: Page) {
+  async menu(id: number, input: CatalogInput) {
+    const { limit, before, search } = input;
     const row = await this.db.foodRestaurant.findFirst({
-      where: { id, ...openIn(area) }, select: { ...restaurantFields, menu: {
-        where: { available: true, id: { lt: before } }, select: dishFields,
+      where: { id, ...openIn(input) }, select: { ...restaurantFields, menu: {
+        where: { ...availableDishes(search), id: { lt: before } }, select: dishFields,
         orderBy: { id: 'desc' }, take: limit + 1,
       } },
     });

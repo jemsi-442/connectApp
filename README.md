@@ -263,9 +263,12 @@ A restaurant serves one named delivery area in one market. An authenticated memb
 | `DELETE /me/food/restaurants/:key` | Remove your restaurant and its menu |
 | `GET /food/restaurants?market=TZ&area=Mikocheni` | Find open restaurants with available dishes |
 | `GET /food/restaurants/:id/menu?market=TZ&area=Mikocheni` | Get restaurant details and available dishes |
+| `GET /food/restaurants?market=TZ&area=Mikocheni&q=pilau` | Find local restaurants by name or by a match in their available menu |
 | `POST /food/restaurants/:id/quote` | Price a basket for the requested delivery area |
 
 Owner routes require a Firebase bearer token. Send the full set of fields on each PUT. A restaurant takes its currency from its active market when created. Its market and price currency are fixed for the life of the catalog.
+
+Both public lists accept an optional `q` of 1–120 characters after trimming. Restaurant search matches the restaurant name or an available dish's name, description or section. On a restaurant's menu, the same query returns only matching dishes. Search matches a case-insensitive literal substring, including punctuation such as `%` and `_`. Keep the same query, market and area when passing `nextCursor` as `before`.
 
 Example restaurant and dish request bodies
 
