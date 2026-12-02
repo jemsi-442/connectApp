@@ -18,6 +18,9 @@ test('only the merchant advances orders and tracking preserves each committed tr
     items: [{ itemId: dish.id, quantity: 1 }], expectedTotal: '4500', currency: 'TZS' };
   const checkoutPath = '/me/food/orders/' + randomUUID();
   const order = await put(checkoutPath, buyer, checkout);
+  await put(restaurant + '/open', merchant, { open: false }, 204);
+  await put('/me/food/orders/' + randomUUID(), buyer, checkout, 404);
+  assert.deepEqual(await put(checkoutPath, buyer, checkout), order);
   const own = '/me/food/orders/' + order.id;
   const incoming = '/me/food/incoming-orders/' + order.id;
   const update = (status, expected) => put(incoming + '/status', merchant, { status }, expected);
@@ -73,6 +76,7 @@ test('only the merchant advances orders and tracking preserves each committed tr
   assert.deepEqual(await request(own, { token: buyer }), { ...order, status: 'DELIVERED' });
   assert.deepEqual(await put(checkoutPath, buyer, checkout), { ...order, status: 'DELIVERED' });
 
+  await put(restaurant + '/open', merchant, { open: true }, 204);
   const declined = await put('/me/food/orders/' + randomUUID(), buyer, checkout);
   const declinePath = '/me/food/incoming-orders/' + declined.id + '/status';
   const rejected = await put(declinePath, merchant, { status: 'REJECTED' });

@@ -258,6 +258,7 @@ A restaurant serves one named delivery area in one market. An authenticated memb
 |---|---|
 | `GET /me/food/restaurants` | List your restaurants, including closed ones |
 | `PUT /me/food/restaurants/:key` | Create or update a restaurant, delivery area, fee and opening status |
+| `PUT /me/food/restaurants/:key/open` | Pause or resume new orders for an existing restaurant |
 | `GET /me/food/restaurants/:key/menu` | Read your dishes, including unavailable ones |
 | `PUT /me/food/restaurants/:key/menu/:dishKey` | Create or update a dish and its availability |
 | `PUT /me/food/restaurants/:key/menu/:dishKey/availability` | Mark an existing dish as available or sold out |
@@ -271,6 +272,8 @@ A restaurant serves one named delivery area in one market. An authenticated memb
 | `POST /food/restaurants/:id/quote` | Price a basket for the requested delivery area |
 
 Owner routes require a Firebase bearer token. Send the full set of fields when creating or editing restaurant and dish details. A restaurant takes its currency from its active market when created. Its market and price currency are fixed for the life of the catalog.
+
+Send `{"open":false}` to the restaurant's open route to pause new orders. Customers can still track existing orders, and the owner can continue preparing and delivering them. Send `{"open":true}` to resume. Repeating either update succeeds with HTTP 204.
 
 To change only a dish's price, send a positive decimal string such as `{"price":"3500.50"}` to its price route. Prices use the restaurant's currency and allow up to four fractional digits. The route also accepts sold-out dishes and returns HTTP 204 on success. New basket quotes use the updated price.
 

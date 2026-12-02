@@ -52,6 +52,12 @@ export class MyRestaurantsController {
     return this.catalog.saveRestaurant(req.uid, restaurant, restaurantInput(body));
   }
 
+  @Put(':key/open')
+  @HttpCode(204)
+  setOpen(@Req() req: MemberRequest, @Param('key', key) restaurant: string, @Body() body: unknown) {
+    return this.catalog.setOpen(req.uid, restaurant, flag(object(body).open, 'open'));
+  }
+
   @Get(':key/menu')
   menu(@Req() req: MemberRequest, @Param('key', key) restaurant: string, @Query() query: Fields,
        @Query('available', new ParseBoolPipe({ optional: true })) available?: boolean) {

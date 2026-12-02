@@ -200,7 +200,12 @@ test('restaurant ownership, local discovery and server-priced baskets over HTTP'
   assert.deepEqual((await request(ownerMenu + '?available=false', { token: owner })).items, []);
   assert.equal((await request(itemPath(first.id) + '?' + service)).item.price, '3500.1234');
   assert.equal((await quote()).total, '10700.2468');
-  await write(path, { ...restaurant, open: false });
+  const openPath = path + '/open';
+  await write(openPath, { open: false }, other, 404);
+  await write(openPath, { open: 'false' }, owner, 400);
+  await write('/me/food/restaurants/' + randomUUID() + '/open', { open: true }, owner, 404);
+  await write(openPath, { open: false }, owner, 204);
+  await write(openPath, { open: false }, owner, 204);
   await request(previewPath + '?' + service, { expected: 404 });
   await request(sections, { expected: 404 });
   assert.deepEqual((await request(browse + '&q=mango')).items, []);
@@ -208,4 +213,7 @@ test('restaurant ownership, local discovery and server-priced baskets over HTTP'
   await quote({}, 404);
   assert.ok(!(await request(browse)).items.some(item => item.id === store.id));
   assert.equal((await request('/me/food/restaurants', { token: owner })).items[0].open, false);
+  await write(openPath, { open: true }, owner, 204);
+  assert.deepEqual((await request(menuPath)).restaurant, menu.restaurant);
+  assert.equal((await quote()).total, '10700.2468');
 });

@@ -152,6 +152,11 @@ export class FoodCatalog {
     });
   }
 
+  async setOpen(ownerUid: string, clientKey: string, open: boolean) {
+    const { count } = await this.db.foodRestaurant.updateMany({ where: { ownerUid, clientKey }, data: { open } });
+    if (!count) throw new NotFoundException('Restaurant unavailable.');
+  }
+
   async ownerMenu(ownerUid: string, clientKey: string, input: ReturnType<typeof ownerMenuInput>, available?: boolean) {
     const { limit, before, section, search } = input;
     const row = await this.db.foodRestaurant.findUnique({
