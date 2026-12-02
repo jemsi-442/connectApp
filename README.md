@@ -287,6 +287,8 @@ To find sold-out rice dishes in the lunch section, use `?available=false&section
 
 Both public lists accept an optional `q` of 1–120 characters after trimming. Restaurant search matches the restaurant name or an available dish's name, description or section. On a restaurant's menu, the same query returns only matching dishes. Search matches a case-insensitive literal substring, including punctuation such as `%` and `_`. Keep the same query, market and area across pages.
 
+Use `section` on the restaurant list to find open restaurants with available items in a specific menu section. The label is case-sensitive. For example, `section=Drinks&q=mango&sort=total_asc` compares the delivered prices of matching drinks. If only the restaurant name matches, its suggested dish also comes from Drinks. Keep the section when paging or opening the menu.
+
 Use `minPrice` and `maxPrice` on either public list to filter by the price of one dish in the restaurant's currency, before delivery fees. Both bounds are inclusive and optional. Supply nonnegative decimal amounts with up to four fractional digits. For example, `?market=TZ&area=Mikocheni&q=pilau&maxPrice=10000` finds a restaurant if it offers a matching dish within the budget, or if its name matches and it offers any dish within the budget. Keep the same price bounds when requesting the next page.
 
 On the public menu, add `sort=price_asc` to show the lowest-priced dishes first. Equal prices use ascending dish ID. To continue, pass the returned `nextCursor` as `after` with the same sort and filters. The default `sort=newest` uses a numeric `before` cursor.

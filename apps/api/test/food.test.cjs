@@ -12,8 +12,8 @@ test('restaurant discovery orders matching dishes by delivered total across page
     const path = '/me/food/restaurants/' + randomUUID();
     const store = await write(path, { name, market: 'TZ', area, deliveryFee, open: true });
     t.after(() => request(path, { method: 'DELETE', token, expected: 204 }));
-    const add = (name, price) => write(path + '/menu/' + randomUUID(),
-      { name, price, section: 'Mains', description: name, available: true });
+    const add = (name, price, section = 'Mains', available = true) => write(path + '/menu/' + randomUUID(),
+      { name, price, section, description: name, available });
     await add(dishName, price);
     return { id: store.id, add };
   }
@@ -43,7 +43,20 @@ test('restaurant discovery orders matching dishes by delivered total across page
   assert.equal(tail.nextCursor, null);
   const capped = await request(sorted + '&maxDeliveryFee=0&maxTotalWithDelivery=5000.0001');
   assert.deepEqual(capped.items.map(r => r.id), [lowest.id, second.id]);
-  for (const invalid of ['sort=unknown', 'sort=total_asc&before=1', 'after=1:1',
+  const lunch = await first.add('Pilau special', '4000', 'Lunch');
+  const suggestion = await second.add('Vegetable wrap', '5500', 'Lunch');
+  await lowest.add('Pilau plate', '1', 'Lunch', false);
+  const lunchSearch = sorted + '&section=Lunch&limit=1';
+  const lunchHead = await request(lunchSearch);
+  assert.deepEqual(lunchHead.items.map(r => r.id), [second.id]);
+  assert.equal(lunchHead.items[0].fallbackDish.id, suggestion.id);
+  const lunchTail = await request(lunchSearch + '&after=' + encodeURIComponent(lunchHead.nextCursor));
+  assert.deepEqual(lunchTail.items.map(r => r.id), [first.id]);
+  assert.equal(lunchTail.items[0].matchingDish.id, lunch.id);
+  assert.equal(lunchTail.nextCursor, null);
+  assert.deepEqual((await request(lunchSearch + '&maxTotalWithDelivery=5499')).items, []);
+  assert.deepEqual((await request(browse + '&section=lunch')).items, []);
+  for (const invalid of ['section=%20', 'section=' + 'x'.repeat(61), 'sort=unknown', 'sort=total_asc&before=1', 'after=1:1',
     'sort=total_asc&after=1', 'sort=total_asc&after=1.00001:3', 'sort=total_asc&after=1:0']) {
     await request(browse + '&' + invalid, { expected: 400 });
   }

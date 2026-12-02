@@ -88,6 +88,7 @@ export class FoodCatalog {
         SELECT i.id, i.name, i.section, i.price, ${dishMatch} AS matches
         FROM food_menu_items i
         WHERE i.restaurant_id = r.id AND i.available
+          ${input.section ? Prisma.sql`AND i.section = ${input.section}` : Prisma.empty}
           ${price.gte ? Prisma.sql`AND i.price >= ${price.gte}` : Prisma.empty}
           ${price.lte ? Prisma.sql`AND i.price <= ${price.lte}` : Prisma.empty}
           ${maxTotalWithDelivery ? Prisma.sql`AND i.price + r.delivery_fee <= ${maxTotalWithDelivery}` : Prisma.empty}

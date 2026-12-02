@@ -50,7 +50,8 @@ export function restaurantListInput(query: Fields) {
     after = { total: deliveredTotal(parts[0]), id: positiveInt(parts[1], 'restaurant cursor id') };
   }
   const maxDeliveryFee = query.maxDeliveryFee === undefined ? undefined : amount(query.maxDeliveryFee, 'maximum delivery fee', true);
-  return { ...catalogFilters(query), ...paging(query), maxDeliveryFee, totalAscending: sort === 'total_asc', after };
+  return { ...catalogFilters(query), ...paging(query), section: menuSection(query.section),
+    maxDeliveryFee, totalAscending: sort === 'total_asc', after };
 }
 
 export function publicMenuInput(query: Fields) {
