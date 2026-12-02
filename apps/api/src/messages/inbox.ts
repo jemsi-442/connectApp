@@ -29,7 +29,10 @@ export class MessageInboxController {
     const q = query.q === undefined ? undefined : text(query.q, 'conversation search', 120);
     const orderId = query.orderId === undefined ? undefined : positiveInt(query.orderId, 'order id');
     const requestId = query.requestId === undefined ? undefined : positiveInt(query.requestId, 'request id');
-    if (orderId && requestId) throw new BadRequestException('Choose either orderId or requestId.');
+    const listingId = query.listingId === undefined ? undefined : positiveInt(query.listingId, 'listing id');
+    if ([orderId, requestId, listingId].filter(id => id !== undefined).length > 1) {
+      throw new BadRequestException('Choose one of orderId, requestId or listingId.');
+    }
     const rows = await this.db.$queryRaw<((ThreadRow | { id: null }) & { unread_threads: number })[]>`
       WITH threads AS (
         SELECT * FROM (${friendsThreads(req.uid, q)}) friends
@@ -44,6 +47,7 @@ export class MessageInboxController {
         WHERE archived = ${folder === 'archive'}
           ${orderId ? Prisma.sql`AND order_id = ${orderId}` : Prisma.empty}
           ${requestId ? Prisma.sql`AND request_id = ${requestId}` : Prisma.empty}
+          ${listingId ? Prisma.sql`AND listing_id = ${listingId}` : Prisma.empty}
           ${folder === 'unread' ? Prisma.sql`AND unread_count > 0` : Prisma.empty}
           ${q ? Prisma.sql`AND (matched_message_id IS NOT NULL OR strpos(lower(display_name), lower(${q})) > 0
                               OR strpos(lower(service_name), lower(${q})) > 0

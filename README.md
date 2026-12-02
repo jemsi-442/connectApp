@@ -608,13 +608,14 @@ Blocking either participant, withdrawing or deleting the listing, or deactivatin
 | `GET /me/messages?folder=archive` | Show threads you archived |
 | `GET /me/messages?orderId=42` | Find the conversation for food order 42 |
 | `GET /me/messages?requestId=17` | Find the conversation for service request 17 |
+| `GET /me/messages?listingId=23` | Find inquiries about asset listing 23 |
 | `GET /me/messages?q=Brightline&limit=10` | Search message text, participant display names, service names, provider names, listing titles and restaurant names in the selected folder |
 | `PUT /me/messages/:kind/:messageId/archive` | Send `{"archived":true}` to archive or `{"archived":false}` to restore (HTTP 204) |
 | `PUT /me/services/conversations/:id/read/:messageId` | Mark incoming service messages through a displayed message as read (HTTP 204) |
 
 Each item includes `kind` (`FRIENDS`, `SERVICE`, `ASSET` or `FOOD`), the other member's public ID and display name, `latestMessage`, `unreadCount` and `archived`. A service item also includes `requestId`, `serviceName` and `providerName`. A food item includes `orderId` and `restaurantName`. Open the order conversation by `orderId`. An asset item includes `conversationId`, `listingId` and `listingTitle`. Open its history by `conversationId`. Open a Friends conversation by `member.memberId` or a service conversation by `requestId`. The response's `unreadThreads` badge counts unarchived threads with unread incoming messages across the entire inbox, even when a search returns an empty page.
 
-Supply at most one of `orderId` and `requestId`, using a positive integer. Either filter works with `folder` and `q`. An empty `items` array means the selected folder contains no matching conversation visible to you.
+Supply at most one of `orderId`, `requestId` or `listingId`, using a positive integer. Each filter works with `folder` and `q`. Sellers can page through separate conversations with each buyer on a listing. Buyers see only their own inquiry. Participants can still find their conversations by listing ID after the seller removes the listing. An empty `items` array means the selected folder contains no matching conversation visible to you.
 
 The default folder is `all`. Search matches a case-insensitive literal substring anywhere in the conversation, including earlier messages from either participant. Each matching thread appears once and shows its latest message. Use the returned `nextCursor` as `before` with the same filters. Ordering uses the latest message's UTC timestamp, source and message ID for deterministic ties. Page sizes range from 1 to 50 (default 20).
 

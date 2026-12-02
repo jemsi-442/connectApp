@@ -50,10 +50,23 @@ test('listing inquiries isolate buyers and preserve participant history after wi
   assert.equal(preview.listingId, listingId);
   assert.equal(preview.kind, 'ASSET');
   assert.equal(preview.firstUnreadMessageId, first.id);
+  const forListing = '?listingId=' + listingId;
+  assert.deepEqual(await inbox(seller, forListing), unread);
+  assert.deepEqual((await inbox(buyer, forListing)).items.map(item => item.conversationId), [first.conversationId]);
+  assert.deepEqual((await inbox(other, '?listingId=' + otherListingId)).items, []);
+  const firstPage = await inbox(seller, forListing + '&limit=1');
+  const nextPage = await inbox(seller, forListing + '&limit=1&before=' + encodeURIComponent(firstPage.nextCursor));
+  assert.deepEqual([...firstPage.items, ...nextPage.items], unread.items);
+  assert.equal(nextPage.nextCursor, null);
+  for (const invalid of ['listingId=0', 'listingId=1&orderId=2', 'listingId=1&requestId=2']) {
+    await request('/me/messages?' + invalid, { token: seller, expected: 400 });
+  }
   const head = await inbox(seller, '?limit=1');
   const tail = await inbox(seller, '?before=' + encodeURIComponent(head.nextCursor));
   assert.deepEqual([...head.items, ...tail.items], (await inbox(seller)).items);
   await archive(seller, first.id);
+  assert.deepEqual((await inbox(seller, forListing + '&folder=archive')).items, [{ ...preview, archived: true }]);
+  assert.deepEqual(await inbox(seller, forListing + '&folder=unread&q=Alex'), { items: [], nextCursor: null, unreadThreads: 2 });
   assert.equal((await inbox(seller, '?folder=archive')).items[0].conversationId, first.conversationId);
   assert.equal((await inbox(buyer, '?folder=archive')).items.length, 0);
   const followUp = await reply(buyer, 'Could I visit on Friday?');
@@ -82,6 +95,7 @@ test('listing inquiries isolate buyers and preserve participant history after wi
   await put(listing, seller, { ...fields, status: 'DRAFT' });
   await reply(buyer, 'Withdrawn', randomUUID(), 404);
   await remove(listing, seller);
+  assert.deepEqual((await inbox(buyer, forListing)).items.map(item => item.conversationId), [first.conversationId]);
   await reply(seller, 'Removed', randomUUID(), 404);
   assert.deepEqual(await inquire(listingId, buyer, key), first);
   const history = await request(thread + '?after=0&limit=2', { token: buyer });
