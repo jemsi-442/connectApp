@@ -589,6 +589,8 @@ When message text matches, the inbox item includes `matchedMessageId` for the ne
 
 For archive writes, use lowercase `friends`, `service`, `asset` or `food` and the `latestMessage.id` from the displayed item. Archiving affects only your view and preserves unread state. A newer incoming or outgoing message returns the conversation to the active inbox. Retrying an older archive action cannot hide that new activity. An unrelated member's message returns HTTP 404. The original Friends inbox route retains its full Friends-only listing.
 
+A thread with incoming unread messages includes `firstUnreadMessageId` in every inbox folder where it appears. To resume reading, open its history with `?from=<firstUnreadMessageId>`. The first page starts at the oldest incoming message still unread by the viewer. Use the last displayed ID to mark progress, then fetch the inbox again to get the next unread position.
+
 Reading a preview leaves the unread count unchanged. Mark messages read through the highest message actually displayed using the read route for the corresponding conversation type. Newer messages remain unread. Service read tracking begins with messages created after migration `202612020018_messages_inbox`. Earlier service messages remain available as history and add zero to the badge. Existing Friends read markers carry forward.
 
 ## Member safety and moderation

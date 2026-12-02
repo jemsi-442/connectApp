@@ -49,6 +49,7 @@ test('listing inquiries isolate buyers and preserve participant history after wi
   assert.equal(preview.listingTitle, fields.title);
   assert.equal(preview.listingId, listingId);
   assert.equal(preview.kind, 'ASSET');
+  assert.equal(preview.firstUnreadMessageId, first.id);
   const head = await inbox(seller, '?limit=1');
   const tail = await inbox(seller, '?before=' + encodeURIComponent(head.nextCursor));
   assert.deepEqual([...head.items, ...tail.items], (await inbox(seller)).items);
@@ -63,6 +64,9 @@ test('listing inquiries isolate buyers and preserve participant history after wi
   const visit = await inbox(buyer, '?q=visit');
   assert.deepEqual(visit.items.map(m => m.latestMessage.id), [latest.id]);
   assert.equal(visit.items[0].matchedMessageId, followUp.id);
+  assert.equal(visit.items[0].firstUnreadMessageId, latest.id);
+  const sellerThread = (await inbox(seller, '?folder=unread')).items.find(m => m.conversationId === first.conversationId);
+  assert.equal(sellerThread.firstUnreadMessageId, followUp.id);
   const visitPage = await request(thread + '?from=' + visit.items[0].matchedMessageId, { token: buyer });
   assert.deepEqual(visitPage.items, [followUp, { ...latest, sentByMe: false }]);
   assert.deepEqual((await inbox(other, '?q=visit')).items, []);

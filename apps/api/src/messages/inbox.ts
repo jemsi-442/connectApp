@@ -57,6 +57,7 @@ export class MessageInboxController {
     const nextCursor = entries.length > limit && last ? `${last.created_at.toISOString()}~${last.kind}~${last.id}` : null;
     return { items: selected.map(row => ({
       kind: row.kind, ...preview(row), archived: row.archived,
+      ...(row.first_unread_message_id !== null ? { firstUnreadMessageId: row.first_unread_message_id } : {}),
       ...(row.matched_message_id !== null ? { matchedMessageId: row.matched_message_id } : {}),
       ...(row.kind === 'FOOD' ? { orderId: row.order_id, restaurantName: row.restaurant_name } : {}),
       ...(row.kind === 'ASSET' ? { conversationId: row.conversation_id, listingId: row.listing_id, listingTitle: row.listing_title } : {}),
