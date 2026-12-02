@@ -79,10 +79,14 @@ export class FoodOrders {
         FOR SHARE OF r, m`;
       if (!restaurant) throw new NotFoundException('Restaurant unavailable in this area.');
       await requireContact(tx, buyerUid, restaurant.owner_uid);
-      const { items, total, subtotal, deliveryFee, currency } = await priceBasket(tx, input.restaurantId, input);
-      if (currency !== input.currency || !total.equals(input.expectedTotal)) {
-        throw new ConflictException('The basket price has changed. Request a new quote.');
+      const currentQuote = await priceBasket(tx, input.restaurantId, input);
+      if (currentQuote.currency !== input.currency || !currentQuote.total.equals(input.expectedTotal)) {
+        throw new ConflictException({
+          statusCode: 409, error: 'Conflict', code: 'BASKET_PRICE_CHANGED',
+          message: 'Review the current basket price before placing the order.', currentQuote,
+        });
       }
+      const { items, total, subtotal, deliveryFee, currency } = currentQuote;
       return tx.foodOrder.create({
         data: {
           buyerUid, merchantUid: restaurant.owner_uid, clientKey, requestHash,

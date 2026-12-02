@@ -61,8 +61,12 @@ test('the buyer can quote a previous basket at current prices and explicitly che
   assert.deepEqual((await request(orders, { token: buyer })).items.map(order => order.id), [partial.id, first.id]);
   const again = orders + '/' + randomUUID();
   const newCheckout = { ...checkout, ...location, deliveryAddress: 'New address' };
-  await put(again, buyer, newCheckout, 409);
-  const second = await put(again, buyer, { ...newCheckout, currency: priced.currency, expectedTotal: priced.total });
+  const priceConflict = await put(again, buyer, newCheckout, 409);
+  assert.equal(priceConflict.code, 'BASKET_PRICE_CHANGED');
+  assert.deepEqual(priceConflict.currentQuote, priced);
+  const approved = { ...newCheckout, currency: priceConflict.currentQuote.currency, expectedTotal: priceConflict.currentQuote.total };
+  const second = await put(again, buyer, approved);
+  assert.deepEqual(await put(again, buyer, approved), second);
   assert.notEqual(second.id, first.id);
   assert.deepEqual(second.items, priced.items);
   assert.equal(second.deliveryAddress, 'New address');
@@ -104,11 +108,21 @@ test('checkout snapshots, concurrent retries and participant receipts over HTTP'
   await put(place, buyer, checkout, 409);
   await put('/me', buyer, { displayName: 'Checkout buyer' });
   await put(place, buyer, { ...checkout, deliveryAddress: ' ' }, 400);
-  await put(place, buyer, { ...checkout, currency: 'USD' }, 409);
+  const wrongCurrency = await put(place, buyer, { ...checkout, currency: 'USD' }, 409);
+  assert.equal(wrongCurrency.code, 'BASKET_PRICE_CHANGED');
+  assert.deepEqual(wrongCurrency.currentQuote, quoted);
   await put(place, buyer, { ...checkout, area: 'Elsewhere' }, 404);
 
   await put(dishPath, seller, { ...dish, price: '2000' });
-  await put(place, buyer, checkout, 409);
+  const changed = await put(place, buyer, checkout, 409);
+  assert.equal(changed.code, 'BASKET_PRICE_CHANGED');
+  assert.deepEqual(changed.currentQuote, await quote());
+  await put(storePath, seller, { ...store, deliveryFee: '150.75' });
+  const changedAgain = await put(place, buyer, { ...checkout, expectedTotal: changed.currentQuote.total }, 409);
+  assert.equal(changedAgain.code, 'BASKET_PRICE_CHANGED');
+  assert.equal(changedAgain.currentQuote.total, '4250.75');
+  assert.deepEqual(changedAgain.currentQuote, await quote());
+  await put(storePath, seller, store);
   await put(dishPath, seller, { ...dish, available: false });
   await put(place, buyer, checkout, 409);
   assert.deepEqual((await request(orders, { token: buyer })).items, []);
