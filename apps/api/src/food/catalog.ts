@@ -171,13 +171,18 @@ export class FoodCatalog {
 
   sections(id: number, filters: CatalogFilters) {
     return this.db.$transaction(async tx => {
-      const restaurant = await tx.foodRestaurant.findFirst({ where: { id, ...openIn(filters) }, select: { deliveryFee: true } });
+      const restaurant = await tx.foodRestaurant.findFirst({
+        where: { id, ...openIn(filters) }, select: { deliveryFee: true, currency: true },
+      });
       if (!restaurant) throw new NotFoundException('Restaurant unavailable in this area.');
       const groups = await tx.foodMenuItem.groupBy({
         by: ['section'], where: { restaurantId: id, ...availableDishes(filters, restaurant.deliveryFee) },
-        orderBy: { section: 'asc' }, _count: { _all: true },
+        orderBy: { section: 'asc' }, _count: { _all: true }, _min: { price: true },
       });
-      return { items: groups.map(group => ({ section: group.section, count: group._count._all })) };
+      return { items: groups.map(group => ({
+        section: group.section, count: group._count._all,
+        minTotalWithDelivery: group._min.price!.plus(restaurant.deliveryFee), currency: restaurant.currency,
+      })) };
     }, { isolationLevel: 'RepeatableRead' });
   }
 
