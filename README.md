@@ -295,7 +295,7 @@ On the restaurant list, `maxDeliveryFee` sets an inclusive cap on the current de
 
 Each public restaurant list item includes `matchingDish` with the ID, name, section and unit price of the lowest-priced available dish that meets the current search and price filters. Equal prices use the lowest dish ID. With no filters, this is the restaurant's cheapest available dish. When only the restaurant name matches the search, `matchingDish` is `null`. The dish price uses the restaurant's currency and the delivery fee is listed separately.
 
-`matchingDish.totalWithDelivery` is a decimal string for one unit of that dish plus the restaurant's current delivery fee. For example, a dish priced at `"1200"` with a fee of `"2500"` has a total of `"3700"`. Request a basket quote for the quantities the customer selects.
+Restaurant search results (`matchingDish`), public menu entries (`items`) and dish details (`item`) each expose `totalWithDelivery` on the dish. This decimal string includes one unit plus the restaurant's current delivery fee. For example, a dish priced at `"1200"` with a fee of `"2500"` has a total of `"3700"`. For multiple dishes or quantities, request a basket quote so delivery is charged once.
 
 Use `maxTotalWithDelivery` on the restaurant list, public menu and menu sections to cap the total for one dish plus delivery. For example, `q=pilau&maxTotalWithDelivery=10000` includes a TZS 8,000 pilau with a TZS 2,000 delivery fee. Pass the same cap when opening a menu, counting its sections and loading subsequent pages. Each request uses the current fee and applies any dish price limits as well. On the restaurant list, a name match still requires an available dish within budget.
 

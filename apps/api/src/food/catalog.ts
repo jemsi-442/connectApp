@@ -18,6 +18,10 @@ type Page = ReturnType<typeof paging>;
 
 type CatalogFilters = ReturnType<typeof catalogFilters>;
 
+function withDelivery<T extends { price: Prisma.Decimal }>(dish: T, deliveryFee: Prisma.Decimal) {
+  return { ...dish, totalWithDelivery: dish.price.plus(deliveryFee) };
+}
+
 function dishTextMatches(search: CatalogFilters['search']) {
   return search ? [{ name: search }, { description: search }, { section: search }] : undefined;
 }
@@ -96,7 +100,7 @@ export class FoodCatalog {
       ORDER BY r.id DESC LIMIT ${limit + 1}`;
     const { items, nextCursor } = page(rows, limit);
     const restaurants = items.map(({ memberId, dishId, dishName, section, price, matches, ...restaurant }) => {
-      const matchingDish = matches ? { id: dishId, name: dishName, section, price, totalWithDelivery: price.plus(restaurant.deliveryFee) } : null;
+      const matchingDish = matches ? withDelivery({ id: dishId, name: dishName, section, price }, restaurant.deliveryFee) : null;
       return { ...restaurant, owner: { memberId }, matchingDish };
     });
     return { items: restaurants, nextCursor };
@@ -117,7 +121,8 @@ export class FoodCatalog {
     }, { isolationLevel: 'RepeatableRead' });
     const { items, nextCursor } = page(menu, limit);
     const last = items.at(-1);
-    return { restaurant, items, nextCursor: priceAscending && nextCursor && last ? `${last.price.toFixed()}:${last.id}` : nextCursor };
+    return { restaurant, items: items.map(item => withDelivery(item, restaurant.deliveryFee)),
+      nextCursor: priceAscending && nextCursor && last ? `${last.price.toFixed()}:${last.id}` : nextCursor };
   }
 
   async dish(restaurantId: number, itemId: number, area: Area) {
@@ -127,7 +132,7 @@ export class FoodCatalog {
     }), { isolationLevel: 'RepeatableRead' });
     if (!row) throw new NotFoundException('Dish unavailable in this area.');
     const { restaurant, ...item } = row;
-    return { restaurant, item };
+    return { restaurant, item: withDelivery(item, restaurant.deliveryFee) };
   }
 
   sections(id: number, filters: CatalogFilters) {

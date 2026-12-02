@@ -41,6 +41,7 @@ test('cheapest-first menu pages preserve search, budget and equal-price ties', a
   assert.equal((await request(browse)).items[0].matchingDish.id, first.id);
   const a = await request(sorted);
   assert.deepEqual(a.items.map(item => item.id), [first.id]);
+  assert.equal(a.items[0].totalWithDelivery, '4200.3734');
   await write(firstPath, dish('Plain rice', '3200.1234', false));
   const stockSearch = path + '/menu?available=false&section=Lunch&q=RiCe&limit=1';
   const stockPage = await request(stockSearch, { token });
@@ -55,6 +56,7 @@ test('cheapest-first menu pages preserve search, budget and equal-price ties', a
   assert.deepEqual(b.items.map(item => item.id), [tied.id]);
   const c = await request(sorted + '&after=' + encodeURIComponent(b.nextCursor));
   assert.deepEqual(c.items.map(item => item.id), [dearer.id]);
+  assert.equal(c.items[0].totalWithDelivery, '4200.3735');
   assert.equal(c.nextCursor, null);
   await request(path + '/delivery-fee', { method: 'PUT', token, body: { deliveryFee: '4300' }, expected: 204 });
   const revised = await request(menu + delivered);
@@ -170,6 +172,8 @@ test('restaurant ownership, local discovery and server-priced baskets over HTTP'
   assert.deepEqual(searchPage.items.map(item => item.id), [secondStore.id]);
   assert.equal(searchPage.items[0].matchingDish.id, foreignDish.id);
   assert.equal(searchPage.items[0].matchingDish.totalWithDelivery, dish.price);
+  const foreignMenu = '/food/restaurants/' + secondStore.id + '/menu';
+  assert.equal((await request(foreignMenu + '?' + service)).items[0].totalWithDelivery, dish.price);
   const remaining = await request(feeAndDish + '&before=' + searchPage.nextCursor);
   assert.deepEqual(remaining.items.map(item => item.id), [store.id]);
   assert.equal(remaining.items[0].matchingDish.id, first.id);
@@ -182,6 +186,10 @@ test('restaurant ownership, local discovery and server-priced baskets over HTTP'
     body: { market: 'TZ', area, items: [{ itemId: foreignDish.id, quantity: 1 }] } });
   assert.equal(feeUpdate.items[0].matchingDish.totalWithDelivery, '9000.1235');
   assert.equal(feeUpdate.items[0].matchingDish.totalWithDelivery, oneDish.total);
+  const updatedMenu = await request(foreignMenu + '?' + service);
+  const updatedDetail = await request(foreignMenu + '/items/' + foreignDish.id + '?' + service);
+  assert.equal(updatedMenu.items[0].totalWithDelivery, oneDish.total);
+  assert.equal(updatedDetail.item.totalWithDelivery, oneDish.total);
   const deliveredRice = browse + '&q=rice&maxTotalWithDelivery=9000.1235&limit=1';
   const withinBudget = await request(deliveredRice);
   assert.deepEqual(withinBudget.items.map(item => item.id), [secondStore.id]);
