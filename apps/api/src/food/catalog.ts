@@ -121,13 +121,22 @@ export class FoodCatalog {
 
   async areaSections(input: ReturnType<typeof restaurantFilters>) {
     const { dishMatch, nameMatch, dishWhere, restaurantWhere } = discoveryConditions(input);
-    const items = await this.db.$queryRaw<{ section: string, restaurantCount: number }[]>`
-      SELECT i.section, COUNT(DISTINCT r.id)::int AS "restaurantCount"
-      FROM food_restaurants r
-      JOIN markets m ON m.country_code = r.market_code AND m.active
-      JOIN food_menu_items i ON i.restaurant_id = r.id
-      WHERE ${restaurantWhere} AND ${dishWhere} AND (${dishMatch} OR ${nameMatch})
-      GROUP BY i.section ORDER BY i.section`;
+    const items = await this.db.$queryRaw<{
+      section: string, restaurantCount: number, minTotalWithDelivery: Prisma.Decimal, currency: string
+    }[]>`
+      WITH restaurant_totals AS (
+        SELECT r.id, r.currency, i.section, r.delivery_fee + COALESCE(
+          MIN(i.price) FILTER (WHERE ${dishMatch}), MIN(i.price)
+        ) AS total
+        FROM food_restaurants r
+        JOIN markets m ON m.country_code = r.market_code AND m.active
+        JOIN food_menu_items i ON i.restaurant_id = r.id
+        WHERE ${restaurantWhere} AND ${dishWhere} AND (${dishMatch} OR ${nameMatch})
+        GROUP BY i.section, r.id
+      )
+      SELECT DISTINCT ON (section) section, (COUNT(*) OVER (PARTITION BY section))::int AS "restaurantCount",
+        total AS "minTotalWithDelivery", currency
+      FROM restaurant_totals ORDER BY section, total, id`;
     return { items };
   }
 
