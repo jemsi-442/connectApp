@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Header, Param, ParseUUIDPipe, Put, Query, Req, UseGuards } from '@nestjs/common';
 import { Fields, positiveInt } from '../input';
 import { MemberGuard, MemberRequest } from '../member-guard';
-import { fulfilmentStatus, orderInput, orderListInput } from './inputs';
+import { fulfilmentStatus, kitchenQueueInput, orderInput, orderListInput } from './inputs';
 import { FoodOrders } from './orders';
 
 @Controller('me/food')
@@ -38,6 +38,12 @@ export class FoodOrdersController {
   @Header('Cache-Control', 'private, no-store')
   salesSummary(@Req() req: MemberRequest, @Query('restaurantId') restaurantId?: string) {
     return this.orders.salesSummary(req.uid, restaurantId === undefined ? undefined : positiveInt(restaurantId, 'restaurant id'));
+  }
+
+  @Get('incoming-orders/kitchen')
+  @Header('Cache-Control', 'private, no-store')
+  kitchen(@Req() req: MemberRequest, @Query() query: Fields) {
+    return this.orders.kitchenQueue(req.uid, kitchenQueueInput(query));
   }
 
   @Get('incoming-orders/:id')

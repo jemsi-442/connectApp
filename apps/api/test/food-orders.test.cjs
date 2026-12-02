@@ -125,4 +125,29 @@ test('checkout snapshots, concurrent retries and participant receipts over HTTP'
   assert.deepEqual(await request(ownRead, { token: buyer }), receipt);
   assert.deepEqual(await request(merchantRead, { token: seller }), { ...receipt, allowedNextStatuses: ['CONFIRMED', 'REJECTED'] });
   assert.deepEqual(await put(place, buyer, checkout), receipt);
+
+  const kitchen = incoming + '/kitchen';
+  await request(kitchen, { expected: 401 });
+  for (const invalid of ['after=-1', 'limit=51', 'restaurantId=0']) {
+    await request(kitchen + '?' + invalid, { token: seller, expected: 400 });
+  }
+  const secondKitchenOrder = await put(orders + '/' + randomUUID(), buyer, { ...checkout, restaurantId: otherStore.id,
+    items: [{ itemId: otherDish.id, quantity: 1 }], expectedTotal: dish.price });
+  await put(incoming + '/' + secondKitchenOrder.id + '/status', seller, { status: 'CONFIRMED' });
+  await put(incoming + '/' + newer.id + '/status', seller, { status: 'CONFIRMED' });
+  await put(incoming + '/' + newer.id + '/status', seller, { status: 'PREPARING' });
+  const queue = await request(kitchen, { token: seller });
+  assert.deepEqual(queue.items.map(row => row.id), [separate.id, newer.id, secondKitchenOrder.id]);
+  assert.deepEqual(queue.items[0], { id: separate.id, restaurantId, restaurantName: store.name,
+    status: 'CONFIRMED', createdAt: separate.createdAt, allowedNextStatuses: ['PREPARING'],
+    items: [{ itemId: bowl.id, name: dish.name, quantity: 2 }, { itemId: drink.id, name: 'Drink', quantity: 1 }] });
+  assert.deepEqual(queue.items[1].allowedNextStatuses, ['OUT_FOR_DELIVERY']);
+  const kitchenHere = kitchen + '?restaurantId=' + restaurantId;
+  assert.deepEqual(await request(kitchenHere, { token: buyer }), { items: [], nextCursor: null });
+  const kitchenHead = await request(kitchenHere + '&limit=1', { token: seller });
+  assert.deepEqual(kitchenHead, { items: queue.items.slice(0, 1), nextCursor: separate.id });
+  const kitchenTail = await request(kitchenHere + '&after=' + kitchenHead.nextCursor, { token: seller });
+  assert.deepEqual(kitchenTail, { items: queue.items.slice(1, 2), nextCursor: null });
+  await put(incoming + '/' + newer.id + '/status', seller, { status: 'OUT_FOR_DELIVERY' });
+  assert.deepEqual(await request(kitchenHere, { token: seller }), { items: queue.items.slice(0, 1), nextCursor: null });
 });

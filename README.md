@@ -298,6 +298,7 @@ Sign in and open a member profile with `PUT /me` before placing an order. The fo
 | `GET /me/food/orders/:id` | Read the buyer's receipt by numeric order ID |
 | `GET /me/food/incoming-orders` | List orders received by this restaurant owner across their restaurants |
 | `GET /me/food/incoming-orders/summary` | Count the owner's orders by current fulfilment status |
+| `GET /me/food/incoming-orders/kitchen` | Read confirmed and preparing orders with their dishes and quantities |
 | `GET /me/food/incoming-orders/:id` | Read an incoming receipt and delivery address |
 
 Example checkout body for restaurant 7 and the TZS 20,500 quote above
@@ -323,6 +324,8 @@ The receipt records the restaurant name, delivery address, dish names, quantitie
 Both order lists accept optional `status` and `restaurantId` filters, individually or together. For example, `GET /me/food/incoming-orders?restaurantId=7&status=PLACED` lists orders awaiting a decision at restaurant 7. A buyer can use `GET /me/food/orders?status=OUT_FOR_DELIVERY` to find orders on the way. Use one status from the tracking table below and keep the same filters when passing `nextCursor` as `before`. Filtering by restaurant also works after its catalog has been removed.
 
 Use `GET /me/food/incoming-orders/summary?restaurantId=7` for one restaurant, or omit `restaurantId` for all restaurants owned by the signed-in merchant. The response includes `total` across all dates, `active` for orders still in progress, and `byStatus` with a count for every status, including zeros. Each order counts once under its current status. Delivered and rejected orders contribute only to their status counts and the overall total.
+
+The kitchen queue lists tickets in ascending order ID, with optional `restaurantId` and `limit` (1–50, default 20). Each ticket's `items` contains the dish ID, name and quantity saved at checkout. Use `allowedNextStatuses` to start preparing or dispatch an order. Dispatched orders leave the queue. To continue, send `nextCursor` as `after` with the same restaurant filter. Refresh from the first page to pick up older orders that have since been confirmed.
 
 ## Food order conversations
 

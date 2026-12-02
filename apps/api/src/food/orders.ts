@@ -5,7 +5,7 @@ import { requireContact } from '../safety/contact';
 import { Database } from '../database';
 import { page } from '../input';
 import { priceBasket } from './catalog';
-import { orderInput, orderListInput } from './inputs';
+import { kitchenQueueInput, orderInput, orderListInput } from './inputs';
 
 const summary = {
   id: true, restaurantId: true, restaurantName: true, marketCode: true, area: true,
@@ -120,6 +120,17 @@ export class FoodOrders {
     });
     const { items, nextCursor } = page(rows, limit);
     return { items: items.map(row => ({ ...row, ...fulfilmentActions(participant, row.status) })), nextCursor };
+  }
+
+  async kitchenQueue(merchantUid: string, { restaurantId, limit, after }: ReturnType<typeof kitchenQueueInput>) {
+    const rows = await this.db.foodOrder.findMany({
+      where: { merchantUid, restaurantId, status: { in: ['CONFIRMED', 'PREPARING'] }, id: { gt: after } },
+      select: { id: true, restaurantId: true, restaurantName: true, status: true, createdAt: true,
+        items: { orderBy: { itemId: 'asc' }, select: { itemId: true, name: true, quantity: true } } },
+      orderBy: { id: 'asc' }, take: limit + 1,
+    });
+    const { items, nextCursor } = page(rows, limit);
+    return { items: items.map(row => ({ ...row, allowedNextStatuses: nextStatuses[row.status] })), nextCursor };
   }
 
   async salesSummary(merchantUid: string, restaurantId?: number) {

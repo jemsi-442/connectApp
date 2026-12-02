@@ -60,6 +60,14 @@ export function orderListInput(query: Fields) {
   return { ...paging(query), status, restaurantId };
 }
 
+export function kitchenQueueInput(query: Fields) {
+  return {
+    restaurantId: query.restaurantId === undefined ? undefined : positiveInt(query.restaurantId, 'restaurant id'),
+    after: query.after === undefined ? undefined : positiveInt(query.after, 'after'),
+    limit: query.limit === undefined ? 20 : positiveInt(query.limit, 'limit', 50),
+  };
+}
+
 export function fulfilmentStatus(body: unknown): FoodOrderStatus {
   const { status } = object(body);
   const target = Object.values(FoodOrderStatus).find(value => value === status && value !== 'PLACED');
