@@ -1,0 +1,90 @@
+const assert = require('node:assert/strict');
+const { randomUUID } = require('node:crypto');
+const { test } = require('node:test');
+const { member, request } = require('./http.cjs');
+
+const inbox = '/me/messages';
+const put = (path, token, body, expected = 200) => request(path, { method: 'PUT', token, body, expected });
+
+test('one inbox keeps Friends and separate jobs distinct, with participant-only search, archive and read state', async t => {
+  const [customer, provider, outsider] = await Promise.all([member(), member(), member()]);
+  const area = randomUUID();
+  const identities = [];
+  for (const [token, name] of [[customer, 'Buyer'], [provider, 'Jamie']]) {
+    identities.push(await put('/me', token, { displayName: name }));
+    await put('/me/connect/friends-profile', token, { market: 'TZ', area, discoverable: true });
+  }
+  const serviceKey = randomUUID();
+  const details = { name: 'Brightline', category: 'TECHNICIAN', description: 'Installation', market: 'TZ', areas: [area],
+    available: true, services: [{ key: serviceKey, name: 'Wi-Fi setup', startingPrice: '45000' }] };
+  const { id: providerId } = await put('/me/services/provider', provider, details);
+  t.after(() => put('/me/services/provider', provider, { ...details, available: false }));
+  const job = () => put('/me/services/requests/' + randomUUID(), customer, { providerId, serviceKey, area, market: 'TZ',
+    currency: 'TZS', expectedStartingPrice: '45000', title: 'Router', description: 'Set up Wi-Fi.' });
+  const [a, b] = await Promise.all([job(), job()]);
+  const list = (suffix = '', token = customer) => request(inbox + suffix, { token });
+  const chat = id => '/me/services/conversations/' + id;
+  const send = (id, token, text) => put(chat(id) + '/messages/' + randomUUID(), token, { text });
+  const direct = () => put('/me/connect/conversations/' + identities[0].memberId + '/messages/' + randomUUID(), provider, { text: 'Hello from Friends' });
+  const archive = (kind, id, token, archived, expected = 204) => put(inbox + '/' + kind + '/' + id + '/archive', token, { archived }, expected);
+  const readThrough = (requestId, id, token, expected = 204) => put(chat(requestId) + '/read/' + id, token, {}, expected);
+
+  await request(inbox, { expected: 401 });
+  assert.deepEqual(await list(), { items: [], nextCursor: null, unreadThreads: 0 });
+  const dm = await direct();
+  const first = await send(a.id, provider, 'First message');
+  const next = await send(a.id, provider, 'Second message');
+  const other = await send(b.id, customer, 'Another job');
+  const all = await list();
+  assert.equal(all.items.length, 3);
+  assert.equal(all.unreadThreads, 2);
+  const friends = all.items.find(row => row.kind === 'FRIENDS');
+  assert.equal(friends.requestId, undefined);
+  assert.deepEqual(friends.member, identities[1]);
+  assert.deepEqual(friends.latestMessage, { ...dm, sentByMe: false });
+  const service = all.items.find(row => row.requestId === a.id);
+  assert.equal(service.serviceName, 'Wi-Fi setup');
+  assert.equal(service.providerName, 'Brightline');
+  assert.equal(service.unreadCount, 2);
+  assert.equal(service.latestMessage.id, next.id);
+  assert.equal(service.latestMessage.sentByMe, false);
+  assert.equal(all.items.find(row => row.requestId === b.id).latestMessage.sentByMe, true);
+  assert.equal((await list('?folder=unread')).items.length, 2);
+  assert.equal((await list('?q=brightLINE')).items.length, 2);
+  assert.equal((await list('?q=wi-fi')).items.length, 2);
+  assert.equal((await list('?q=Jamie')).items.length, 3);
+  assert.deepEqual(await list('?q=%25'), { items: [], unreadThreads: 2, nextCursor: null });
+  const preview = await list('?limit=1');
+  const tail = await list('?before=' + encodeURIComponent(preview.nextCursor));
+  assert.deepEqual([...preview.items, ...tail.items], all.items);
+  await request(inbox + '?folder=oops', { token: customer, expected: 400 });
+  await request(inbox + '?before=oops', { token: customer, expected: 400 });
+  assert.deepEqual(await list('', outsider), { items: [], nextCursor: null, unreadThreads: 0 });
+
+  await archive('friends', dm.id, outsider, true, 404);
+  await archive('service', next.id, outsider, true, 404);
+  await readThrough(a.id, next.id, outsider, 404);
+  await readThrough(a.id, other.id, customer, 404);
+  await archive('service', next.id, customer, true);
+  await archive('service', next.id, customer, true);
+  assert.deepEqual((await list('?folder=archive')).items, [{ ...service, archived: true }]);
+  assert.equal((await list()).unreadThreads, 1);
+  assert.equal((await list('', provider)).items.length, 3);
+  await archive('service', next.id, customer, false);
+  assert.equal((await list()).unreadThreads, 2);
+  const [newer] = await Promise.all([send(a.id, provider, 'New after the preview'),
+    archive('service', next.id, customer, true), readThrough(a.id, next.id, customer)]);
+  const refreshed = (await list('?folder=unread')).items.find(row => row.requestId === a.id);
+  assert.equal(refreshed.latestMessage.id, newer.id);
+  assert.equal(refreshed.unreadCount, 1);
+  assert.equal(refreshed.archived, false);
+  await readThrough(a.id, newer.id, customer);
+  await readThrough(a.id, first.id, customer);
+  await archive('friends', dm.id, customer, true);
+  assert.deepEqual(await list('?folder=unread'), { items: [], nextCursor: null, unreadThreads: 0 });
+  assert.equal((await list('?folder=archive')).items[0].kind, 'FRIENDS');
+  await direct();
+  assert.equal((await list()).unreadThreads, 1);
+  assert.equal((await list('?folder=archive')).items.length, 0);
+  assert.equal((await list('?folder=unread', provider)).items[0].requestId, b.id);
+});

@@ -1,0 +1,122 @@
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { Database } from '../database';
+import { page, paging } from '../input';
+import { basketInput, menuInput, restaurantInput, serviceArea } from './inputs';
+
+const restaurantFields = {
+  owner: { select: { memberId: true } }, id: true, name: true, area: true, marketCode: true, currency: true, deliveryFee: true,
+} as const;
+const dishFields = { id: true, name: true, description: true, section: true, price: true } as const;
+
+type Area = ReturnType<typeof serviceArea>;
+type Page = ReturnType<typeof paging>;
+
+function openIn(area: Area) {
+  return { marketCode: area.marketCode, areaKey: area.areaKey, open: true, market: { active: true } };
+}
+
+export async function priceBasket(tx: Prisma.TransactionClient, id: number, input: ReturnType<typeof basketInput>) {
+  const row = await tx.foodRestaurant.findFirst({
+    where: { id, ...openIn(input) }, select: { ...restaurantFields, menu: {
+      where: { available: true, id: { in: [...input.quantities.keys()] } },
+      select: { id: true, name: true, price: true }, orderBy: { id: 'asc' },
+    } },
+  });
+  if (!row) throw new NotFoundException('Restaurant unavailable in this area.');
+  if (row.menu.length !== input.quantities.size) throw new ConflictException('One or more dishes are unavailable.');
+  const items = row.menu.map(dish => {
+    const quantity = input.quantities.get(dish.id)!;
+    return { itemId: dish.id, name: dish.name, quantity, unitPrice: dish.price,
+      lineTotal: dish.price.times(quantity) };
+  });
+  const subtotal = items.reduce((sum, item) => sum.plus(item.lineTotal), new Prisma.Decimal(0));
+  return { restaurantId: id, currency: row.currency, items, subtotal, deliveryFee: row.deliveryFee,
+    total: subtotal.plus(row.deliveryFee) };
+}
+
+@Injectable()
+export class FoodCatalog {
+  constructor(private readonly db: Database) {}
+
+  async browse(area: Area, { limit, before }: Page) {
+    const rows = await this.db.foodRestaurant.findMany({
+      where: { ...openIn(area), id: { lt: before }, menu: { some: { available: true } } },
+      select: restaurantFields, orderBy: { id: 'desc' }, take: limit + 1,
+    });
+    return page(rows, limit);
+  }
+
+  async menu(id: number, area: Area, { limit, before }: Page) {
+    const row = await this.db.foodRestaurant.findFirst({
+      where: { id, ...openIn(area) }, select: { ...restaurantFields, menu: {
+        where: { available: true, id: { lt: before } }, select: dishFields,
+        orderBy: { id: 'desc' }, take: limit + 1,
+      } },
+    });
+    if (!row) throw new NotFoundException('Restaurant unavailable in this area.');
+    const { menu, ...restaurant } = row;
+    return { restaurant, ...page(menu, limit) };
+  }
+
+  quote(id: number, input: ReturnType<typeof basketInput>) {
+    return this.db.$transaction(tx => priceBasket(tx, id, input), { isolationLevel: 'RepeatableRead' });
+  }
+
+  async mine(ownerUid: string, { limit, before }: Page) {
+    const rows = await this.db.foodRestaurant.findMany({
+      where: { ownerUid, id: { lt: before } }, select: { ...restaurantFields, open: true, clientKey: true },
+      orderBy: { id: 'desc' }, take: limit + 1,
+    });
+    return page(rows, limit);
+  }
+
+  saveRestaurant(ownerUid: string, clientKey: string, input: ReturnType<typeof restaurantInput>) {
+    return this.db.$transaction(async tx => {
+      const profiles = await tx.$queryRaw<{ firebase_uid: string }[]>
+        `SELECT firebase_uid FROM profiles WHERE firebase_uid = ${ownerUid} FOR NO KEY UPDATE`;
+      if (!profiles.length) throw new ConflictException('Open your profile before creating a restaurant.');
+      const market = await tx.market.findFirst({
+        where: { countryCode: input.marketCode, active: true }, select: { currency: true },
+      });
+      if (!market) throw new BadRequestException('Choose an active market.');
+      const where = { ownerUid_clientKey: { ownerUid, clientKey } };
+      const existing = await tx.foodRestaurant.findUnique({ where, select: { marketCode: true, currency: true } });
+      if (existing && (existing.marketCode !== input.marketCode || existing.currency !== market.currency)) {
+        throw new ConflictException('Create a separate restaurant catalog for the new market or currency.');
+      }
+      return tx.foodRestaurant.upsert({
+        where, create: { ...input, clientKey, ownerUid, currency: market.currency }, update: input,
+        select: { ...restaurantFields, open: true, clientKey: true },
+      });
+    });
+  }
+
+  async ownerMenu(ownerUid: string, clientKey: string, { limit, before }: Page) {
+    const row = await this.db.foodRestaurant.findUnique({
+      where: { ownerUid_clientKey: { ownerUid, clientKey } },
+      select: { menu: { where: { id: { lt: before } }, orderBy: { id: 'desc' }, take: limit + 1,
+        select: { ...dishFields, clientKey: true, available: true } } },
+    });
+    if (!row) throw new NotFoundException('Restaurant unavailable.');
+    return page(row.menu, limit);
+  }
+
+  saveDish(ownerUid: string, key: string, clientKey: string, input: ReturnType<typeof menuInput>) {
+    return this.db.$transaction(async tx => {
+      const [restaurant] = await tx.$queryRaw<{ id: number }[]>
+        `SELECT id FROM food_restaurants WHERE owner_uid = ${ownerUid} AND client_key = ${key}::uuid FOR UPDATE`;
+      if (!restaurant) throw new NotFoundException('Restaurant unavailable.');
+      const restaurantId = restaurant.id;
+      return tx.foodMenuItem.upsert({
+        where: { restaurantId_clientKey: { restaurantId, clientKey } },
+        create: { ...input, clientKey, restaurantId }, update: input,
+        select: { ...dishFields, clientKey: true, available: true },
+      });
+    });
+  }
+
+  async remove(ownerUid: string, clientKey: string) {
+    await this.db.foodRestaurant.deleteMany({ where: { ownerUid, clientKey } });
+  }
+}

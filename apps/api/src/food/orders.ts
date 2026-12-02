@@ -1,0 +1,124 @@
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { FoodOrderStatus, Prisma } from '@prisma/client';
+import { createHash } from 'node:crypto';
+import { requireContact } from '../safety/contact';
+import { Database } from '../database';
+import { page, paging } from '../input';
+import { priceBasket } from './catalog';
+import { orderInput } from './inputs';
+
+const summary = {
+  id: true, restaurantId: true, restaurantName: true, marketCode: true, area: true,
+  currency: true, subtotal: true, deliveryFee: true, total: true, status: true, createdAt: true,
+} as const;
+const receipt = {
+  ...summary, deliveryAddress: true, buyer: { select: { memberId: true } }, merchant: { select: { memberId: true } },
+  items: { orderBy: { itemId: 'asc' },
+    select: { itemId: true, name: true, quantity: true, unitPrice: true, lineTotal: true } },
+} as const;
+type Participant = { buyerUid: string } | { merchantUid: string };
+type Checkout = ReturnType<typeof orderInput>;
+
+const nextStatuses: Record<FoodOrderStatus, FoodOrderStatus[]> = {
+  PLACED: ['CONFIRMED', 'REJECTED'],
+  CONFIRMED: ['PREPARING'],
+  PREPARING: ['OUT_FOR_DELIVERY'],
+  OUT_FOR_DELIVERY: ['DELIVERED'],
+  REJECTED: [],
+  DELIVERED: [],
+};
+
+async function readTracking(db: Prisma.TransactionClient, participant: Participant, id: number) {
+  const history = await db.foodOrderEvent.findMany({
+    where: { orderId: id, order: participant },
+    select: { status: true, occurredAt: true }, orderBy: { id: 'asc' },
+  });
+  const latest = history.at(-1);
+  if (!latest) throw new NotFoundException('Order unavailable.');
+  return { orderId: id, status: latest.status, history };
+}
+
+function fingerprint(input: Checkout) {
+  const items = [...input.quantities].sort(([a], [b]) => a - b);
+  const canonical = [input.restaurantId, input.marketCode, input.areaKey, input.deliveryAddress,
+    input.currency, input.expectedTotal.toString(), items];
+  return createHash('sha256').update(JSON.stringify(canonical)).digest('hex');
+}
+
+@Injectable()
+export class FoodOrders {
+  constructor(private readonly db: Database) {}
+
+  place(buyerUid: string, clientKey: string, input: Checkout) {
+    const requestHash = fingerprint(input);
+    return this.db.$transaction(async tx => {
+      // Serialize this buyer's submissions. A retry sees the first committed receipt.
+      const buyer = await tx.$queryRaw<{ firebase_uid: string }[]>
+        `SELECT firebase_uid FROM profiles WHERE firebase_uid = ${buyerUid} FOR NO KEY UPDATE`;
+      if (!buyer.length) throw new ConflictException('Open your profile before placing an order.');
+      const prior = await tx.foodOrder.findUnique({
+        where: { buyerUid_clientKey: { buyerUid, clientKey } }, select: { ...receipt, requestHash: true },
+      });
+      if (prior) {
+        const { requestHash: stored, ...saved } = prior;
+        if (stored !== requestHash) throw new ConflictException('This key already identifies a different order.');
+        return saved;
+      }
+
+      // Menu edits lock the restaurant row. Hold it and the market until the receipt commits.
+      const [restaurant] = await tx.$queryRaw<{ owner_uid: string, name: string, area: string }[]>`
+        SELECT r.owner_uid, r.name, r.area FROM food_restaurants r
+        JOIN markets m ON m.country_code = r.market_code
+        WHERE r.id = ${input.restaurantId} AND r.market_code = ${input.marketCode}
+          AND r.area_key = ${input.areaKey} AND r.open AND m.active
+        FOR SHARE OF r, m`;
+      if (!restaurant) throw new NotFoundException('Restaurant unavailable in this area.');
+      await requireContact(tx, buyerUid, restaurant.owner_uid);
+      const { items, total, subtotal, deliveryFee, currency } = await priceBasket(tx, input.restaurantId, input);
+      if (currency !== input.currency || !total.equals(input.expectedTotal)) {
+        throw new ConflictException('The basket price has changed. Request a new quote.');
+      }
+      return tx.foodOrder.create({
+        data: {
+          buyerUid, merchantUid: restaurant.owner_uid, clientKey, requestHash,
+          restaurantId: input.restaurantId, restaurantName: restaurant.name, marketCode: input.marketCode,
+          area: restaurant.area, deliveryAddress: input.deliveryAddress, currency, subtotal, deliveryFee, total,
+          items: { create: items },
+        }, select: receipt,
+      });
+    }, { isolationLevel: 'ReadCommitted' });
+  }
+
+  tracking(participant: Participant, id: number) {
+    return readTracking(this.db, participant, id);
+  }
+
+  updateStatus(merchantUid: string, id: number, target: FoodOrderStatus) {
+    return this.db.$transaction(async tx => {
+      const [order] = await tx.$queryRaw<{ status: FoodOrderStatus }[]>`
+        SELECT status::text FROM food_orders
+        WHERE id = ${id} AND merchant_uid = ${merchantUid} FOR UPDATE`;
+      if (!order) throw new NotFoundException('Order unavailable.');
+      if (target !== order.status) {
+        if (!nextStatuses[order.status].includes(target)) {
+          throw new ConflictException(`Cannot change an order from ${order.status} to ${target}.`);
+        }
+        await tx.foodOrder.update({ where: { id }, data: { status: target }, select: { id: true } });
+      }
+      return readTracking(tx, { merchantUid }, id);
+    }, { isolationLevel: 'ReadCommitted' });
+  }
+
+  async list(participant: Participant, { limit, before }: ReturnType<typeof paging>) {
+    const rows = await this.db.foodOrder.findMany({
+      where: { ...participant, id: { lt: before } }, select: summary, orderBy: { id: 'desc' }, take: limit + 1,
+    });
+    return page(rows, limit);
+  }
+
+  async detail(participant: Participant, id: number) {
+    const order = await this.db.foodOrder.findFirst({ where: { ...participant, id }, select: receipt });
+    if (!order) throw new NotFoundException('Order unavailable.');
+    return order;
+  }
+}

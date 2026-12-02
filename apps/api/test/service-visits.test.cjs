@@ -1,0 +1,95 @@
+const assert = require('node:assert/strict');
+const { randomUUID } = require('node:crypto');
+const { test } = require('node:test');
+const { member, request } = require('./http.cjs');
+
+test('participants propose, counter and confirm one specific visit revision over HTTP', async t => {
+  const [provider, customer, stranger] = await Promise.all([member(), member(), member()]);
+  const put = (path, token, body, expected = 200) => request(path, { method: 'PUT', token, body, expected });
+  await put('/me', provider, { displayName: 'Service provider' });
+  await put('/me', customer, { displayName: 'Customer' });
+  const service = { key: randomUUID(), name: 'Wi-Fi setup', startingPrice: '45000' };
+  const profile = { name: 'Home Tech', market: 'TZ', category: 'TECHNICIAN', description: 'Home networks',
+    available: true, areas: [randomUUID()], services: [service] };
+  const { id: providerId } = await put('/me/services/provider', provider, profile);
+  t.after(() => put('/me/services/provider', provider, { ...profile, available: false }));
+  const submit = () => put('/me/services/requests/' + randomUUID(), customer, { providerId, market: 'TZ',
+    serviceKey: service.key, expectedStartingPrice: service.startingPrice, currency: 'TZS', area: profile.areas[0],
+    title: 'Wi-Fi setup', description: 'Please set up our router.' });
+  const [first, second, third] = await Promise.all([submit(), submit(), submit()]);
+  const thread = id => '/me/services/conversations/' + id;
+  const visits = id => thread(id) + '/visit-proposals/';
+  const path = visits(first.id);
+  const read = () => request(thread(first.id), { token: customer });
+  assert.deepEqual((await read()).request.visitProposals, []);
+  const future = new Date(Date.now() + 7 * 86400000);
+  future.setUTCHours(7, 0, 0, 0);
+  const proposal = { startsAt: future.toISOString(), timeZone: 'Africa/Dar_es_Salaam' };
+  const counter = { ...proposal, startsAt: new Date(+future + 14400000).toISOString(), note: 'After lunch works.' };
+  await put(path + '1', undefined, proposal, 401);
+  await put(path + '1', stranger, proposal, 404);
+  await put(path + '1', customer, proposal, 409);
+  await put(path + '3', provider, proposal, 409);
+  for (const change of [{ startsAt: '2031-02-30T07:00:00Z' }, { startsAt: '2031-12-01T07:00:00' },
+    { timeZone: 'Africa/Unknown' }, { note: 'x'.repeat(501) }]) {
+    await put(path + '1', provider, { ...proposal, ...change }, 400);
+  }
+  await put(path + '1', provider, { ...proposal, startsAt: '2001-01-01T00:00:00Z' }, 409);
+  const [initial, retry] = await Promise.all([put(path + '1', provider, proposal),
+    put(path + '1', provider, { ...proposal, startsAt: proposal.startsAt.replace('.000Z', 'Z') })]);
+  assert.deepEqual(retry, initial);
+  assert.equal(initial.proposedBy, 'PROVIDER');
+  assert.equal(initial.startsAt, proposal.startsAt);
+  assert.equal(initial.timeZone, proposal.timeZone);
+  assert.equal((await read()).request.status, 'AWAITING_CUSTOMER');
+  await put(path + '1/confirmation', provider, {}, 409);
+  await put(path + '1/confirmation', stranger, {}, 404);
+  await put(path + '1', provider, counter, 409);
+  await put(path + '2', customer, { ...counter, timeZone: 'UTC' }, 409);
+  const alternative = await put(path + '2', customer, counter);
+  assert.equal(alternative.proposedBy, 'CUSTOMER');
+  assert.equal(alternative.note, counter.note);
+  const pending = (await read()).request;
+  assert.equal(pending.status, 'AWAITING_PROVIDER');
+  assert.deepEqual(pending.visitProposals, [alternative, initial]);
+  assert.deepEqual(await put(path + '1', provider, proposal), initial);
+  await put(path + '1/confirmation', customer, {}, 409);
+  await put(path + '2/confirmation', customer, {}, 409);
+  const acceptance = { note: 'See you after lunch.' };
+  const [confirmed, replay] = await Promise.all([put(path + '2/confirmation', provider, acceptance),
+    put(path + '2/confirmation', provider, acceptance)]);
+  assert.deepEqual(confirmed, replay);
+  assert.ok(confirmed.confirmedAt);
+  assert.equal(confirmed.confirmationNote, acceptance.note);
+  assert.equal(confirmed.startsAt, counter.startsAt);
+  await put(path + '2/confirmation', provider, { note: 'Edited reply' }, 409);
+  await put(path + '3', provider, proposal, 409);
+  const final = (await read()).request;
+  assert.equal(final.status, 'VISIT_CONFIRMED');
+  assert.deepEqual(final.visitProposals, [confirmed, initial]);
+  for (const [base, token] of [['requests', customer], ['incoming-requests', provider]]) {
+    const receipt = await request('/me/services/' + base + '/' + first.id, { token });
+    assert.equal(receipt.status, 'VISIT_CONFIRMED');
+  }
+
+  await put(visits(second.id) + '1', provider, proposal);
+  const direct = await put(visits(second.id) + '1/confirmation', customer, {});
+  assert.ok(direct.confirmedAt);
+  assert.equal(direct.startsAt, proposal.startsAt);
+
+  await put(visits(third.id) + '1', provider, proposal);
+  const [accept, revise] = await Promise.all([
+    put(visits(third.id) + '1/confirmation', customer, {}, [200, 409]),
+    put(visits(third.id) + '2', customer, counter, [200, 409]),
+  ]);
+  assert.equal([accept, revise].filter(result => result.statusCode === 409).length, 1);
+  const state = (await request(thread(third.id), { token: provider })).request;
+  if (accept.confirmedAt) {
+    assert.equal(state.status, 'VISIT_CONFIRMED');
+    assert.deepEqual(state.visitProposals, [accept]);
+  } else {
+    assert.equal(state.status, 'AWAITING_PROVIDER');
+    assert.deepEqual(state.visitProposals[0], revise);
+    assert.equal(state.visitProposals[1].confirmedAt, null);
+  }
+});

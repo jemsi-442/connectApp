@@ -1,0 +1,61 @@
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
+import { MemberGuard, MemberRequest } from '../member-guard';
+import { Fields, paging, positiveInt } from '../input';
+import { FoodCatalog } from './catalog';
+import { basketInput, menuInput, restaurantInput, serviceArea } from './inputs';
+
+const key = new ParseUUIDPipe({ version: '4' });
+
+@Controller('food/restaurants')
+export class FoodController {
+  constructor(private readonly catalog: FoodCatalog) {}
+
+  @Get()
+  browse(@Query() query: Fields) {
+    return this.catalog.browse(serviceArea(query), paging(query));
+  }
+
+  @Get(':id/menu')
+  menu(@Param('id') id: string, @Query() query: Fields) {
+    return this.catalog.menu(positiveInt(id, 'restaurant id'), serviceArea(query), paging(query));
+  }
+
+  @Post(':id/quote')
+  @HttpCode(200)
+  quote(@Param('id') id: string, @Body() body: unknown) {
+    return this.catalog.quote(positiveInt(id, 'restaurant id'), basketInput(body));
+  }
+}
+
+@Controller('me/food/restaurants')
+@UseGuards(MemberGuard)
+export class MyRestaurantsController {
+  constructor(private readonly catalog: FoodCatalog) {}
+
+  @Get()
+  mine(@Req() req: MemberRequest, @Query() query: Fields) {
+    return this.catalog.mine(req.uid, paging(query));
+  }
+
+  @Put(':key')
+  save(@Req() req: MemberRequest, @Param('key', key) restaurant: string, @Body() body: unknown) {
+    return this.catalog.saveRestaurant(req.uid, restaurant, restaurantInput(body));
+  }
+
+  @Get(':key/menu')
+  menu(@Req() req: MemberRequest, @Param('key', key) restaurant: string, @Query() query: Fields) {
+    return this.catalog.ownerMenu(req.uid, restaurant, paging(query));
+  }
+
+  @Put(':key/menu/:dishKey')
+  dish(@Req() req: MemberRequest, @Param('key', key) restaurant: string,
+       @Param('dishKey', key) dish: string, @Body() body: unknown) {
+    return this.catalog.saveDish(req.uid, restaurant, dish, menuInput(body));
+  }
+
+  @Delete(':key')
+  @HttpCode(204)
+  remove(@Req() req: MemberRequest, @Param('key', key) restaurant: string) {
+    return this.catalog.remove(req.uid, restaurant);
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "name": "jaytrix-connect-api",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "build": "prisma generate && tsc",
+    "start": "node --require ./env.cjs dist/main.js",
+    "worker:notifications": "node --require ./env.cjs dist/notifications/worker.js",
+    "test:api": "node --require ./env.cjs --test test/*.test.cjs",
+    "migrate": "node --require ./env.cjs node_modules/prisma/build/index.js migrate deploy"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.1183.0",
+    "@nestjs/common": "^11.1.0",
+    "@nestjs/core": "^11.1.0",
+    "@nestjs/platform-express": "^11.1.0",
+    "@prisma/client": "6.19.0",
+    "bullmq": "^5.81.6",
+    "firebase-admin": "^13.10.0",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2",
+    "sharp": "^0.34.5"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "prisma": "6.19.0",
+    "typescript": "~5.9.3"
+  }
+}

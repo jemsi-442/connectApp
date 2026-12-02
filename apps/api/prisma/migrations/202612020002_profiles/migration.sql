@@ -1,0 +1,5 @@
+CREATE TABLE profiles (
+  firebase_uid TEXT PRIMARY KEY,
+  display_name TEXT NOT NULL,
+  created_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+);

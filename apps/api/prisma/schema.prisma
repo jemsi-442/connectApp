@@ -1,0 +1,553 @@
+generator client {
+  provider = "prisma-client-js"
+}
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Market {
+  countryCode String  @id @map("country_code") @db.Char(2)
+  name        String
+  currency    String  @db.Char(3)
+  active      Boolean @default(true)
+
+  friendsProfiles FriendsProfile[]
+  providers ServiceProvider[]
+  restaurants FoodRestaurant[]
+  listings AssetListing[]
+
+  @@map("markets")
+}
+
+model Profile {
+  memberId    String   @unique @default(dbgenerated("gen_random_uuid()")) @map("member_id") @db.Uuid
+  blocks      MemberBlock[] @relation("OutgoingBlocks")
+  blockedBy   MemberBlock[] @relation("IncomingBlocks")
+  reports     MemberReport[] @relation("SubmittedReports")
+  reportedBy  MemberReport[] @relation("ReceivedReports")
+  firebaseUid String   @id @map("firebase_uid")
+  displayName String   @map("display_name")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  sentDirectMessages DirectMessage[] @relation("SentDirectMessages")
+  receivedDirectMessages DirectMessage[] @relation("ReceivedDirectMessages")
+  friendsProfile FriendsProfile?
+  provider ServiceProvider?
+  serviceMessages ServiceMessage[]
+  serviceRequests ServiceRequest[]
+  notifications MemberNotification[]
+  purchases FoodOrder[] @relation("BuyerOrders")
+  foodMessages FoodMessage[]
+  sales     FoodOrder[] @relation("MerchantOrders")
+  restaurants FoodRestaurant[]
+  savedAssets SavedAsset[]
+  assetInquiries AssetConversation[] @relation("AssetBuyer")
+  receivedAssetInquiries AssetConversation[] @relation("AssetSeller")
+  listings AssetListing[]
+
+  @@map("profiles")
+}
+
+enum AssetCategory {
+  HOME
+  ROOM
+  LAND
+  CAR
+}
+
+enum AssetTerms {
+  SALE
+  MONTHLY_RENT
+  DAILY_RENT
+}
+
+enum ListingStatus {
+  DRAFT
+  PUBLISHED
+}
+
+model AssetListing {
+  id          Int           @id @default(autoincrement())
+  coverId     String?       @unique @map("cover_id") @db.Uuid
+  cover       CoverObject?  @relation(fields: [coverId], references: [id], onDelete: Restrict)
+  clientKey   String        @map("client_key") @db.Uuid
+  ownerUid    String        @map("owner_uid")
+  owner       Profile       @relation(fields: [ownerUid], references: [firebaseUid])
+  marketCode  String        @map("market_code") @db.Char(2)
+  market      Market        @relation(fields: [marketCode], references: [countryCode])
+  latitude    Float?
+  longitude   Float?
+  location    Unsupported("geography(Point,4326)")? @default(dbgenerated())
+  area        String        @db.VarChar(120)
+  category    AssetCategory
+  terms       AssetTerms
+  status      ListingStatus @default(DRAFT)
+  title       String        @db.VarChar(120)
+  description String        @db.VarChar(3000)
+  price       Decimal       @db.Decimal(18, 4)
+  currency    String        @db.Char(3)
+  createdAt   DateTime      @default(now()) @map("created_at")
+  updatedAt   DateTime      @updatedAt @map("updated_at")
+
+  saves       SavedAsset[]
+
+  @@index([location], type: Gist)
+  @@unique([ownerUid, clientKey])
+  @@index([marketCode, status, id])
+  @@index([ownerUid, id])
+  @@map("asset_listings")
+}
+
+model SavedAsset {
+  id        Int          @id @default(autoincrement())
+  memberUid String       @map("member_uid")
+  member    Profile      @relation(fields: [memberUid], references: [firebaseUid], onDelete: Cascade)
+  listingId Int          @map("listing_id")
+  listing   AssetListing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  savedAt   DateTime     @default(now()) @map("saved_at") @db.Timestamptz(3)
+
+  @@unique([memberUid, listingId])
+  @@index([memberUid, id])
+  @@index([listingId])
+  @@map("saved_assets")
+}
+
+model CoverObject {
+  id        String        @id @db.Uuid
+  createdAt DateTime      @default(now()) @map("created_at")
+  listing   AssetListing?
+
+  @@index([createdAt])
+  @@map("cover_objects")
+}
+
+model FoodRestaurant {
+  id          Int      @id @default(autoincrement())
+  clientKey   String   @map("client_key") @db.Uuid
+  ownerUid    String   @map("owner_uid")
+  owner       Profile  @relation(fields: [ownerUid], references: [firebaseUid])
+  marketCode  String   @map("market_code") @db.Char(2)
+  market      Market   @relation(fields: [marketCode], references: [countryCode])
+  name        String   @db.VarChar(120)
+  area        String   @db.VarChar(120)
+  areaKey     String   @map("area_key")
+  currency    String   @db.Char(3)
+  deliveryFee Decimal  @map("delivery_fee") @db.Decimal(16, 4)
+  open        Boolean  @default(false)
+  menu        FoodMenuItem[]
+
+  @@unique([ownerUid, clientKey])
+  @@index([marketCode, areaKey, open, id])
+  @@map("food_restaurants")
+}
+
+model FoodMenuItem {
+  id           Int            @id @default(autoincrement())
+  clientKey    String         @map("client_key") @db.Uuid
+  restaurantId Int            @map("restaurant_id")
+  restaurant   FoodRestaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  section      String         @db.VarChar(60)
+  name         String         @db.VarChar(120)
+  description  String         @db.VarChar(600)
+  price        Decimal        @db.Decimal(16, 4)
+  available    Boolean        @default(false)
+
+  @@unique([restaurantId, clientKey])
+  @@index([restaurantId, available, id])
+  @@map("food_menu_items")
+}
+
+enum FoodOrderStatus {
+  PLACED
+  CONFIRMED
+  REJECTED
+  PREPARING
+  OUT_FOR_DELIVERY
+  DELIVERED
+}
+
+model FoodOrder {
+  id              Int             @id @default(autoincrement())
+  clientKey       String          @map("client_key") @db.Uuid
+  requestHash     String          @map("request_hash") @db.Char(64)
+  buyerUid        String          @map("buyer_uid")
+  buyer           Profile         @relation("BuyerOrders", fields: [buyerUid], references: [firebaseUid])
+  merchantUid     String          @map("merchant_uid")
+  merchant        Profile         @relation("MerchantOrders", fields: [merchantUid], references: [firebaseUid])
+  restaurantId    Int             @map("restaurant_id")
+  restaurantName  String          @map("restaurant_name") @db.VarChar(120)
+  marketCode      String          @map("market_code") @db.Char(2)
+  area            String          @db.VarChar(120)
+  deliveryAddress String          @map("delivery_address") @db.VarChar(400)
+  currency        String          @db.Char(3)
+  subtotal        Decimal         @db.Decimal(20, 4)
+  deliveryFee     Decimal         @map("delivery_fee") @db.Decimal(16, 4)
+  total           Decimal         @db.Decimal(20, 4)
+  status          FoodOrderStatus @default(PLACED)
+  createdAt       DateTime        @default(now()) @map("created_at")
+  items           FoodOrderItem[]
+  events          FoodOrderEvent[]
+  messages        FoodMessage[]
+
+  @@unique([buyerUid, clientKey])
+  @@index([buyerUid, id])
+  @@index([merchantUid, id])
+  @@map("food_orders")
+}
+
+model FoodMessage {
+  notification MemberNotification?
+  id                Int      @id @default(autoincrement())
+  orderId           Int      @map("order_id")
+  order             FoodOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  senderUid         String   @map("sender_uid")
+  sender            Profile  @relation(fields: [senderUid], references: [firebaseUid])
+  clientKey         String   @map("client_key") @db.Uuid
+  text              String   @db.VarChar(2000)
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  unread            Boolean  @default(true)
+  senderArchived    Boolean  @default(false) @map("sender_archived")
+  recipientArchived Boolean  @default(false) @map("recipient_archived")
+
+  @@unique([orderId, senderUid, clientKey])
+  @@index([orderId, id])
+  @@index([senderUid, createdAt])
+  @@map("food_messages")
+}
+
+model FoodOrderItem {
+  orderId   Int       @map("order_id")
+  order     FoodOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  itemId    Int       @map("item_id")
+  name      String    @db.VarChar(120)
+  quantity  Int
+  unitPrice Decimal   @map("unit_price") @db.Decimal(16, 4)
+  lineTotal Decimal   @map("line_total") @db.Decimal(20, 4)
+
+  @@id([orderId, itemId])
+  @@map("food_order_items")
+}
+
+model FoodOrderEvent {
+  notification MemberNotification?
+  id         Int             @id @default(autoincrement())
+  orderId    Int             @map("order_id")
+  order      FoodOrder       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  status     FoodOrderStatus
+  occurredAt DateTime        @map("occurred_at")
+
+  @@unique([orderId, status])
+  @@map("food_order_events")
+}
+
+enum NotificationType {
+  FOOD_ORDER_PLACED
+  FOOD_ORDER_STATUS_CHANGED
+  SERVICE_REQUEST_RECEIVED
+  SERVICE_MESSAGE_RECEIVED
+  SERVICE_VISIT_PROPOSED
+  SERVICE_VISIT_CONFIRMED
+  SERVICE_COMPLETED
+  SERVICE_REVIEW_RECEIVED
+  FRIENDS_MESSAGE_RECEIVED
+  ASSET_MESSAGE_RECEIVED
+  FOOD_MESSAGE_RECEIVED
+}
+
+model MemberNotification {
+  id           Int              @id @default(autoincrement())
+  type         NotificationType
+  recipientUid String           @map("recipient_uid")
+  recipient    Profile          @relation(fields: [recipientUid], references: [firebaseUid])
+  directMessageId Int?          @unique @map("direct_message_id")
+  directMessage   DirectMessage? @relation(fields: [directMessageId], references: [id], onDelete: Cascade)
+  assetMessageId  Int?          @unique @map("asset_message_id")
+  assetMessage    AssetMessage? @relation(fields: [assetMessageId], references: [id], onDelete: Cascade)
+  foodMessageId   Int?          @unique @map("food_message_id")
+  foodMessage     FoodMessage?  @relation(fields: [foodMessageId], references: [id], onDelete: Cascade)
+  foodEventId  Int?             @unique @map("food_event_id")
+  foodEvent    FoodOrderEvent?  @relation(fields: [foodEventId], references: [id], onDelete: Cascade)
+  requestId    Int?             @map("request_id")
+  request      ServiceRequest?  @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  reference    Int              @default(0)
+  createdAt    DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  delivered    Boolean          @default(false)
+  readAt       DateTime?        @map("read_at")
+
+  @@unique([requestId, type, reference])
+  @@index([delivered, id])
+  @@index([recipientUid, delivered, id])
+  @@index([recipientUid, delivered, readAt])
+  @@map("member_notifications")
+}
+
+enum ServiceCategory {
+  PLUMBER
+  ELECTRICIAN
+  CARPENTER
+  CLEANING
+  TECHNICIAN
+  PAINTER
+  MOVING
+  OTHER
+}
+
+model ServiceProvider {
+  id          Int             @id @default(autoincrement())
+  ownerUid    String          @unique @map("owner_uid")
+  owner       Profile         @relation(fields: [ownerUid], references: [firebaseUid])
+  marketCode  String          @map("market_code") @db.Char(2)
+  market      Market          @relation(fields: [marketCode], references: [countryCode])
+  currency    String          @db.Char(3)
+  name        String          @db.VarChar(120)
+  description String          @db.VarChar(1200)
+  category    ServiceCategory
+  available   Boolean         @default(false)
+  areas       ServiceArea[]
+  services    ServiceOption[]
+  requests    ServiceRequest[]
+
+  @@index([marketCode, available, id])
+  @@map("service_providers")
+}
+
+model ServiceArea {
+  providerId Int             @map("provider_id")
+  provider   ServiceProvider @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  areaKey    String          @map("area_key")
+  name       String          @db.VarChar(120)
+
+  @@id([providerId, areaKey])
+  @@index([areaKey, providerId])
+  @@map("service_areas")
+}
+
+model ServiceOption {
+  providerId    Int             @map("provider_id")
+  provider      ServiceProvider @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  key           String          @db.Uuid
+  name          String          @db.VarChar(120)
+  startingPrice Decimal         @map("starting_price") @db.Decimal(16, 4)
+
+  @@id([providerId, key])
+  @@map("service_options")
+}
+
+enum ServiceRequestStatus {
+  RECEIVED
+  AWAITING_CUSTOMER
+  AWAITING_PROVIDER
+  VISIT_CONFIRMED
+  COMPLETED
+}
+
+model ServiceRequest {
+  id            Int                  @id @default(autoincrement())
+  customerUid   String               @map("customer_uid")
+  customer      Profile              @relation(fields: [customerUid], references: [firebaseUid])
+  clientKey     String               @map("client_key") @db.Uuid
+  requestHash   String               @map("request_hash") @db.Char(64)
+  providerId    Int                  @map("provider_id")
+  provider      ServiceProvider      @relation(fields: [providerId], references: [id])
+  providerName  String               @map("provider_name") @db.VarChar(120)
+  serviceKey    String               @map("service_key") @db.Uuid
+  serviceName   String               @map("service_name") @db.VarChar(120)
+  marketCode    String               @map("market_code") @db.Char(2)
+  area          String               @db.VarChar(120)
+  currency      String               @db.Char(3)
+  startingPrice Decimal              @map("starting_price") @db.Decimal(16, 4)
+  title         String               @db.VarChar(120)
+  description   String               @db.VarChar(2000)
+  preferredTime String?              @map("preferred_time") @db.VarChar(120)
+  budget        Decimal?             @db.Decimal(16, 4)
+  completedAt   DateTime?            @map("completed_at") @db.Timestamptz(3)
+  workSummary   String?              @map("work_summary") @db.VarChar(2000)
+  notifications MemberNotification[]
+  review        ServiceReview?
+  visitProposals VisitProposal[]
+  messages      ServiceMessage[]
+  status        ServiceRequestStatus @default(RECEIVED)
+  createdAt     DateTime             @default(now()) @map("created_at")
+
+  @@unique([customerUid, clientKey])
+  @@index([customerUid, id])
+  @@index([providerId, id])
+  @@map("service_requests")
+}
+
+model ServiceMessage {
+  unread Boolean @default(true)
+  senderArchived    Boolean @default(false) @map("sender_archived")
+  recipientArchived Boolean @default(false) @map("recipient_archived")
+  id        Int            @id @default(autoincrement())
+  requestId Int            @map("request_id")
+  request   ServiceRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  senderUid String         @map("sender_uid")
+  sender    Profile        @relation(fields: [senderUid], references: [firebaseUid])
+  clientKey String         @map("client_key") @db.Uuid
+  text      String         @db.VarChar(2000)
+  createdAt DateTime       @default(now()) @map("created_at")
+
+  @@unique([requestId, senderUid, clientKey])
+  @@index([requestId, id])
+  @@index([senderUid, createdAt])
+  @@map("service_messages")
+}
+
+enum VisitProposer {
+  CUSTOMER
+  PROVIDER
+}
+
+model VisitProposal {
+  requestId        Int            @map("request_id")
+  request          ServiceRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  revision         Int
+  proposedBy       VisitProposer  @map("proposed_by")
+  startsAt         DateTime       @map("starts_at") @db.Timestamptz(3)
+  timeZone         String         @map("time_zone") @db.VarChar(100)
+  note             String?        @db.VarChar(500)
+  confirmedAt      DateTime?      @map("confirmed_at") @db.Timestamptz(3)
+  confirmationNote String?        @map("confirmation_note") @db.VarChar(500)
+
+  @@id([requestId, revision])
+  @@map("visit_proposals")
+}
+
+model ServiceReview {
+  id        Int            @id @default(autoincrement())
+  requestId Int            @unique @map("request_id")
+  request   ServiceRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  rating    Int            @db.SmallInt
+  comment   String?        @db.VarChar(1000)
+  createdAt DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@map("service_reviews")
+}
+
+model MemberBlock {
+  id         Int      @id @default(autoincrement())
+  ownerUid   String   @map("owner_uid")
+  targetUid  String   @map("target_uid")
+  owner      Profile  @relation("OutgoingBlocks", fields: [ownerUid], references: [firebaseUid])
+  target     Profile  @relation("IncomingBlocks", fields: [targetUid], references: [firebaseUid])
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([ownerUid, targetUid])
+  @@index([ownerUid, id])
+  @@map("member_blocks")
+}
+
+enum ReportReason {
+  FAKE_PROFILE
+  HARASSMENT
+  SCAM
+  INAPPROPRIATE_CONTENT
+}
+
+enum ReportStatus {
+  OPEN
+  RESOLVED
+  DISMISSED
+}
+
+model MemberReport {
+  id           Int          @id @default(autoincrement())
+  reporterUid  String       @map("reporter_uid")
+  targetUid    String       @map("target_uid")
+  reporter     Profile      @relation("SubmittedReports", fields: [reporterUid], references: [firebaseUid])
+  target       Profile      @relation("ReceivedReports", fields: [targetUid], references: [firebaseUid])
+  clientKey    String       @map("client_key") @db.Uuid
+  reason       ReportReason
+  details      String?      @db.VarChar(1000)
+  blockAlso    Boolean      @map("block_also")
+  createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  status       ReportStatus @default(OPEN)
+  reviewerUid  String?      @map("reviewer_uid")
+  reviewedAt   DateTime?    @map("reviewed_at") @db.Timestamptz(3)
+  decisionNote String?      @map("decision_note") @db.VarChar(1000)
+
+  @@unique([reporterUid, clientKey])
+  @@index([reporterUid, createdAt])
+  @@index([status, id])
+  @@map("member_reports")
+}
+
+model FriendsProfile {
+  id           Int      @id @default(autoincrement())
+  ownerUid     String   @unique @map("owner_uid")
+  member       Profile  @relation(fields: [ownerUid], references: [firebaseUid], onDelete: Cascade)
+  marketCode   String   @map("market_code") @db.Char(2)
+  market       Market   @relation(fields: [marketCode], references: [countryCode])
+  area         String   @db.VarChar(120)
+  areaKey      String   @map("area_key")
+  discoverable Boolean  @default(false)
+  occupation   String?  @db.VarChar(100)
+  about        String?  @db.VarChar(1000)
+  birthDate    DateTime? @map("birth_date") @db.Date
+  interests    String[] @default([])
+  interestKeys String[] @map("interest_keys") @default([])
+  skills       String[] @default([])
+
+  @@index([marketCode, areaKey, discoverable, id])
+  @@index([interestKeys], type: Gin)
+  @@map("friends_profiles")
+}
+
+model DirectMessage {
+  notification MemberNotification?
+  senderArchived    Boolean @default(false) @map("sender_archived")
+  recipientArchived Boolean @default(false) @map("recipient_archived")
+  id           Int       @id @default(autoincrement())
+  senderUid    String    @map("sender_uid")
+  sender       Profile   @relation("SentDirectMessages", fields: [senderUid], references: [firebaseUid])
+  recipientUid String    @map("recipient_uid")
+  recipient    Profile   @relation("ReceivedDirectMessages", fields: [recipientUid], references: [firebaseUid])
+  clientKey    String    @map("client_key") @db.Uuid
+  text         String    @db.VarChar(2000)
+  createdAt    DateTime  @map("created_at") @db.Timestamptz(3) @default(now())
+  readAt       DateTime? @map("read_at") @db.Timestamptz(3)
+
+  @@unique([senderUid, recipientUid, clientKey])
+  @@index([senderUid, recipientUid, id])
+  @@index([recipientUid, senderUid, id])
+  @@index([senderUid, createdAt])
+  @@map("direct_messages")
+}
+
+// The listing ID and title are retained with participant history after a listing is deleted.
+model AssetConversation {
+  id           Int    @id @default(autoincrement())
+  listingId    Int    @map("listing_id")
+  listingTitle String @map("listing_title") @db.VarChar(120)
+  buyerUid     String @map("buyer_uid")
+  sellerUid    String @map("seller_uid")
+  buyer        Profile @relation("AssetBuyer", fields: [buyerUid], references: [firebaseUid])
+  seller       Profile @relation("AssetSeller", fields: [sellerUid], references: [firebaseUid])
+  messages     AssetMessage[]
+
+  @@unique([listingId, buyerUid])
+  @@index([buyerUid])
+  @@index([sellerUid])
+  @@map("asset_conversations")
+}
+
+model AssetMessage {
+  notification MemberNotification?
+  id                Int      @id @default(autoincrement())
+  conversationId    Int      @map("conversation_id")
+  conversation      AssetConversation @relation(fields: [conversationId], references: [id])
+  senderUid         String   @map("sender_uid")
+  clientKey         String   @map("client_key") @db.Uuid
+  text              String   @db.VarChar(2000)
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  unread            Boolean  @default(true)
+  senderArchived    Boolean  @default(false) @map("sender_archived")
+  recipientArchived Boolean  @default(false) @map("recipient_archived")
+
+  @@unique([conversationId, senderUid, clientKey])
+  @@index([conversationId, id])
+  @@index([senderUid, createdAt])
+  @@map("asset_messages")
+}

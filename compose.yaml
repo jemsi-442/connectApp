@@ -1,0 +1,90 @@
+name: jaytrix-connect
+
+x-postgres: &postgres
+  POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env}
+  POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+
+x-db-client: &db-client
+  <<: *postgres
+  POSTGRES_HOST: db
+  POSTGRES_PORT: "5432"
+
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    environment: *postgres
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  redis:
+    image: redis:7-alpine
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD:-}
+    command: ["sh", "-c", 'exec redis-server --requirepass "$$REDISCLI_AUTH"']
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -qx PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  notifications:
+    build: apps/api
+    command: ["node", "--require", "./env.cjs", "dist/notifications/worker.js"]
+    restart: unless-stopped
+    environment:
+      <<: *db-client
+      REDIS_HOST: redis
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+    depends_on:
+      api:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+  auth:
+    build: dev/auth-emulator
+    environment:
+      FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID:?Set FIREBASE_PROJECT_ID in .env}
+    volumes:
+      - auth_state:/home/node/state
+    ports:
+      - "${FIREBASE_AUTH_EMULATOR_HOST:?Set a loopback host and port in .env}:9099"
+  api:
+    build: apps/api
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:' + process.env.PORT + '/api/v1/health/ready', {signal: AbortSignal.timeout(3500)}).then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    volumes:
+      - listing_media:/app/media
+    environment:
+      <<: *db-client
+      FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID:?Set FIREBASE_PROJECT_ID in .env}
+      FIREBASE_AUTH_EMULATOR_HOST: auth:9099
+      MEDIA_DIR: /app/media
+      MEDIA_BUCKET: ${MEDIA_BUCKET:-}
+      MEDIA_ENDPOINT: ${MEDIA_ENDPOINT:-}
+      AWS_REGION: ${AWS_REGION:-us-east-1}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      AWS_SESSION_TOKEN: ${AWS_SESSION_TOKEN:-}
+      WEB_ORIGIN: ${WEB_ORIGIN:?Set WEB_ORIGIN in .env}
+      PORT: ${PORT:?Set PORT in .env}
+    ports:
+      - "127.0.0.1:${PORT}:${PORT}"
+    depends_on:
+      db:
+        condition: service_healthy
+volumes:
+  postgres_data:
+  auth_state:
+  listing_media:

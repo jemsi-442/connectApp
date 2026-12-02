@@ -1,0 +1,84 @@
+const assert = require('node:assert/strict');
+const { randomUUID } = require('node:crypto');
+const { test } = require('node:test');
+const { member, request } = require('./http.cjs');
+
+const put = (path, token, body, expected = 200) => request(path, { method: 'PUT', token, body, expected });
+const remove = (path, token) => request(path, { method: 'DELETE', token, expected: 204 });
+
+test('listing inquiries isolate buyers and preserve participant history after withdrawal and deletion', async t => {
+  const [seller, buyer, other] = await Promise.all([member(), member(), member()]);
+  const [sellerProfile, buyerProfile] = await Promise.all([[seller, 'Maya'], [buyer, 'Alex'], [other, 'Jamie']]
+    .map(([token, displayName]) => put('/me', token, { displayName })));
+  const fields = { market: 'TZ', area: 'Test area', category: 'ROOM', terms: 'MONTHLY_RENT', status: 'PUBLISHED',
+    title: 'Garden studio', description: 'Room near the park.', price: '300000' };
+  const listing = '/me/assets/' + randomUUID();
+  const secondListing = '/me/assets/' + randomUUID();
+  t.after(() => Promise.all([remove(listing, seller), remove(secondListing, seller)]));
+  const { id: listingId } = await put(listing, seller, { ...fields, status: 'DRAFT' });
+  const { id: otherListingId } = await put(secondListing, seller, { ...fields, title: 'City apartment' });
+  const inquire = (id, token, key, expected) => put('/me/assets/listings/' + id + '/messages/' + key, token, { text: 'Available?' }, expected);
+  const key = randomUUID();
+  await inquire(listingId, buyer, key, 404);
+  await put(listing, seller, fields);
+  await inquire(listingId, seller, key, 404);
+  await inquire(listingId, undefined, key, 401);
+  const [first, retried] = await Promise.all([inquire(listingId, buyer, key), inquire(listingId, buyer, key)]);
+  assert.deepEqual(first, retried);
+  const otherBuyer = await inquire(listingId, other, key);
+  const otherListing = await inquire(otherListingId, buyer, key);
+  assert.equal(new Set([first, otherBuyer, otherListing].map(m => m.conversationId)).size, 3);
+
+  const thread = '/me/assets/conversations/' + first.conversationId;
+  const reply = (token, text, key = randomUUID(), expected = 200) => put(thread + '/messages/' + key, token, { text }, expected);
+  const read = (token, id, expected = 204) => put(thread + '/read/' + id, token, {}, expected);
+  const archive = (token, id, expected = 204) => put('/me/messages/asset/' + id + '/archive', token, { archived: true }, expected);
+  const inbox = (token, query = '') => request('/me/messages' + query, { token });
+  await request(thread, { token: other, expected: 404 });
+  await read(other, first.id, 404);
+  await read(seller, otherBuyer.id, 404);
+  await archive(other, first.id, 404);
+  await reply(other, 'Unavailable', key, 404);
+  assert.deepEqual(await reply(buyer, 'Available?', key), first);
+  await reply(buyer, 'Different', key, 409);
+  const unread = await inbox(seller, '?q=gArDeN&folder=unread');
+  assert.equal(unread.items.length, 2);
+  assert.equal(unread.unreadThreads, 3);
+  const preview = unread.items.find(m => m.conversationId === first.conversationId);
+  assert.deepEqual(preview.member, buyerProfile);
+  assert.equal(preview.listingTitle, fields.title);
+  assert.equal(preview.listingId, listingId);
+  assert.equal(preview.kind, 'ASSET');
+  const head = await inbox(seller, '?limit=1');
+  const tail = await inbox(seller, '?before=' + encodeURIComponent(head.nextCursor));
+  assert.deepEqual([...head.items, ...tail.items], (await inbox(seller)).items);
+  await archive(seller, first.id);
+  assert.equal((await inbox(seller, '?folder=archive')).items[0].conversationId, first.conversationId);
+  assert.equal((await inbox(buyer, '?folder=archive')).items.length, 0);
+  const followUp = await reply(buyer, 'Could I visit on Friday?');
+  await read(seller, first.id);
+  assert.equal((await inbox(seller, '?folder=unread')).items.find(m => m.conversationId === first.conversationId).unreadCount, 1);
+  assert.equal((await inbox(seller, '?folder=archive')).items.length, 0);
+  const latest = await reply(seller, 'Friday works.');
+  await read(seller, followUp.id);
+  assert.equal((await inbox(seller)).unreadThreads, 2);
+
+  await put('/me/blocks/' + buyerProfile.memberId, seller, {});
+  await reply(buyer, 'Another question', randomUUID(), 404);
+  await reply(seller, 'Blocked', randomUUID(), 404);
+  await remove('/me/blocks/' + buyerProfile.memberId, seller);
+  await put(listing, seller, { ...fields, status: 'DRAFT' });
+  await reply(buyer, 'Withdrawn', randomUUID(), 404);
+  await remove(listing, seller);
+  await reply(seller, 'Removed', randomUUID(), 404);
+  assert.deepEqual(await inquire(listingId, buyer, key), first);
+  const history = await request(thread + '?after=0&limit=2', { token: buyer });
+  assert.deepEqual(history.member, sellerProfile);
+  assert.equal(history.listingTitle, fields.title);
+  assert.deepEqual(history.items, [first, followUp]);
+  assert.equal(history.nextCursor, followUp.id);
+  const rest = await request(thread + '?after=' + history.nextCursor, { token: buyer });
+  assert.deepEqual(rest.items, [{ ...latest, sentByMe: false }]);
+  await read(buyer, latest.id);
+  assert.equal((await inbox(buyer)).unreadThreads, 0);
+});

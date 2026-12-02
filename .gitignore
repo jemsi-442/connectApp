@@ -1,0 +1,18 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+.idea/
+*.iml
+
+dev/.auth-state/
+firebase-debug*.log
+
+.media/
+
+# Local tool state and credentials
+/.aws/
+/.agents/
+/.codex/
+__pycache__/
