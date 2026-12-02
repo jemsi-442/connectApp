@@ -68,6 +68,27 @@ test('order inbox routes to the right member and keeps the first read timestamp'
   assert.deepEqual(remaining.items, [updates.items[1]]);
   assert.equal(remaining.unreadCount, 1);
   assert.deepEqual(await request(inbox, { token: merchant }), received);
+
+  const bulk = (id, token, expected = 204) => request(inbox + '/' + id + '/read-through', { method: 'PUT', token, expected });
+  assert.equal(second.readThroughId, updates.readThroughId);
+  assert.equal(remaining.readThroughId, updates.readThroughId);
+  assert.equal((await request(inbox, { token: outsider })).readThroughId, null);
+  await bulk(updates.readThroughId, undefined, 401);
+  await bulk(updates.readThroughId, outsider, 404);
+  await bulk(incoming.id, buyer, 404);
+  await bulk('invalid', buyer, 400);
+  await Promise.all([bulk(updates.readThroughId, buyer), bulk(updates.readThroughId, buyer)]);
+  const marked = await request(inbox, { token: buyer });
+  assert.equal(marked.unreadCount, 0);
+  assert.equal(marked.items[0].readAt, seen.items[0].readAt);
+  assert.ok(Number.isFinite(Date.parse(marked.items[1].readAt)));
+  await put(statusPath, merchant, { status: 'OUT_FOR_DELIVERY' });
+  const fresh = await waitForInbox(buyer, 3);
+  await bulk(updates.readThroughId, buyer);
+  assert.deepEqual(await request(inbox, { token: buyer }), fresh);
+  assert.deepEqual(fresh.items.slice(1), marked.items);
+  assert.equal(fresh.unreadCount, 1);
+  assert.deepEqual(await request(inbox, { token: merchant }), received);
 });
 
 test('chat alerts identify the incoming message and its private destination across Friends, Assets and Food', async t => {

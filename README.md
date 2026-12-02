@@ -357,8 +357,13 @@ The restaurant owner receives a `FOOD_ORDER_PLACED` inbox entry for each new ord
 | `GET /api/v1/me/notifications` | List your inbox in descending notification ID order |
 | `GET /api/v1/me/notifications?unread=true` | List only your unread entries |
 | `PUT /api/v1/me/notifications/:id/read` | Mark one of your entries as read and return HTTP 204 |
+| `PUT /api/v1/me/notifications/:readThroughId/read-through` | Mark all notifications delivered through the displayed inbox snapshot as read (HTTP 204) |
 
-Both routes require a Firebase bearer token. List responses include `items`, `nextCursor` and `unreadCount`. The count covers the whole member inbox. Use `limit` and `before` for pagination. Each entry contains `id`, `type`, `createdAt` and `readAt` (initially null). Food order placement and status entries also include `orderId` and the order `status` at the time of the event. Marking an entry as read again preserves the first timestamp. An unknown ID or an entry belonging to another member returns HTTP 404.
+All notification routes require a Firebase bearer token. For **Mark all read**, use the `readThroughId` returned by the inbox response the member is viewing. It identifies the last delivery across all pages and filters in that snapshot. An empty inbox returns `null`. A delayed notification stays unread if it arrives after the snapshot, even if it has a smaller ID. Reusing the same boundary preserves later arrivals and earlier read timestamps. The bell and conversation read states are independent.
+
+List responses also include `items`, `nextCursor` and `unreadCount`. The count covers the whole member inbox. Use `limit` and `before` for pagination. Each entry contains `id`, `type`, `createdAt` and `readAt` (initially null). Food order placement and status entries also include `orderId` and the order `status` at the time of the event. Marking an entry as read again preserves the first timestamp. An unknown ID or an entry belonging to another member returns HTTP 404.
+
+To reproduce the delivery-order regression test, run `node --require ./env.cjs --test test/database/notification-delivery.test.cjs` from `apps/api` against a disposable database shared with the API and worker. The test holds an older notification in an open transaction while a later one is delivered, then checks both through the HTTP inbox.
 
 ### Message notifications
 

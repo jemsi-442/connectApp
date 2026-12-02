@@ -272,6 +272,7 @@ model MemberNotification {
   request      ServiceRequest?  @relation(fields: [requestId], references: [id], onDelete: Cascade)
   reference    Int              @default(0)
   createdAt    DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  deliveryOrder BigInt?         @map("delivery_order")
   delivered    Boolean          @default(false)
   readAt       DateTime?        @map("read_at")
 
@@ -279,6 +280,7 @@ model MemberNotification {
   @@index([delivered, id])
   @@index([recipientUid, delivered, id])
   @@index([recipientUid, delivered, readAt])
+  @@index([recipientUid, deliveryOrder])
   @@map("member_notifications")
 }
 

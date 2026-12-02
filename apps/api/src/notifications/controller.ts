@@ -16,7 +16,7 @@ export class NotificationsController {
       throw new BadRequestException('Use true or false for unread.');
     }
     const recipientUid = req.uid;
-    const [rows, unreadCount] = await this.db.$transaction([
+    const [rows, unreadCount, lastDelivery] = await this.db.$transaction([
       this.db.memberNotification.findMany({
         where: { recipientUid, delivered: true, id: { lt: before }, readAt: query.unread === 'true' ? null : undefined },
         select: { id: true, type: true, readAt: true, createdAt: true, requestId: true, reference: true,
@@ -27,6 +27,9 @@ export class NotificationsController {
         take: limit + 1, orderBy: { id: 'desc' },
       }),
       this.db.memberNotification.count({ where: { recipientUid, delivered: true, readAt: null } }),
+      this.db.memberNotification.findFirst({
+        where: { recipientUid, deliveryOrder: { not: null } }, orderBy: { deliveryOrder: 'desc' }, select: { id: true },
+      }),
     ], { isolationLevel: 'RepeatableRead' });
     const items = rows.map(({ directMessage, assetMessage, foodMessage, foodEvent, requestId, reference, ...entry }) => {
       if (directMessage) return { ...entry, messageId: directMessage.id, memberId: directMessage.sender.memberId };
@@ -42,7 +45,25 @@ export class NotificationsController {
         default: return service;
       }
     });
-    return { ...page(items, limit), unreadCount };
+    return { ...page(items, limit), unreadCount, readThroughId: lastDelivery?.id ?? null };
+  }
+
+  @Put(':id/read-through')
+  @HttpCode(204)
+  @Header('Cache-Control', 'private, no-store')
+  async markAllRead(@Req() req: MemberRequest, @Param('id') id: string) {
+    const notificationId = positiveInt(id, 'notification id');
+    await this.db.$transaction(async tx => {
+      // Serialize overlapping bulk updates for this member. Other members can proceed independently.
+      const [boundary] = await tx.$queryRaw<{ delivery_order: bigint }[]>`
+        SELECT n.delivery_order FROM member_notifications n JOIN profiles p ON p.firebase_uid = n.recipient_uid
+        WHERE n.id = ${notificationId} AND n.recipient_uid = ${req.uid} AND n.delivered
+        FOR NO KEY UPDATE OF p`;
+      if (!boundary) throw new NotFoundException('Notification unavailable.');
+      await tx.$executeRaw`
+        UPDATE member_notifications SET read_at = statement_timestamp() AT TIME ZONE 'UTC'
+        WHERE recipient_uid = ${req.uid} AND delivery_order <= ${boundary.delivery_order} AND read_at IS NULL`;
+    });
   }
 
   @Put(':id/read')
