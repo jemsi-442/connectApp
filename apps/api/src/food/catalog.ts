@@ -87,6 +87,16 @@ export class FoodCatalog {
     return { restaurant, items, nextCursor: priceAscending && nextCursor && last ? `${last.price.toFixed()}:${last.id}` : nextCursor };
   }
 
+  async dish(restaurantId: number, itemId: number, area: Area) {
+    const row = await this.db.$transaction(tx => tx.foodMenuItem.findFirst({
+      where: { id: itemId, restaurantId, available: true, restaurant: openIn(area) },
+      select: { ...dishFields, restaurant: { select: restaurantFields } },
+    }), { isolationLevel: 'RepeatableRead' });
+    if (!row) throw new NotFoundException('Dish unavailable in this area.');
+    const { restaurant, ...item } = row;
+    return { restaurant, item };
+  }
+
   sections(id: number, filters: CatalogFilters) {
     return this.db.$transaction(async tx => {
       const restaurant = await tx.foodRestaurant.findFirst({ where: { id, ...openIn(filters) }, select: { id: true } });

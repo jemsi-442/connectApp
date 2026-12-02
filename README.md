@@ -264,6 +264,7 @@ A restaurant serves one named delivery area in one market. An authenticated memb
 | `GET /food/restaurants?market=TZ&area=Mikocheni` | Find open restaurants with available dishes |
 | `GET /food/restaurants/:id/menu?market=TZ&area=Mikocheni` | Get restaurant details and available dishes |
 | `GET /food/restaurants/:id/menu/sections?market=TZ&area=Mikocheni` | Get the restaurant's menu sections and available dish counts |
+| `GET /food/restaurants/:id/menu/items/:itemId?market=TZ&area=Mikocheni` | Open one available dish with its current price and restaurant details |
 | `GET /food/restaurants?market=TZ&area=Mikocheni&q=pilau` | Find local restaurants by name or by a match in their available menu |
 | `POST /food/restaurants/:id/quote` | Price a basket for the requested delivery area |
 
@@ -278,6 +279,8 @@ On the public menu, add `sort=price_asc` to show the lowest-priced dishes first.
 Each public restaurant list item includes `matchingDish` with the ID, name, section and unit price of the lowest-priced available dish that meets the current search and price filters. Equal prices use the lowest dish ID. With no filters, this is the restaurant's cheapest available dish. When only the restaurant name matches the search, `matchingDish` is `null`. The dish price uses the restaurant's currency and the delivery fee is listed separately.
 
 The sections endpoint returns alphabetically ordered `items`, such as `[{"section":"Drinks","count":3}]`. Pass the menu's `q`, `minPrice` and `maxPrice` to count matching available dishes across all sections and pages. Sections appear when they have at least one match. Omit these filters to count all available dishes. Pass the exact returned label in the public menu's `section` query parameter. For example, `section=Drinks&maxPrice=5000&sort=price_asc` selects drinks within budget, cheapest first. Keep the section when loading more dishes.
+
+To open a dish from a search result, use the restaurant ID and `matchingDish.id` on the menu item route. Pass the current delivery market and area. The response contains `restaurant` and `item`, with the same public fields as the menu. If the dish has sold out or the restaurant no longer serves that area, the route returns HTTP 404.
 
 Example restaurant and dish request bodies
 

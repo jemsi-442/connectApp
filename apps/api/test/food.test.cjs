@@ -91,6 +91,12 @@ test('restaurant ownership, local discovery and server-priced baskets over HTTP'
   const nearby = await request(browse);
   assert.deepEqual(nearby.items.map(item => item.id), [store.id]);
   assert.deepEqual(nearby.items[0].matchingDish, { id: second.id, name: 'Juice', section: 'Drinks', price: '1200' });
+  const itemPath = id => restaurantApi + '/menu/items/' + id;
+  const previewPath = itemPath(nearby.items[0].matchingDish.id);
+  assert.deepEqual(await request(previewPath + '?' + service), { restaurant: menu.restaurant, item: menu.items[0] });
+  await request(previewPath + '?market=TZ&area=Elsewhere', { expected: 404 });
+  await request(previewPath + '?market=KE&area=' + encodeURIComponent(area), { expected: 404 });
+  await request(itemPath('invalid') + '?' + service, { expected: 400 });
   assert.deepEqual((await request('/food/restaurants?market=KE&area=' + encodeURIComponent(area))).items, []);
   assert.equal(menu.restaurant.ownerUid, undefined);
   assert.equal(menu.items[0].clientKey, undefined);
@@ -135,6 +141,7 @@ test('restaurant ownership, local discovery and server-priced baskets over HTTP'
   t.after(() => request(foreignPath, { method: 'DELETE', token: other, expected: 204 }));
   const secondStore = await write(foreignPath, { ...restaurant, name: 'Second kitchen' }, other);
   const foreignDish = await write(foreignPath + '/menu/' + randomUUID(), dish, other);
+  await request(itemPath(foreignDish.id) + '?' + service, { expected: 404 });
   const searchPage = await request(browse + exactPrice + '&q=rice&limit=1');
   assert.deepEqual(searchPage.items.map(item => item.id), [secondStore.id]);
   assert.equal(searchPage.items[0].matchingDish.id, foreignDish.id);
@@ -147,8 +154,10 @@ test('restaurant ownership, local discovery and server-priced baskets over HTTP'
   assert.equal(missing.availableItemsQuote, null);
 
   await write(dishPath, { ...dish, price: '3200' });
+  assert.equal((await request(itemPath(first.id) + '?' + service)).item.price, '3200');
   assert.equal((await quote()).total, '10100');
   await write(dishPath, { ...dish, available: false });
+  await request(itemPath(first.id) + '?' + service, { expected: 404 });
   assert.deepEqual(await request(sections), { items: [{ section: 'Drinks', count: 1 }] });
   assert.deepEqual((await request(browse + '&q=test&minPrice=2000')).items, []);
   assert.deepEqual((await request(browse + '&q=rice')).items.map(item => item.id), [secondStore.id]);
@@ -158,6 +167,7 @@ test('restaurant ownership, local discovery and server-priced baskets over HTTP'
   assert.deepEqual((await request(menuPath)).items.map(item => item.id), [second.id]);
   assert.equal((await request(path + '/menu', { token: owner })).items.length, 2);
   await write(path, { ...restaurant, open: false });
+  await request(previewPath + '?' + service, { expected: 404 });
   await request(sections, { expected: 404 });
   assert.deepEqual((await request(browse + '&q=mango')).items, []);
   await request(menuPath, { expected: 404 });
