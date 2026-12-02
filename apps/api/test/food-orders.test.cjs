@@ -65,8 +65,10 @@ test('checkout snapshots, concurrent retries and participant receipts over HTTP'
   const ownList = await request(orders, { token: buyer });
   assert.deepEqual(ownList.items.map(row => row.id), [receipt.id]);
   assert.equal(ownList.items[0].deliveryAddress, undefined);
+  assert.equal('allowedNextStatuses' in ownList.items[0], false);
   const first = await request(incoming + '?limit=1', { token: seller });
   assert.deepEqual(first.items.map(row => row.id), [separate.id]);
+  assert.deepEqual(first.items[0].allowedNextStatuses, ['CONFIRMED', 'REJECTED']);
   const last = await request(incoming + '?limit=1&before=' + first.nextCursor, { token: seller });
   assert.deepEqual(last.items.map(row => row.id), [receipt.id]);
   assert.equal(last.nextCursor, null);
@@ -95,7 +97,8 @@ test('checkout snapshots, concurrent retries and participant receipts over HTTP'
     }
   }
   const confirmedHere = '?restaurantId=' + restaurantId + '&status=CONFIRMED';
-  assert.deepEqual((await request(incoming + confirmedHere, { token: seller })).items.map(row => row.id), [separate.id]);
+  const confirmedRows = (await request(incoming + confirmedHere, { token: seller })).items;
+  assert.deepEqual(confirmedRows.map(row => [row.id, row.allowedNextStatuses]), [[separate.id, ['PREPARING']]]);
   assert.deepEqual(await request(orders + confirmedHere, { token: buyer }), { items: [], nextCursor: null });
   assert.deepEqual(await request(incoming + confirmedHere, { token: another }), { items: [], nextCursor: null });
   await request(orders + placedHere, { expected: 401 });
@@ -106,6 +109,6 @@ test('checkout snapshots, concurrent retries and participant receipts over HTTP'
   await removeStore();
   assert.deepEqual((await request(incoming + placedHere, { token: seller })).items.map(row => row.id), [newer.id, receipt.id]);
   assert.deepEqual(await request(ownRead, { token: buyer }), receipt);
-  assert.deepEqual(await request(merchantRead, { token: seller }), receipt);
+  assert.deepEqual(await request(merchantRead, { token: seller }), { ...receipt, allowedNextStatuses: ['CONFIRMED', 'REJECTED'] });
   assert.deepEqual(await put(place, buyer, checkout), receipt);
 });

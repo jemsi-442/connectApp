@@ -28,6 +28,10 @@ const nextStatuses: Record<FoodOrderStatus, FoodOrderStatus[]> = {
   DELIVERED: [],
 };
 
+function fulfilmentActions(participant: Participant, status: FoodOrderStatus) {
+  return 'merchantUid' in participant ? { allowedNextStatuses: nextStatuses[status] } : {};
+}
+
 async function readTracking(db: Prisma.TransactionClient, participant: Participant, id: number) {
   const history = await db.foodOrderEvent.findMany({
     where: { orderId: id, order: participant },
@@ -35,7 +39,7 @@ async function readTracking(db: Prisma.TransactionClient, participant: Participa
   });
   const latest = history.at(-1);
   if (!latest) throw new NotFoundException('Order unavailable.');
-  return { orderId: id, status: latest.status, history };
+  return { orderId: id, status: latest.status, history, ...fulfilmentActions(participant, latest.status) };
 }
 
 function fingerprint(input: Checkout) {
@@ -114,12 +118,13 @@ export class FoodOrders {
       where: { ...participant, status, restaurantId, id: { lt: before } }, select: summary,
       orderBy: { id: 'desc' }, take: limit + 1,
     });
-    return page(rows, limit);
+    const { items, nextCursor } = page(rows, limit);
+    return { items: items.map(row => ({ ...row, ...fulfilmentActions(participant, row.status) })), nextCursor };
   }
 
   async detail(participant: Participant, id: number) {
     const order = await this.db.foodOrder.findFirst({ where: { ...participant, id }, select: receipt });
     if (!order) throw new NotFoundException('Order unavailable.');
-    return order;
+    return { ...order, ...fulfilmentActions(participant, order.status) };
   }
 }

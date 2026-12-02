@@ -24,6 +24,8 @@ test('only the merchant advances orders and tracking preserves each committed tr
   const initial = await request(own + '/tracking', { token: buyer });
   assert.deepEqual(initial, { orderId: order.id, status: 'PLACED',
     history: [{ status: 'PLACED', occurredAt: order.createdAt }] });
+  assert.deepEqual(await request(incoming + '/tracking', { token: merchant }),
+    { ...initial, allowedNextStatuses: ['CONFIRMED', 'REJECTED'] });
   await request(own + '/tracking', { expected: 401 });
   await put(incoming + '/status', undefined, { status: 'CONFIRMED' }, 401);
   for (const token of [buyer, outsider]) {
@@ -36,18 +38,21 @@ test('only the merchant advances orders and tracking preserves each committed tr
   await update('OUT_FOR_DELIVERY', 409);
   const [confirmed, retry] = await Promise.all([update('CONFIRMED'), update('CONFIRMED')]);
   assert.deepEqual(confirmed, retry);
+  assert.deepEqual(confirmed.allowedNextStatuses, ['PREPARING']);
   await update('REJECTED', 409);
   await update('DELIVERED', 409);
-  await update('PREPARING');
+  assert.deepEqual((await update('PREPARING')).allowedNextStatuses, ['OUT_FOR_DELIVERY']);
   await update('CONFIRMED', 409);
-  await update('OUT_FOR_DELIVERY');
+  assert.deepEqual((await update('OUT_FOR_DELIVERY')).allowedNextStatuses, ['DELIVERED']);
   const delivered = await update('DELIVERED');
+  assert.deepEqual(delivered.allowedNextStatuses, []);
   const sequence = ['PLACED', 'CONFIRMED', 'PREPARING', 'OUT_FOR_DELIVERY', 'DELIVERED'];
   assert.deepEqual(delivered.history.map(event => event.status), sequence);
   for (const event of delivered.history) assert.ok(Number.isFinite(Date.parse(event.occurredAt)));
   assert.deepEqual(await update('DELIVERED'), delivered);
   await update('PREPARING', 409);
-  assert.deepEqual(await request(own + '/tracking', { token: buyer }), delivered);
+  const buyerTimeline = await request(own + '/tracking', { token: buyer });
+  assert.deepEqual(buyerTimeline, { orderId: order.id, status: 'DELIVERED', history: delivered.history });
   assert.deepEqual(await request(incoming + '/tracking', { token: merchant }), delivered);
   assert.deepEqual(await request(own, { token: buyer }), { ...order, status: 'DELIVERED' });
   assert.deepEqual(await put(checkoutPath, buyer, checkout), { ...order, status: 'DELIVERED' });
@@ -56,6 +61,7 @@ test('only the merchant advances orders and tracking preserves each committed tr
   const declinePath = '/me/food/incoming-orders/' + declined.id + '/status';
   const rejected = await put(declinePath, merchant, { status: 'REJECTED' });
   assert.deepEqual(rejected.history.map(event => event.status), ['PLACED', 'REJECTED']);
+  assert.deepEqual(rejected.allowedNextStatuses, []);
   assert.deepEqual(await put(declinePath, merchant, { status: 'REJECTED' }), rejected);
   await put(declinePath, merchant, { status: 'CONFIRMED' }, 409);
 
@@ -66,5 +72,7 @@ test('only the merchant advances orders and tracking preserves each committed tr
   assert.equal(attempts.filter(result => result.statusCode === 409).length, 1);
   const winner = attempts.find(result => result.history);
   assert.deepEqual(winner.history.map(event => event.status), ['PLACED', winner.status]);
-  assert.deepEqual(await request('/me/food/orders/' + contested.id + '/tracking', { token: buyer }), winner);
+  assert.deepEqual(await request('/me/food/orders/' + contested.id + '/tracking', { token: buyer }),
+    { orderId: contested.id, status: winner.status, history: winner.history });
+  assert.deepEqual(await request('/me/food/incoming-orders/' + contested.id + '/tracking', { token: merchant }), winner);
 });

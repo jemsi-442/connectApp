@@ -341,6 +341,8 @@ The buyer can follow an order using `GET /api/v1/me/food/orders/:id/tracking`. T
 
 The restaurant owner sends the target status to `PUT /api/v1/me/food/incoming-orders/:id/status`. For example, send `{"status":"CONFIRMED"}` to accept a placed order. The owner reports dispatch and delivery on behalf of the restaurant.
 
+On the merchant's incoming order routes, each list item, receipt, tracking timeline and successful status update includes `allowedNextStatuses`. Use these values for the fulfilment controls. A newly placed order offers `["CONFIRMED","REJECTED"]`. Delivered and rejected orders return an empty array. If another device advances the order first and a write returns HTTP 409, fetch the tracking timeline to refresh the available actions.
+
 | Current status | Allowed next status |
 |---|---|
 | `PLACED` | `CONFIRMED` or `REJECTED` |
