@@ -24,7 +24,7 @@ test('complete visits and publish verified customer reviews with provider-wide r
   const submit = () => put('/me/services/requests/' + randomUUID(), customer, { providerId, market: 'TZ', area,
     serviceKey: option.key, currency: 'TZS', expectedStartingPrice: option.startingPrice,
     title: 'New router', description: 'Private job description.' });
-  const [a, b] = await Promise.all([submit(), submit()]);
+  const [a, b, unanswered] = await Promise.all([submit(), submit(), submit()]);
   const complete = id => '/me/services/incoming-requests/' + id + '/completion';
   const review = id => '/me/services/requests/' + id + '/review';
   const summary = { workSummary: 'Installed the new router.' };
@@ -37,6 +37,8 @@ test('complete visits and publish verified customer reviews with provider-wide r
   await put(review(a.id), provider, feedback, 404);
   await put(review(a.id), outsider, feedback, 404);
   const startsAt = new Date(Date.now() + 5000);
+  await put('/me/services/conversations/' + unanswered.id + '/visit-proposals/1', provider,
+    { startsAt: startsAt.toISOString(), timeZone: 'Africa/Dar_es_Salaam' });
   for (const { id } of [a, b]) {
     const proposal = '/me/services/conversations/' + id + '/visit-proposals/1';
     await put(proposal, provider, { startsAt: startsAt.toISOString(), timeZone: 'Africa/Dar_es_Salaam' });
@@ -45,6 +47,8 @@ test('complete visits and publish verified customer reviews with provider-wide r
   await put(complete(a.id), provider, summary, 409);
   await delay(Math.max(0, startsAt.getTime() - Date.now()) + 50);
   assert.deepEqual(await request('/me/services/visits/upcoming', { token: provider }), { items: [], nextCursor: null });
+  const pending = await request('/me/services/visits/pending', { token: customer });
+  assert.deepEqual(pending.items.map(item => [item.requestId, item.canConfirm]), [[unanswered.id, false]]);
   const [done, repeat] = await Promise.all([put(complete(a.id), provider, summary), put(complete(a.id), provider, summary)]);
   assert.deepEqual(done, repeat);
   assert.equal(done.status, 'COMPLETED');

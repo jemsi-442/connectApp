@@ -21,6 +21,11 @@ test('participants propose, counter and confirm one specific visit revision over
   const visits = id => thread(id) + '/visit-proposals/';
   const path = visits(first.id);
   const read = () => request(thread(first.id), { token: customer });
+  const inbox = '/me/services/visits/pending';
+  const awaiting = (token, query = '') => request(inbox + query, { token });
+  const empty = { items: [], nextCursor: null };
+  await request(inbox, { expected: 401 });
+  assert.deepEqual(await awaiting(customer), empty);
   assert.deepEqual((await read()).request.visitProposals, []);
   const future = new Date(Date.now() + 7 * 86400000);
   future.setUTCHours(7, 0, 0, 0);
@@ -42,6 +47,12 @@ test('participants propose, counter and confirm one specific visit revision over
   assert.equal(initial.startsAt, proposal.startsAt);
   assert.equal(initial.timeZone, proposal.timeZone);
   assert.equal((await read()).request.status, 'AWAITING_CUSTOMER');
+  const expectedProposal = { requestId: first.id, area: first.area, title: first.title, providerName: first.providerName,
+    serviceName: first.serviceName, member: providerProfile, viewerRole: 'CUSTOMER', revision: 1,
+    ...proposal, note: null, canConfirm: true };
+  assert.deepEqual(await awaiting(customer), { items: [expectedProposal], nextCursor: null });
+  assert.deepEqual(await awaiting(provider), empty);
+  assert.deepEqual(await awaiting(stranger), empty);
   await put(path + '1/confirmation', provider, {}, 409);
   await put(path + '1/confirmation', stranger, {}, 404);
   await put(path + '1', provider, counter, 409);
@@ -52,6 +63,14 @@ test('participants propose, counter and confirm one specific visit revision over
   const pending = (await read()).request;
   assert.equal(pending.status, 'AWAITING_PROVIDER');
   assert.deepEqual(pending.visitProposals, [alternative, initial]);
+  assert.deepEqual(await awaiting(customer), empty);
+  const counterItem = { ...expectedProposal, ...counter, revision: 2, member: customerProfile, viewerRole: 'PROVIDER' };
+  assert.deepEqual(await awaiting(provider), { items: [counterItem], nextCursor: null });
+  const block = '/me/blocks/' + providerProfile.memberId;
+  await put(block, customer, {});
+  assert.deepEqual(await awaiting(provider), empty);
+  await request(block, { method: 'DELETE', token: customer, expected: 204 });
+  assert.deepEqual((await awaiting(provider)).items, [counterItem]);
   assert.deepEqual(await put(path + '1', provider, proposal), initial);
   await put(path + '1/confirmation', customer, {}, 409);
   await put(path + '2/confirmation', customer, {}, 409);
@@ -67,6 +86,7 @@ test('participants propose, counter and confirm one specific visit revision over
   const final = (await read()).request;
   assert.equal(final.status, 'VISIT_CONFIRMED');
   assert.deepEqual(final.visitProposals, [confirmed, initial]);
+  assert.deepEqual(await awaiting(provider), empty);
   for (const [base, token] of [['requests', customer], ['incoming-requests', provider]]) {
     const receipt = await request('/me/services/' + base + '/' + first.id, { token });
     assert.equal(receipt.status, 'VISIT_CONFIRMED');
@@ -80,13 +100,23 @@ test('participants propose, counter and confirm one specific visit revision over
   await put(visits(third.id) + '1', provider, proposal);
   const fourth = await submit();
   await put(visits(fourth.id) + '1', provider, proposal);
-  await put(visits(fourth.id) + '1/confirmation', customer, {});
+  await put(visits(fourth.id) + '2', provider, { ...proposal, note: 'Please use the main entrance.' });
+  const pendingHead = await awaiting(customer, '?limit=1');
+  assert.deepEqual(pendingHead.items.map(item => item.requestId), [fourth.id]);
+  assert.equal(pendingHead.items[0].revision, 2);
+  assert.equal(pendingHead.items[0].note, 'Please use the main entrance.');
+  assert.equal(pendingHead.nextCursor, fourth.id);
+  const pendingTail = await awaiting(customer, '?before=' + pendingHead.nextCursor);
+  assert.deepEqual(pendingTail.items.map(item => item.requestId), [third.id]);
+  assert.equal(pendingTail.nextCursor, null);
+  await request(inbox + '?limit=0', { token: customer, expected: 400 });
+  await put(visits(fourth.id) + '2/confirmation', customer, {});
   const upcoming = '/me/services/visits/upcoming';
   await request(upcoming, { expected: 401 });
   assert.deepEqual(await request(upcoming, { token: stranger }), { items: [], nextCursor: null });
   const schedule = await request(upcoming, { token: customer });
   const expected = [second, fourth, first].map(job => ({
-    requestId: job.id, revision: job.id === first.id ? 2 : 1,
+    requestId: job.id, revision: job.id === second.id ? 1 : 2,
     startsAt: job.id === first.id ? counter.startsAt : proposal.startsAt, timeZone: proposal.timeZone,
     area: job.area, title: job.title, serviceName: job.serviceName, providerName: job.providerName,
     viewerRole: 'CUSTOMER', member: providerProfile,

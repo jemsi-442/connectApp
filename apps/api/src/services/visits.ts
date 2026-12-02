@@ -1,9 +1,19 @@
 import { BadRequestException, Body, ConflictException, Controller, Get, Header, Param, Put, Query, Req, UseGuards } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { recordServiceContact } from '../notifications/service-events';
 import { Database } from '../database';
-import { Fields, object, positiveInt, text } from '../input';
+import { Fields, object, page, paging, positiveInt, text } from '../input';
 import { MemberGuard, MemberRequest } from '../member-guard';
 import { lockParticipant } from './participants';
+
+const member = { memberId: true, displayName: true } as const;
+const visitJob = { customerUid: true, serviceName: true, providerName: true, title: true, area: true,
+  customer: { select: member }, provider: { select: { owner: { select: member } } } } as const;
+
+function jobSummary({ customerUid, customer, provider, ...job }: Prisma.ServiceRequestGetPayload<{ select: typeof visitJob }>, uid: string) {
+  const isCustomer = customerUid === uid;
+  return { ...job, viewerRole: isCustomer ? 'CUSTOMER' : 'PROVIDER', member: isCustomer ? provider.owner : customer };
+}
 
 function visitTime(stamp: unknown) {
   if (typeof stamp !== 'string' || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z$/.test(stamp)) {
@@ -47,7 +57,6 @@ export class ServiceVisitsController {
   async upcoming(@Req() req: MemberRequest, @Query() query: Fields) {
     const after = visitCursor(query.after);
     const limit = query.limit === undefined ? 20 : positiveInt(query.limit, 'limit', 50);
-    const member = { memberId: true, displayName: true } as const;
     const rows = await this.db.visitProposal.findMany({
       where: {
         confirmedAt: { not: null }, startsAt: { gt: new Date() },
@@ -55,17 +64,35 @@ export class ServiceVisitsController {
         OR: after && [{ startsAt: { gt: after.startsAt } }, { startsAt: after.startsAt, requestId: { gt: after.requestId } }],
       },
       select: { requestId: true, revision: true, startsAt: true, timeZone: true,
-        request: { select: { customerUid: true, serviceName: true, providerName: true, title: true, area: true,
-          customer: { select: member }, provider: { select: { owner: { select: member } } } } } },
+        request: { select: visitJob } },
       orderBy: [{ startsAt: 'asc' }, { requestId: 'asc' }], take: limit + 1,
     });
-    const items = rows.slice(0, limit).map(({ request, ...visit }) => {
-      const { customerUid, customer, provider, ...job } = request;
-      const isCustomer = customerUid === req.uid;
-      return { ...visit, ...job, viewerRole: isCustomer ? 'CUSTOMER' : 'PROVIDER', member: isCustomer ? provider.owner : customer };
-    });
+    const items = rows.slice(0, limit).map(({ request, ...visit }) => ({ ...visit, ...jobSummary(request, req.uid) }));
     const last = items.at(-1);
     return { items, nextCursor: rows.length > limit && last ? `${last.startsAt.toISOString()}~${last.requestId}` : null };
+  }
+
+  @Get('visits/pending')
+  @Header('Cache-Control', 'private, no-store')
+  async pending(@Req() req: MemberRequest, @Query() query: Fields) {
+    const { limit, before } = paging(query);
+    const uid = req.uid;
+    const reachable = { blocks: { none: { targetUid: uid } }, blockedBy: { none: { ownerUid: uid } } };
+    // Read the request status and latest revision from the same snapshot during a counterproposal.
+    const [rows] = await this.db.$transaction([this.db.serviceRequest.findMany({
+      where: { id: { lt: before }, OR: [
+        { status: 'AWAITING_CUSTOMER', customerUid: uid, provider: { owner: reachable } },
+        { status: 'AWAITING_PROVIDER', provider: { ownerUid: uid }, customer: reachable },
+      ] },
+      select: { ...visitJob, id: true, visitProposals: { orderBy: { revision: 'desc' }, take: 1,
+        select: { revision: true, startsAt: true, timeZone: true, note: true } } },
+      orderBy: { id: 'desc' }, take: limit + 1,
+    })], { isolationLevel: 'RepeatableRead' });
+    const { items, nextCursor } = page(rows, limit);
+    const now = Date.now();
+    return { items: items.map(({ id, visitProposals: [proposal], ...job }) => ({
+      requestId: id, ...jobSummary(job, uid), ...proposal, canConfirm: proposal.startsAt.getTime() > now,
+    })), nextCursor };
   }
 
   @Put('conversations/:id/visit-proposals/:revision')
