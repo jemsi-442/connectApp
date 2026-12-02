@@ -263,6 +263,7 @@ A restaurant serves one named delivery area in one market. An authenticated memb
 | `DELETE /me/food/restaurants/:key` | Remove your restaurant and its menu |
 | `GET /food/restaurants?market=TZ&area=Mikocheni` | Find open restaurants with available dishes |
 | `GET /food/restaurants/:id/menu?market=TZ&area=Mikocheni` | Get restaurant details and available dishes |
+| `GET /food/restaurants/:id/menu/sections?market=TZ&area=Mikocheni` | Get the restaurant's menu sections and available dish counts |
 | `GET /food/restaurants?market=TZ&area=Mikocheni&q=pilau` | Find local restaurants by name or by a match in their available menu |
 | `POST /food/restaurants/:id/quote` | Price a basket for the requested delivery area |
 
@@ -273,6 +274,8 @@ Both public lists accept an optional `q` of 1–120 characters after trimming. R
 Use `minPrice` and `maxPrice` on either public list to filter by the price of one dish in the restaurant's currency, before delivery fees. Both bounds are inclusive and optional. Supply nonnegative decimal amounts with up to four fractional digits. For example, `?market=TZ&area=Mikocheni&q=pilau&maxPrice=10000` finds a restaurant if it offers a matching dish within the budget, or if its name matches and it offers any dish within the budget. Keep the same price bounds when requesting the next page.
 
 On the public menu, add `sort=price_asc` to show the lowest-priced dishes first. Equal prices use ascending dish ID. To continue, pass the returned `nextCursor` as `after` with the same sort and filters. The default `sort=newest` uses a numeric `before` cursor.
+
+The sections endpoint returns alphabetically ordered `items`, such as `[{"section":"Drinks","count":3}]`. Counts cover all available dishes in the restaurant. Pass the exact returned label in the public menu's `section` query parameter. For example, `section=Drinks&maxPrice=5000&sort=price_asc` selects drinks within budget, cheapest first. Keep the section when loading more dishes.
 
 Example restaurant and dish request bodies
 

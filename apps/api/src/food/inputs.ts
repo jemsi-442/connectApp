@@ -30,7 +30,8 @@ export function publicMenuInput(query: Fields) {
     if (sort !== 'price_asc' || parts.length !== 2) throw new BadRequestException('Invalid menu cursor.');
     after = { price: amount(parts[0], 'menu cursor price'), id: positiveInt(parts[1], 'menu cursor id') };
   }
-  return { ...input, priceAscending: sort === 'price_asc', after };
+  const section = query.section === undefined ? undefined : text(query.section, 'section', 60);
+  return { ...input, section, priceAscending: sort === 'price_asc', after };
 }
 
 export function restaurantInput(body: unknown) {

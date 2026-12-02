@@ -2,7 +2,7 @@ import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, Pu
 import { MemberGuard, MemberRequest } from '../member-guard';
 import { Fields, paging, positiveInt } from '../input';
 import { FoodCatalog } from './catalog';
-import { basketInput, catalogInput, menuInput, publicMenuInput, restaurantInput } from './inputs';
+import { basketInput, catalogInput, menuInput, publicMenuInput, restaurantInput, serviceArea } from './inputs';
 
 const key = new ParseUUIDPipe({ version: '4' });
 
@@ -18,6 +18,11 @@ export class FoodController {
   @Get(':id/menu')
   menu(@Param('id') id: string, @Query() query: Fields) {
     return this.catalog.menu(positiveInt(id, 'restaurant id'), publicMenuInput(query));
+  }
+
+  @Get(':id/menu/sections')
+  sections(@Param('id') id: string, @Query() query: Fields) {
+    return this.catalog.sections(positiveInt(id, 'restaurant id'), serviceArea(query));
   }
 
   @Post(':id/quote')

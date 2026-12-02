@@ -63,10 +63,10 @@ export class FoodCatalog {
   }
 
   async menu(id: number, input: ReturnType<typeof publicMenuInput>) {
-    const { limit, before, after, priceAscending } = input;
+    const { limit, before, after, priceAscending, section } = input;
     const row = await this.db.foodRestaurant.findFirst({
       where: { id, ...openIn(input) }, select: { ...restaurantFields, menu: {
-        where: { ...availableDishes(input), id: { lt: before }, AND: after ? {
+        where: { ...availableDishes(input), section, id: { lt: before }, AND: after ? {
           OR: [{ price: { gt: after.price } }, { price: after.price, id: { gt: after.id } }],
         } : undefined },
         select: dishFields, orderBy: priceAscending ? [{ price: 'asc' }, { id: 'asc' }] : { id: 'desc' }, take: limit + 1,
@@ -77,6 +77,17 @@ export class FoodCatalog {
     const { items, nextCursor } = page(menu, limit);
     const last = items.at(-1);
     return { restaurant, items, nextCursor: priceAscending && nextCursor && last ? `${last.price.toFixed()}:${last.id}` : nextCursor };
+  }
+
+  sections(id: number, area: Area) {
+    return this.db.$transaction(async tx => {
+      const restaurant = await tx.foodRestaurant.findFirst({ where: { id, ...openIn(area) }, select: { id: true } });
+      if (!restaurant) throw new NotFoundException('Restaurant unavailable in this area.');
+      const groups = await tx.foodMenuItem.groupBy({
+        by: ['section'], where: { restaurantId: id, available: true }, orderBy: { section: 'asc' }, _count: { _all: true },
+      });
+      return { items: groups.map(group => ({ section: group.section, count: group._count._all })) };
+    }, { isolationLevel: 'RepeatableRead' });
   }
 
   quote(id: number, input: ReturnType<typeof basketInput>) {
