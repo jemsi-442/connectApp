@@ -260,6 +260,7 @@ A restaurant serves one named delivery area in one market. An authenticated memb
 | `PUT /me/food/restaurants/:key` | Create or update a restaurant, delivery area, fee and opening status |
 | `GET /me/food/restaurants/:key/menu` | Read your dishes, including unavailable ones |
 | `PUT /me/food/restaurants/:key/menu/:dishKey` | Create or update a dish and its availability |
+| `PUT /me/food/restaurants/:key/menu/:dishKey/availability` | Mark an existing dish as available or sold out |
 | `DELETE /me/food/restaurants/:key` | Remove your restaurant and its menu |
 | `GET /food/restaurants?market=TZ&area=Mikocheni` | Find open restaurants with available dishes |
 | `GET /food/restaurants/:id/menu?market=TZ&area=Mikocheni` | Get restaurant details and available dishes |
@@ -268,7 +269,9 @@ A restaurant serves one named delivery area in one market. An authenticated memb
 | `GET /food/restaurants?market=TZ&area=Mikocheni&q=pilau` | Find local restaurants by name or by a match in their available menu |
 | `POST /food/restaurants/:id/quote` | Price a basket for the requested delivery area |
 
-Owner routes require a Firebase bearer token. Send the full set of fields on each PUT. A restaurant takes its currency from its active market when created. Its market and price currency are fixed for the life of the catalog.
+Owner routes require a Firebase bearer token. Send the full set of fields when creating or editing restaurant and dish details. A restaurant takes its currency from its active market when created. Its market and price currency are fixed for the life of the catalog.
+
+Use `?available=false` on the owner menu for sold-out dishes or `?available=true` for available dishes. Omit the filter for both. To restock a dish, use its `clientKey` on the availability route and send `{"available":true}`. Send `{"available":false}` when it sells out. Each successful update returns HTTP 204, including a repeat of the same value.
 
 Both public lists accept an optional `q` of 1–120 characters after trimming. Restaurant search matches the restaurant name or an available dish's name, description or section. On a restaurant's menu, the same query returns only matching dishes. Search matches a case-insensitive literal substring, including punctuation such as `%` and `_`. Keep the same query, market and area across pages.
 

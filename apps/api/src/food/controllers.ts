@@ -1,6 +1,6 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseBoolPipe, ParseUUIDPipe, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import { MemberGuard, MemberRequest } from '../member-guard';
-import { Fields, paging, positiveInt } from '../input';
+import { Fields, flag, object, paging, positiveInt } from '../input';
 import { FoodCatalog } from './catalog';
 import { basketInput, catalogFilters, catalogInput, menuInput, publicMenuInput, restaurantInput, serviceArea } from './inputs';
 
@@ -53,14 +53,22 @@ export class MyRestaurantsController {
   }
 
   @Get(':key/menu')
-  menu(@Req() req: MemberRequest, @Param('key', key) restaurant: string, @Query() query: Fields) {
-    return this.catalog.ownerMenu(req.uid, restaurant, paging(query));
+  menu(@Req() req: MemberRequest, @Param('key', key) restaurant: string, @Query() query: Fields,
+       @Query('available', new ParseBoolPipe({ optional: true })) available?: boolean) {
+    return this.catalog.ownerMenu(req.uid, restaurant, paging(query), available);
   }
 
   @Put(':key/menu/:dishKey')
   dish(@Req() req: MemberRequest, @Param('key', key) restaurant: string,
        @Param('dishKey', key) dish: string, @Body() body: unknown) {
     return this.catalog.saveDish(req.uid, restaurant, dish, menuInput(body));
+  }
+
+  @Put(':key/menu/:dishKey/availability')
+  @HttpCode(204)
+  availability(@Req() req: MemberRequest, @Param('key', key) restaurant: string,
+               @Param('dishKey', key) dish: string, @Body() body: unknown) {
+    return this.catalog.setAvailability(req.uid, restaurant, dish, flag(object(body).available, 'available'));
   }
 
   @Delete(':key')

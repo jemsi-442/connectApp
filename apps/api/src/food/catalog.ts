@@ -23,6 +23,13 @@ function openIn(area: Area) {
   return { marketCode: area.marketCode, areaKey: area.areaKey, open: true, market: { active: true } };
 }
 
+async function lockOwnedRestaurant(tx: Prisma.TransactionClient, ownerUid: string, key: string) {
+  const [restaurant] = await tx.$queryRaw<{ id: number }[]>
+    `SELECT id FROM food_restaurants WHERE owner_uid = ${ownerUid} AND client_key = ${key}::uuid FOR UPDATE`;
+  if (!restaurant) throw new NotFoundException('Restaurant unavailable.');
+  return restaurant.id;
+}
+
 export async function priceBasket(tx: Prisma.TransactionClient, id: number, input: ReturnType<typeof basketInput>) {
   const row = await tx.foodRestaurant.findFirst({
     where: { id, ...openIn(input) }, select: { ...restaurantFields, menu: {
@@ -141,10 +148,10 @@ export class FoodCatalog {
     });
   }
 
-  async ownerMenu(ownerUid: string, clientKey: string, { limit, before }: Page) {
+  async ownerMenu(ownerUid: string, clientKey: string, { limit, before }: Page, available?: boolean) {
     const row = await this.db.foodRestaurant.findUnique({
       where: { ownerUid_clientKey: { ownerUid, clientKey } },
-      select: { menu: { where: { id: { lt: before } }, orderBy: { id: 'desc' }, take: limit + 1,
+      select: { menu: { where: { available, id: { lt: before } }, orderBy: { id: 'desc' }, take: limit + 1,
         select: { ...dishFields, clientKey: true, available: true } } },
     });
     if (!row) throw new NotFoundException('Restaurant unavailable.');
@@ -153,15 +160,20 @@ export class FoodCatalog {
 
   saveDish(ownerUid: string, key: string, clientKey: string, input: ReturnType<typeof menuInput>) {
     return this.db.$transaction(async tx => {
-      const [restaurant] = await tx.$queryRaw<{ id: number }[]>
-        `SELECT id FROM food_restaurants WHERE owner_uid = ${ownerUid} AND client_key = ${key}::uuid FOR UPDATE`;
-      if (!restaurant) throw new NotFoundException('Restaurant unavailable.');
-      const restaurantId = restaurant.id;
+      const restaurantId = await lockOwnedRestaurant(tx, ownerUid, key);
       return tx.foodMenuItem.upsert({
         where: { restaurantId_clientKey: { restaurantId, clientKey } },
         create: { ...input, clientKey, restaurantId }, update: input,
         select: { ...dishFields, clientKey: true, available: true },
       });
+    });
+  }
+
+  setAvailability(ownerUid: string, key: string, clientKey: string, available: boolean) {
+    return this.db.$transaction(async tx => {
+      const restaurantId = await lockOwnedRestaurant(tx, ownerUid, key);
+      const { count } = await tx.foodMenuItem.updateMany({ where: { restaurantId, clientKey }, data: { available } });
+      if (!count) throw new NotFoundException('Dish unavailable.');
     });
   }
 
