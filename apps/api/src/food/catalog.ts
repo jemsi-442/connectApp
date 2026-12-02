@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { Prisma } from '@prisma/client';
 import { Database } from '../database';
 import { page, paging } from '../input';
-import { basketInput, catalogInput, menuInput, publicMenuInput, restaurantInput, serviceArea } from './inputs';
+import { basketInput, catalogFilters, catalogInput, menuInput, publicMenuInput, restaurantInput, serviceArea } from './inputs';
 
 const restaurantFields = {
   owner: { select: { memberId: true } }, id: true, name: true, area: true, marketCode: true, currency: true, deliveryFee: true,
@@ -13,7 +13,9 @@ type Area = ReturnType<typeof serviceArea>;
 type Page = ReturnType<typeof paging>;
 type CatalogInput = ReturnType<typeof catalogInput>;
 
-function availableDishes({ price, search }: CatalogInput) {
+type CatalogFilters = ReturnType<typeof catalogFilters>;
+
+function availableDishes({ price, search }: CatalogFilters) {
   return { available: true, price, OR: search ? [{ name: search }, { description: search }, { section: search }] : undefined };
 }
 
@@ -79,12 +81,12 @@ export class FoodCatalog {
     return { restaurant, items, nextCursor: priceAscending && nextCursor && last ? `${last.price.toFixed()}:${last.id}` : nextCursor };
   }
 
-  sections(id: number, area: Area) {
+  sections(id: number, filters: CatalogFilters) {
     return this.db.$transaction(async tx => {
-      const restaurant = await tx.foodRestaurant.findFirst({ where: { id, ...openIn(area) }, select: { id: true } });
+      const restaurant = await tx.foodRestaurant.findFirst({ where: { id, ...openIn(filters) }, select: { id: true } });
       if (!restaurant) throw new NotFoundException('Restaurant unavailable in this area.');
       const groups = await tx.foodMenuItem.groupBy({
-        by: ['section'], where: { restaurantId: id, available: true }, orderBy: { section: 'asc' }, _count: { _all: true },
+        by: ['section'], where: { restaurantId: id, ...availableDishes(filters) }, orderBy: { section: 'asc' }, _count: { _all: true },
       });
       return { items: groups.map(group => ({ section: group.section, count: group._count._all })) };
     }, { isolationLevel: 'RepeatableRead' });

@@ -7,7 +7,7 @@ export function serviceArea(fields: Fields) {
   return { marketCode: market(fields.market), areaKey: area.toLowerCase() };
 }
 
-export function catalogInput(query: Fields) {
+export function catalogFilters(query: Fields) {
   const minPrice = query.minPrice === undefined ? undefined : amount(query.minPrice, 'minimum dish price', true);
   const maxPrice = query.maxPrice === undefined ? undefined : amount(query.maxPrice, 'maximum dish price', true);
   if (minPrice && maxPrice && minPrice.gt(maxPrice)) {
@@ -16,7 +16,11 @@ export function catalogInput(query: Fields) {
   const search = query.q === undefined ? undefined : {
     contains: escapeLike(text(query.q, 'search term', 120)), mode: Prisma.QueryMode.insensitive,
   };
-  return { ...serviceArea(query), ...paging(query), search, price: { gte: minPrice, lte: maxPrice } };
+  return { ...serviceArea(query), search, price: { gte: minPrice, lte: maxPrice } };
+}
+
+export function catalogInput(query: Fields) {
+  return { ...catalogFilters(query), ...paging(query) };
 }
 
 export function publicMenuInput(query: Fields) {

@@ -275,7 +275,7 @@ Use `minPrice` and `maxPrice` on either public list to filter by the price of on
 
 On the public menu, add `sort=price_asc` to show the lowest-priced dishes first. Equal prices use ascending dish ID. To continue, pass the returned `nextCursor` as `after` with the same sort and filters. The default `sort=newest` uses a numeric `before` cursor.
 
-The sections endpoint returns alphabetically ordered `items`, such as `[{"section":"Drinks","count":3}]`. Counts cover all available dishes in the restaurant. Pass the exact returned label in the public menu's `section` query parameter. For example, `section=Drinks&maxPrice=5000&sort=price_asc` selects drinks within budget, cheapest first. Keep the section when loading more dishes.
+The sections endpoint returns alphabetically ordered `items`, such as `[{"section":"Drinks","count":3}]`. Pass the menu's `q`, `minPrice` and `maxPrice` to count matching available dishes across all sections and pages. Sections appear when they have at least one match. Omit these filters to count all available dishes. Pass the exact returned label in the public menu's `section` query parameter. For example, `section=Drinks&maxPrice=5000&sort=price_asc` selects drinks within budget, cheapest first. Keep the section when loading more dishes.
 
 Example restaurant and dish request bodies
 

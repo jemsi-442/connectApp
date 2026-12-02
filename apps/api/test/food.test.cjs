@@ -24,10 +24,17 @@ test('cheapest-first menu pages preserve search, budget and equal-price ties', a
   const menu = '/food/restaurants/' + store.id + '/menu?market=TZ&area=' + area;
   const sections = '/food/restaurants/' + store.id + '/menu/sections?market=TZ&area=' + area;
   assert.deepEqual((await request(sections)).items, [{ section: 'Lunch', count: 5 }, { section: 'Lunch specials', count: 1 }]);
+  const riceBudget = '&q=RiCe&maxPrice=3200.1235';
+  assert.deepEqual((await request(sections + riceBudget + '&limit=1&section=Lunch')).items,
+    [{ section: 'Lunch', count: 3 }, { section: 'Lunch specials', count: 1 }]);
+  assert.deepEqual((await request(sections + riceBudget + '&minPrice=3200.1235')).items, [{ section: 'Lunch', count: 1 }]);
+  assert.deepEqual((await request(sections + '&q=rice&maxPrice=1000')).items, []);
+  await request(sections + '&minPrice=20&maxPrice=10', { expected: 400 });
   const sorted = menu + '&section=Lunch&sort=price_asc&q=rice&maxPrice=3200.1235&limit=1';
   const a = await request(sorted);
   assert.deepEqual(a.items.map(item => item.id), [first.id]);
   await write(firstPath, dish('Plain rice', '3200.1234', false));
+  assert.deepEqual((await request(sections + riceBudget)).items, [{ section: 'Lunch', count: 2 }, { section: 'Lunch specials', count: 1 }]);
   const b = await request(sorted + '&after=' + encodeURIComponent(a.nextCursor));
   assert.deepEqual(b.items.map(item => item.id), [tied.id]);
   const c = await request(sorted + '&after=' + encodeURIComponent(b.nextCursor));
