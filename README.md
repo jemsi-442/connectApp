@@ -273,6 +273,8 @@ Owner routes require a Firebase bearer token. Send the full set of fields when c
 
 Use `?available=false` on the owner menu for sold-out dishes or `?available=true` for available dishes. Omit the filter for both. To restock a dish, use its `clientKey` on the availability route and send `{"available":true}`. Send `{"available":false}` when it sells out. Each successful update returns HTTP 204, including a repeat of the same value.
 
+To find sold-out rice dishes in the lunch section, use `?available=false&section=Lunch&q=rice` on the owner menu. The `section` filter matches the exact section label. The `q` filter matches a case-insensitive literal substring in the dish name, description or section. Use either filter on its own or combine them. Keep the same filters when passing `nextCursor` as `before`.
+
 Both public lists accept an optional `q` of 1–120 characters after trimming. Restaurant search matches the restaurant name or an available dish's name, description or section. On a restaurant's menu, the same query returns only matching dishes. Search matches a case-insensitive literal substring, including punctuation such as `%` and `_`. Keep the same query, market and area across pages.
 
 Use `minPrice` and `maxPrice` on either public list to filter by the price of one dish in the restaurant's currency, before delivery fees. Both bounds are inclusive and optional. Supply nonnegative decimal amounts with up to four fractional digits. For example, `?market=TZ&area=Mikocheni&q=pilau&maxPrice=10000` finds a restaurant if it offers a matching dish within the budget, or if its name matches and it offers any dish within the budget. Keep the same price bounds when requesting the next page.

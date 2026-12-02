@@ -7,16 +7,27 @@ export function serviceArea(fields: Fields) {
   return { marketCode: market(fields.market), areaKey: area.toLowerCase() };
 }
 
+function catalogSearch(value: unknown) {
+  return value === undefined ? undefined : {
+    contains: escapeLike(text(value, 'search term', 120)), mode: Prisma.QueryMode.insensitive,
+  };
+}
+
+function menuSection(value: unknown) {
+  return value === undefined ? undefined : text(value, 'section', 60);
+}
+
+export function ownerMenuInput(query: Fields) {
+  return { ...paging(query), search: catalogSearch(query.q), section: menuSection(query.section) };
+}
+
 export function catalogFilters(query: Fields) {
   const minPrice = query.minPrice === undefined ? undefined : amount(query.minPrice, 'minimum dish price', true);
   const maxPrice = query.maxPrice === undefined ? undefined : amount(query.maxPrice, 'maximum dish price', true);
   if (minPrice && maxPrice && minPrice.gt(maxPrice)) {
     throw new BadRequestException('Minimum dish price must be at or below maximum dish price.');
   }
-  const search = query.q === undefined ? undefined : {
-    contains: escapeLike(text(query.q, 'search term', 120)), mode: Prisma.QueryMode.insensitive,
-  };
-  return { ...serviceArea(query), search, price: { gte: minPrice, lte: maxPrice } };
+  return { ...serviceArea(query), search: catalogSearch(query.q), price: { gte: minPrice, lte: maxPrice } };
 }
 
 export function catalogInput(query: Fields) {
@@ -34,8 +45,7 @@ export function publicMenuInput(query: Fields) {
     if (sort !== 'price_asc' || parts.length !== 2) throw new BadRequestException('Invalid menu cursor.');
     after = { price: amount(parts[0], 'menu cursor price'), id: positiveInt(parts[1], 'menu cursor id') };
   }
-  const section = query.section === undefined ? undefined : text(query.section, 'section', 60);
-  return { ...input, section, priceAscending: sort === 'price_asc', after };
+  return { ...input, section: menuSection(query.section), priceAscending: sort === 'price_asc', after };
 }
 
 export function restaurantInput(body: unknown) {

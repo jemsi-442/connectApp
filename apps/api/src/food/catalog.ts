@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { Prisma } from '@prisma/client';
 import { Database } from '../database';
 import { page, paging } from '../input';
-import { basketInput, catalogFilters, catalogInput, menuInput, publicMenuInput, restaurantInput, serviceArea } from './inputs';
+import { basketInput, catalogFilters, catalogInput, menuInput, ownerMenuInput, publicMenuInput, restaurantInput, serviceArea } from './inputs';
 
 const restaurantFields = {
   owner: { select: { memberId: true } }, id: true, name: true, area: true, marketCode: true, currency: true, deliveryFee: true,
@@ -15,8 +15,12 @@ type CatalogInput = ReturnType<typeof catalogInput>;
 
 type CatalogFilters = ReturnType<typeof catalogFilters>;
 
+function dishTextMatches(search: CatalogFilters['search']) {
+  return search ? [{ name: search }, { description: search }, { section: search }] : undefined;
+}
+
 function availableDishes({ price, search }: CatalogFilters) {
-  return { available: true, price, OR: search ? [{ name: search }, { description: search }, { section: search }] : undefined };
+  return { available: true, price, OR: dishTextMatches(search) };
 }
 
 function openIn(area: Area) {
@@ -148,10 +152,11 @@ export class FoodCatalog {
     });
   }
 
-  async ownerMenu(ownerUid: string, clientKey: string, { limit, before }: Page, available?: boolean) {
+  async ownerMenu(ownerUid: string, clientKey: string, input: ReturnType<typeof ownerMenuInput>, available?: boolean) {
+    const { limit, before, section, search } = input;
     const row = await this.db.foodRestaurant.findUnique({
       where: { ownerUid_clientKey: { ownerUid, clientKey } },
-      select: { menu: { where: { available, id: { lt: before } }, orderBy: { id: 'desc' }, take: limit + 1,
+      select: { menu: { where: { available, section, OR: dishTextMatches(search), id: { lt: before } }, orderBy: { id: 'desc' }, take: limit + 1,
         select: { ...dishFields, clientKey: true, available: true } } },
     });
     if (!row) throw new NotFoundException('Restaurant unavailable.');

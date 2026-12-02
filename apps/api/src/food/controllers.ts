@@ -2,7 +2,7 @@ import { Body, Controller, Delete, Get, HttpCode, Param, ParseBoolPipe, ParseUUI
 import { MemberGuard, MemberRequest } from '../member-guard';
 import { Fields, flag, object, paging, positiveInt } from '../input';
 import { FoodCatalog } from './catalog';
-import { basketInput, catalogFilters, catalogInput, menuInput, publicMenuInput, restaurantInput, serviceArea } from './inputs';
+import { basketInput, catalogFilters, catalogInput, menuInput, ownerMenuInput, publicMenuInput, restaurantInput, serviceArea } from './inputs';
 
 const key = new ParseUUIDPipe({ version: '4' });
 
@@ -55,7 +55,7 @@ export class MyRestaurantsController {
   @Get(':key/menu')
   menu(@Req() req: MemberRequest, @Param('key', key) restaurant: string, @Query() query: Fields,
        @Query('available', new ParseBoolPipe({ optional: true })) available?: boolean) {
-    return this.catalog.ownerMenu(req.uid, restaurant, paging(query), available);
+    return this.catalog.ownerMenu(req.uid, restaurant, ownerMenuInput(query), available);
   }
 
   @Put(':key/menu/:dishKey')

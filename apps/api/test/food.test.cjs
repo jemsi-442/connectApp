@@ -19,7 +19,7 @@ test('cheapest-first menu pages preserve search, budget and equal-price ties', a
   const tied = await add(dish('Coconut rice', '3200.1234'));
   await add(dish('Rice special', '3200.1236'));
   await add(dish('Soup', '3000'));
-  await add(dish('Rice cakes', '1000', false));
+  const cakes = await add(dish('Rice cakes', '1000', false));
   await add({ ...dish('Rice pudding', '2500'), section: 'Lunch specials' });
   const menu = '/food/restaurants/' + store.id + '/menu?market=TZ&area=' + area;
   const sections = '/food/restaurants/' + store.id + '/menu/sections?market=TZ&area=' + area;
@@ -36,6 +36,13 @@ test('cheapest-first menu pages preserve search, budget and equal-price ties', a
   const a = await request(sorted);
   assert.deepEqual(a.items.map(item => item.id), [first.id]);
   await write(firstPath, dish('Plain rice', '3200.1234', false));
+  const stockSearch = path + '/menu?available=false&section=Lunch&q=RiCe&limit=1';
+  const stockPage = await request(stockSearch, { token });
+  assert.deepEqual(stockPage.items, [cakes]);
+  assert.equal(stockPage.nextCursor, cakes.id);
+  const stockTail = await request(stockSearch + '&before=' + stockPage.nextCursor, { token });
+  assert.deepEqual(stockTail.items, [{ ...first, available: false }]);
+  assert.equal(stockTail.nextCursor, null);
   assert.equal((await request(browse)).items[0].matchingDish.id, tied.id);
   assert.deepEqual((await request(sections + riceBudget)).items, [{ section: 'Lunch', count: 2 }, { section: 'Lunch specials', count: 1 }]);
   const b = await request(sorted + '&after=' + encodeURIComponent(a.nextCursor));
@@ -163,6 +170,11 @@ test('restaurant ownership, local discovery and server-priced baskets over HTTP'
   await write(availabilityPath, { available: false }, owner, 204);
   await write(availabilityPath, { available: false }, owner, 204);
   const ownerMenu = path + '/menu';
+  assert.deepEqual((await request(ownerMenu + '?q=%25', { token: owner })).items, [second]);
+  assert.deepEqual((await request(ownerMenu + '?available=false&q=vegetables&section=Drinks', { token: owner })).items, []);
+  await request(ownerMenu + '?q=%20', { token: owner, expected: 400 });
+  await request(ownerMenu + '?section=' + 'x'.repeat(61), { token: owner, expected: 400 });
+  await request(ownerMenu + '?q=rice&available=false', { token: other, expected: 404 });
   const soldOut = await request(ownerMenu + '?available=false', { token: owner });
   assert.deepEqual(soldOut.items, [{ ...first, price: '3200', available: false }]);
   assert.deepEqual((await request(ownerMenu + '?available=true', { token: owner })).items, [second]);
