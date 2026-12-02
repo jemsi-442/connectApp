@@ -119,7 +119,7 @@ Restore a trusted archive into a new database on the same PostGIS installation. 
 
 The archive contains marketplace records, migration history and pending notification entries. Keep it in access-controlled storage. For full application recovery, back up the listing cover files in `listing_media` or S3 and the Firebase identities separately. Preserve the Firebase UIDs that link identities to profiles. Role definitions and grants are managed separately.
 
-After the HTTP suite, GitHub Actions uploads a cover through the API, stops the test API and worker, restores the database into a new one and compares the public tables, sequences and Prisma migration status. It then starts an API with the recovered database and media and checks the cover through its original public listing URL.
+After the HTTP suite, GitHub Actions uploads a cover through the API, stops the test API and worker, restores the database into a new one and compares the public tables, sequences and Prisma migration status. It then starts a separate Auth Emulator and API with the recovered accounts, database and media. A fresh password sign-in must return the original Firebase UID, member profile and owned listing. The public cover URL must return the original image bytes.
 
 ### Local listing cover recovery
 
@@ -145,7 +145,26 @@ docker compose run --rm --no-deps -p 127.0.0.1:3300:3000 \
   -v "$recovered_media:/app/media" api
 ```
 
-This starts a separate recovery API on port 3300. Use a known listing’s cover URL to check it. Firebase identities require their own recovery process. For S3-backed covers, restore the corresponding bucket backup with the original `covers/<uuid>.webp` keys.
+This starts a separate recovery API on port 3300. Use a known listing’s cover URL to check it. For S3-backed covers, restore the corresponding bucket backup with the original `covers/<uuid>.webp` keys.
+
+### Local Firebase account recovery
+
+For a Compose development stack using a `demo-` project ID, export the running Auth Emulator during the same maintenance window as the database and cover backups. Pause client sign-ups and account edits as well as API writes so the archives describe the same accounts. Leave the source emulator running while exporting. The command requests a fresh export, packages the accounts and emulator configuration, and records the project ID.
+
+```sh
+mkdir -p backups
+dev/auth-backup.sh dump backups/connect-002.auth.tar.gz
+```
+
+Treat this archive as credential data and keep it in private storage. To test a trusted archive, use the same demo project ID and restore it to a fresh volume. The helper prints the volume ID after checking the project and extracting the snapshot.
+
+```sh
+recovered_auth=$(dev/auth-backup.sh restore backups/connect-002.auth.tar.gz)
+docker compose run -d --no-deps --name recovered-auth \
+  -p 127.0.0.1:9199:9099 -v "$recovered_auth:/home/node/state" auth
+```
+
+Start the recovery API from the cover example with the additional option `-e FIREBASE_AUTH_EMULATOR_HOST=recovered-auth:9099` before `api`. Point the test client at the recovery API and at `http://127.0.0.1:9199` for sign-in. Use an existing account to check that its private listings and profile are available. Cloud Firebase Authentication uses a separate production recovery procedure.
 
 ### Backend milestones
 

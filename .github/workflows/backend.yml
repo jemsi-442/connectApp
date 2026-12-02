@@ -33,8 +33,11 @@ jobs:
 
       - name: Verify database recovery
         run: |
-          docker compose exec -T api node test/cover-recovery.cjs upload > "$RUNNER_TEMP/cover.json"
+          docker compose exec -T api node test/recovery.cjs upload /tmp/recovery.json
+          docker compose cp api:/tmp/recovery.json "$RUNNER_TEMP/recovery.json"
           docker compose stop api notifications
+          dev/auth-backup.sh dump "$RUNNER_TEMP/connect.auth.tar.gz"
+          docker compose stop auth
           archive="$RUNNER_TEMP/connect.dump"
           dev/db-backup.sh dump "$archive"
           dev/db-backup.sh restore "$archive" connect_restore_ci
@@ -49,17 +52,30 @@ jobs:
           docker compose run --rm --no-deps -e POSTGRES_DB=connect_restore_ci api \
             node --require ./env.cjs node_modules/prisma/build/index.js migrate status
 
-      - name: Verify listing cover recovery
+      - name: Verify identity and listing cover recovery
         run: |
           archive="$RUNNER_TEMP/covers.tar.gz"
           dev/cover-backup.sh dump "$archive"
           volume=$(dev/cover-backup.sh restore "$archive")
-          trap 'docker volume rm "$volume" >/dev/null' EXIT
+          auth_volume=''
+          auth_container=''
+          cleanup() {
+            if [[ -n $auth_container ]]; then docker rm -f "$auth_container" >/dev/null; fi
+            if [[ -n $auth_volume ]]; then docker volume rm "$auth_volume" >/dev/null; fi
+            docker volume rm "$volume" >/dev/null
+          }
+          trap cleanup EXIT
+          if FIREBASE_PROJECT_ID=demo-other-project dev/auth-backup.sh restore "$RUNNER_TEMP/connect.auth.tar.gz"; then
+            echo "An archive from another project was accepted." >&2
+            exit 1
+          fi
+          auth_volume=$(dev/auth-backup.sh restore "$RUNNER_TEMP/connect.auth.tar.gz")
+          auth_container=$(docker compose run -d --no-deps --name recovered-auth -v "$auth_volume:/home/node/state" auth)
           docker compose run --rm -T --no-deps -e POSTGRES_DB=connect_restore_ci \
-            -v "$volume:/recovered-covers:ro" -e MEDIA_DIR=/recovered-covers api sh -ec '
+            -e FIREBASE_AUTH_EMULATOR_HOST=recovered-auth:9099 -v "$volume:/recovered-covers:ro" -e MEDIA_DIR=/recovered-covers api sh -ec '
               node --require ./env.cjs dist/main.js >&2 &
-              exec node test/cover-recovery.cjs verify
-            ' < "$RUNNER_TEMP/cover.json"
+              exec node test/recovery.cjs verify
+            ' < "$RUNNER_TEMP/recovery.json"
 
       - name: Show service diagnostics
         if: failure()
