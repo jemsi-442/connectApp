@@ -48,6 +48,10 @@ test('one inbox keeps Friends and separate jobs distinct, with participant-only 
   assert.equal(service.providerName, 'Brightline');
   assert.equal(service.unreadCount, 2);
   assert.equal(service.firstUnreadMessageId, first.id);
+  const jobFilter = '?requestId=' + a.id;
+  assert.deepEqual(await list(jobFilter), { items: [service], nextCursor: null, unreadThreads: 2 });
+  assert.deepEqual((await list(jobFilter + '&q=Another%20job')).items, []);
+  assert.deepEqual((await list(jobFilter, outsider)).items, []);
   const unreadPage = await request(chat(a.id) + '?from=' + service.firstUnreadMessageId, { token: customer });
   assert.deepEqual(unreadPage.items, [first, next]);
   assert.equal(service.latestMessage.id, next.id);
@@ -84,6 +88,9 @@ test('one inbox keeps Friends and separate jobs distinct, with participant-only 
   assert.deepEqual([...preview.items, ...tail.items], all.items);
   await request(inbox + '?folder=oops', { token: customer, expected: 400 });
   await request(inbox + '?before=oops', { token: customer, expected: 400 });
+  for (const invalid of ['orderId=0', 'requestId=invalid', 'orderId=2147483648', 'requestId=1&orderId=1']) {
+    await request(inbox + '?' + invalid, { token: customer, expected: 400 });
+  }
   assert.deepEqual(await list('', outsider), { items: [], nextCursor: null, unreadThreads: 0 });
 
   await archive('friends', dm.id, outsider, true, 404);

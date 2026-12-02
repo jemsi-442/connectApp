@@ -52,10 +52,18 @@ test('food chat keeps order receipts distinct and scopes inbox, replies and read
   assert.deepEqual(found.items.map(i => i.orderId), [three.id, two.id, one.id]);
   assert.deepEqual(found.items[2], { kind: 'FOOD', orderId: one.id, restaurantName: name, member: buyerProfile,
     latestMessage: { ...first, sentByMe: false }, unreadCount: 1, firstUnreadMessageId: first.id, archived: false });
+  const receipt = '?orderId=' + one.id;
+  assert.deepEqual(await inbox(merchant, receipt + '&folder=unread&q=kIsIwA'), {
+    items: [found.items[2]], nextCursor: null, unreadThreads: 3,
+  });
+  assert.deepEqual((await inbox(buyer, receipt)).items.map(item => item.orderId), [one.id]);
+  assert.deepEqual((await inbox(other, receipt)).items, []);
   const head = await inbox(merchant, '?limit=1');
   const tail = await inbox(merchant, '?before=' + encodeURIComponent(head.nextCursor));
   assert.deepEqual([...head.items, ...tail.items], found.items);
   await archive(merchant, first.id);
+  assert.deepEqual(await inbox(merchant, receipt), { items: [], nextCursor: null, unreadThreads: 2 });
+  assert.deepEqual((await inbox(merchant, receipt + '&folder=archive')).items, [{ ...found.items[2], archived: true }]);
   assert.equal((await inbox(merchant)).unreadThreads, 2);
   assert.equal((await inbox(merchant, '?folder=archive')).items[0].orderId, one.id);
   assert.equal((await inbox(buyer, '?folder=archive')).items.length, 0);
