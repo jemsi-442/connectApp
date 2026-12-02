@@ -39,6 +39,11 @@ export function catalogFilters(query: Fields) {
   return { ...serviceArea(query), search: catalogSearch(query.q), price: { gte: minPrice, lte: maxPrice }, maxTotalWithDelivery };
 }
 
+export function restaurantFilters(query: Fields) {
+  const maxDeliveryFee = query.maxDeliveryFee === undefined ? undefined : amount(query.maxDeliveryFee, 'maximum delivery fee', true);
+  return { ...catalogFilters(query), maxDeliveryFee };
+}
+
 export function restaurantListInput(query: Fields) {
   const sort = query.sort ?? 'newest';
   if (sort !== 'newest' && sort !== 'total_asc') throw new BadRequestException('Choose newest or total_asc.');
@@ -49,9 +54,8 @@ export function restaurantListInput(query: Fields) {
     if (sort !== 'total_asc' || parts.length !== 2) throw new BadRequestException('Invalid restaurant cursor.');
     after = { total: deliveredTotal(parts[0]), id: positiveInt(parts[1], 'restaurant cursor id') };
   }
-  const maxDeliveryFee = query.maxDeliveryFee === undefined ? undefined : amount(query.maxDeliveryFee, 'maximum delivery fee', true);
-  return { ...catalogFilters(query), ...paging(query), section: menuSection(query.section),
-    maxDeliveryFee, totalAscending: sort === 'total_asc', after };
+  return { ...restaurantFilters(query), ...paging(query), section: menuSection(query.section),
+    totalAscending: sort === 'total_asc', after };
 }
 
 export function publicMenuInput(query: Fields) {

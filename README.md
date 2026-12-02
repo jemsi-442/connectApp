@@ -266,6 +266,7 @@ A restaurant serves one named delivery area in one market. An authenticated memb
 | `PUT /me/food/restaurants/:key/menu/:dishKey/price` | Update the unit price of an existing dish |
 | `DELETE /me/food/restaurants/:key` | Remove your restaurant and its menu |
 | `GET /food/restaurants?market=TZ&area=Mikocheni` | Find open restaurants with available dishes |
+| `GET /food/restaurants/sections?market=TZ&area=Mikocheni` | List available menu sections in the area and count restaurants in each |
 | `GET /food/restaurants?market=TZ&area=Mikocheni&maxDeliveryFee=0` | Find restaurants offering free delivery in the selected area |
 | `GET /food/restaurants/:id/menu?market=TZ&area=Mikocheni` | Get restaurant details and available dishes |
 | `GET /food/restaurants/:id/menu/sections?market=TZ&area=Mikocheni` | Get the restaurant's menu sections and available dish counts |
@@ -288,6 +289,8 @@ To find sold-out rice dishes in the lunch section, use `?available=false&section
 Both public lists accept an optional `q` of 1–120 characters after trimming. Restaurant search matches the restaurant name or an available dish's name, description or section. On a restaurant's menu, the same query returns only matching dishes. Search matches a case-insensitive literal substring, including punctuation such as `%` and `_`. Keep the same query, market and area across pages.
 
 Use `section` on the restaurant list to find open restaurants with available items in a specific menu section. The label is case-sensitive. For example, `section=Drinks&q=mango&sort=total_asc` compares the delivered prices of matching drinks. If only the restaurant name matches, its suggested dish also comes from Drinks. Keep the section when paging or opening the menu.
+
+To populate the section picker, call `GET /food/restaurants/sections` with the same market, area, search term and price filters as the restaurant list, including any delivery fee or delivered-total cap. It returns alphabetical entries such as `{"section":"Drinks","restaurantCount":3}` in `items`. Each open restaurant counts once per section with eligible dishes. Counts cover all sections and all result pages. Selecting a label and passing it as `section` on the restaurant list retrieves the corresponding restaurants.
 
 Use `minPrice` and `maxPrice` on either public list to filter by the price of one dish in the restaurant's currency, before delivery fees. Both bounds are inclusive and optional. Supply nonnegative decimal amounts with up to four fractional digits. For example, `?market=TZ&area=Mikocheni&q=pilau&maxPrice=10000` finds a restaurant if it offers a matching dish within the budget, or if its name matches and it offers any dish within the budget. Keep the same price bounds when requesting the next page.
 

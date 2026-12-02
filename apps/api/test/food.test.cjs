@@ -24,6 +24,7 @@ test('restaurant discovery orders matching dishes by delivered total across page
   const high = await restaurant('Large orders', '900000000000', 'Pilau', '900000000000.9999');
   const last = await restaurant('Catering', '999999999999', 'Pilau', '999999999999');
   const browse = '/food/restaurants?market=TZ&area=' + area;
+  const sections = '/food/restaurants/sections?market=TZ&area=' + area;
   const sorted = browse + '&q=pilau&sort=total_asc';
   const firstPage = await request(sorted + '&limit=2');
   assert.deepEqual(firstPage.items.map(r => r.id), [lowest.id, first.id]);
@@ -46,6 +47,18 @@ test('restaurant discovery orders matching dishes by delivered total across page
   const lunch = await first.add('Pilau special', '4000', 'Lunch');
   const suggestion = await second.add('Vegetable wrap', '5500', 'Lunch');
   await lowest.add('Pilau plate', '1', 'Lunch', false);
+  assert.deepEqual((await request(sections)).items, [
+    { section: 'Lunch', restaurantCount: 2 }, { section: 'Mains', restaurantCount: 5 },
+  ]);
+  const filters = '&q=pilau&maxDeliveryFee=0&maxTotalWithDelivery=5500';
+  const choices = await request(sections + filters + '&section=Mains&limit=1');
+  assert.deepEqual(choices.items, [{ section: 'Lunch', restaurantCount: 1 }, { section: 'Mains', restaurantCount: 2 }]);
+  for (const { section, restaurantCount } of choices.items) {
+    assert.equal((await request(browse + filters + '&section=' + section)).items.length, restaurantCount);
+  }
+  assert.deepEqual((await request(sections + '&q=%25')).items, []);
+  assert.deepEqual((await request('/food/restaurants/sections?market=TZ&area=' + randomUUID())).items, []);
+  await request(sections + '&minPrice=20&maxPrice=10', { expected: 400 });
   const lunchSearch = sorted + '&section=Lunch&limit=1';
   const lunchHead = await request(lunchSearch);
   assert.deepEqual(lunchHead.items.map(r => r.id), [second.id]);

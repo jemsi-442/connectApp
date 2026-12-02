@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { Prisma } from '@prisma/client';
 import { Database } from '../database';
 import { page, paging } from '../input';
-import { basketInput, catalogFilters, menuInput, ownerMenuInput, publicMenuInput, restaurantInput, restaurantListInput, serviceArea } from './inputs';
+import { basketInput, catalogFilters, menuInput, ownerMenuInput, publicMenuInput, restaurantFilters, restaurantInput, restaurantListInput, serviceArea } from './inputs';
 
 const restaurantFields = {
   owner: { select: { memberId: true } }, id: true, name: true, area: true, marketCode: true, currency: true, deliveryFee: true,
@@ -30,6 +30,19 @@ function availableDishes({ price, search, maxTotalWithDelivery }: CatalogFilters
   const budget = maxTotalWithDelivery?.minus(deliveryFee);
   const lte = budget && price.lte ? Prisma.Decimal.min(budget, price.lte) : budget ?? price.lte;
   return { available: true, price: { gte: price.gte, lte }, OR: dishTextMatches(search) };
+}
+
+function discoveryConditions({ marketCode, areaKey, search, price, maxTotalWithDelivery, maxDeliveryFee }: ReturnType<typeof restaurantFilters>) {
+  const pattern = search && `%${search.contains}%`;
+  const dishMatch = pattern ? Prisma.sql`(i.name ILIKE ${pattern} OR i.description ILIKE ${pattern} OR i.section ILIKE ${pattern})` : Prisma.sql`TRUE`;
+  const nameMatch = pattern ? Prisma.sql`r.name ILIKE ${pattern}` : Prisma.sql`FALSE`;
+  const dishWhere = Prisma.sql`i.available
+    ${price.gte ? Prisma.sql`AND i.price >= ${price.gte}` : Prisma.empty}
+    ${price.lte ? Prisma.sql`AND i.price <= ${price.lte}` : Prisma.empty}
+    ${maxTotalWithDelivery ? Prisma.sql`AND i.price + r.delivery_fee <= ${maxTotalWithDelivery}` : Prisma.empty}`;
+  const restaurantWhere = Prisma.sql`r.open AND r.market_code = ${marketCode} AND r.area_key = ${areaKey}
+    ${maxDeliveryFee ? Prisma.sql`AND r.delivery_fee <= ${maxDeliveryFee}` : Prisma.empty}`;
+  return { dishMatch, nameMatch, dishWhere, restaurantWhere };
 }
 
 function openIn(area: Area) {
@@ -75,9 +88,8 @@ export class FoodCatalog {
   constructor(private readonly db: Database) {}
 
   async browse(input: ReturnType<typeof restaurantListInput>) {
-    const { limit, before, after, totalAscending, search, price, maxDeliveryFee, maxTotalWithDelivery } = input;
-    const pattern = search && `%${search.contains}%`;
-    const dishMatch = pattern ? Prisma.sql`(i.name ILIKE ${pattern} OR i.description ILIKE ${pattern} OR i.section ILIKE ${pattern})` : Prisma.sql`TRUE`;
+    const { limit, before, after, totalAscending } = input;
+    const { dishMatch, nameMatch, dishWhere, restaurantWhere } = discoveryConditions(input);
     const rows = await this.db.$queryRaw<RestaurantBrowseRow[]>`
       SELECT r.id, r.name, r.area, r.market_code AS "marketCode", r.currency, r.delivery_fee AS "deliveryFee",
         p.member_id AS "memberId", d.id AS "dishId", d.name AS "dishName", d.section, d.price, d.matches
@@ -87,16 +99,12 @@ export class FoodCatalog {
       JOIN LATERAL (
         SELECT i.id, i.name, i.section, i.price, ${dishMatch} AS matches
         FROM food_menu_items i
-        WHERE i.restaurant_id = r.id AND i.available
+        WHERE i.restaurant_id = r.id AND ${dishWhere}
           ${input.section ? Prisma.sql`AND i.section = ${input.section}` : Prisma.empty}
-          ${price.gte ? Prisma.sql`AND i.price >= ${price.gte}` : Prisma.empty}
-          ${price.lte ? Prisma.sql`AND i.price <= ${price.lte}` : Prisma.empty}
-          ${maxTotalWithDelivery ? Prisma.sql`AND i.price + r.delivery_fee <= ${maxTotalWithDelivery}` : Prisma.empty}
         ORDER BY matches DESC, i.price, i.id LIMIT 1
       ) d ON true
-      WHERE r.open AND r.market_code = ${input.marketCode} AND r.area_key = ${input.areaKey}
-        ${pattern ? Prisma.sql`AND (d.matches OR r.name ILIKE ${pattern})` : Prisma.empty}
-        ${maxDeliveryFee ? Prisma.sql`AND r.delivery_fee <= ${maxDeliveryFee}` : Prisma.empty}
+      WHERE ${restaurantWhere}
+        AND (d.matches OR ${nameMatch})
         ${before ? Prisma.sql`AND r.id < ${before}` : Prisma.empty}
         ${after ? Prisma.sql`AND (d.price + r.delivery_fee, r.id) > (${after.total}::numeric, ${after.id}::int)` : Prisma.empty}
       ORDER BY ${totalAscending ? Prisma.sql`d.price + r.delivery_fee, r.id` : Prisma.sql`r.id DESC`}
@@ -109,6 +117,18 @@ export class FoodCatalog {
     const last = items.at(-1);
     return { items: restaurants, nextCursor: totalAscending && nextCursor && last
       ? `${last.price.plus(last.deliveryFee).toFixed()}:${last.id}` : nextCursor };
+  }
+
+  async areaSections(input: ReturnType<typeof restaurantFilters>) {
+    const { dishMatch, nameMatch, dishWhere, restaurantWhere } = discoveryConditions(input);
+    const items = await this.db.$queryRaw<{ section: string, restaurantCount: number }[]>`
+      SELECT i.section, COUNT(DISTINCT r.id)::int AS "restaurantCount"
+      FROM food_restaurants r
+      JOIN markets m ON m.country_code = r.market_code AND m.active
+      JOIN food_menu_items i ON i.restaurant_id = r.id
+      WHERE ${restaurantWhere} AND ${dishWhere} AND (${dishMatch} OR ${nameMatch})
+      GROUP BY i.section ORDER BY i.section`;
+    return { items };
   }
 
   async menu(id: number, input: ReturnType<typeof publicMenuInput>) {
