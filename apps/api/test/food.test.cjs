@@ -160,7 +160,12 @@ test('restaurant ownership, local discovery and server-priced baskets over HTTP'
   assert.deepEqual(missing.unavailableItemIds, [foreignDish.id, 2147483647]);
   assert.equal(missing.availableItemsQuote, null);
 
-  await write(dishPath, { ...dish, price: '3200' });
+  const pricePath = dishPath + '/price';
+  await write(pricePath, { price: '3200' }, other, 404);
+  await write(path + '/menu/' + randomUUID() + '/price', { price: '3200' }, owner, 404);
+  for (const price of [0, '0', '-1', '1.00001']) await write(pricePath, { price }, owner, 400);
+  await write(pricePath, { price: '3200' }, owner, 204);
+  await write(pricePath, { price: '3200' }, owner, 204);
   assert.equal((await request(itemPath(first.id) + '?' + service)).item.price, '3200');
   assert.equal((await quote()).total, '10100');
   const availabilityPath = dishPath + '/availability';
@@ -188,10 +193,13 @@ test('restaurant ownership, local discovery and server-priced baskets over HTTP'
   await quote({}, 409);
   assert.deepEqual((await request(menuPath)).items.map(item => item.id), [second.id]);
   assert.equal((await request(path + '/menu', { token: owner })).items.length, 2);
+  await write(pricePath, { price: '3500.1234' }, owner, 204);
+  assert.deepEqual((await request(ownerMenu + '?available=false', { token: owner })).items,
+    [{ ...first, price: '3500.1234', available: false }]);
   await write(availabilityPath, { available: true }, owner, 204);
   assert.deepEqual((await request(ownerMenu + '?available=false', { token: owner })).items, []);
-  assert.equal((await request(itemPath(first.id) + '?' + service)).item.price, '3200');
-  assert.equal((await quote()).total, '10100');
+  assert.equal((await request(itemPath(first.id) + '?' + service)).item.price, '3500.1234');
+  assert.equal((await quote()).total, '10700.2468');
   await write(path, { ...restaurant, open: false });
   await request(previewPath + '?' + service, { expected: 404 });
   await request(sections, { expected: 404 });

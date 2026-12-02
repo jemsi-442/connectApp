@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, ParseBoolPipe, ParseUUIDPipe, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import { MemberGuard, MemberRequest } from '../member-guard';
-import { Fields, flag, object, paging, positiveInt } from '../input';
+import { amount, Fields, flag, object, paging, positiveInt } from '../input';
 import { FoodCatalog } from './catalog';
 import { basketInput, catalogFilters, catalogInput, menuInput, ownerMenuInput, publicMenuInput, restaurantInput, serviceArea } from './inputs';
 
@@ -68,7 +68,14 @@ export class MyRestaurantsController {
   @HttpCode(204)
   availability(@Req() req: MemberRequest, @Param('key', key) restaurant: string,
                @Param('dishKey', key) dish: string, @Body() body: unknown) {
-    return this.catalog.setAvailability(req.uid, restaurant, dish, flag(object(body).available, 'available'));
+    return this.catalog.updateDish(req.uid, restaurant, dish, { available: flag(object(body).available, 'available') });
+  }
+
+  @Put(':key/menu/:dishKey/price')
+  @HttpCode(204)
+  price(@Req() req: MemberRequest, @Param('key', key) restaurant: string,
+        @Param('dishKey', key) dish: string, @Body() body: unknown) {
+    return this.catalog.updateDish(req.uid, restaurant, dish, { price: amount(object(body).price, 'price') });
   }
 
   @Delete(':key')

@@ -261,6 +261,7 @@ A restaurant serves one named delivery area in one market. An authenticated memb
 | `GET /me/food/restaurants/:key/menu` | Read your dishes, including unavailable ones |
 | `PUT /me/food/restaurants/:key/menu/:dishKey` | Create or update a dish and its availability |
 | `PUT /me/food/restaurants/:key/menu/:dishKey/availability` | Mark an existing dish as available or sold out |
+| `PUT /me/food/restaurants/:key/menu/:dishKey/price` | Update the unit price of an existing dish |
 | `DELETE /me/food/restaurants/:key` | Remove your restaurant and its menu |
 | `GET /food/restaurants?market=TZ&area=Mikocheni` | Find open restaurants with available dishes |
 | `GET /food/restaurants/:id/menu?market=TZ&area=Mikocheni` | Get restaurant details and available dishes |
@@ -270,6 +271,8 @@ A restaurant serves one named delivery area in one market. An authenticated memb
 | `POST /food/restaurants/:id/quote` | Price a basket for the requested delivery area |
 
 Owner routes require a Firebase bearer token. Send the full set of fields when creating or editing restaurant and dish details. A restaurant takes its currency from its active market when created. Its market and price currency are fixed for the life of the catalog.
+
+To change only a dish's price, send a positive decimal string such as `{"price":"3500.50"}` to its price route. Prices use the restaurant's currency and allow up to four fractional digits. The route also accepts sold-out dishes and returns HTTP 204 on success. New basket quotes use the updated price.
 
 Use `?available=false` on the owner menu for sold-out dishes or `?available=true` for available dishes. Omit the filter for both. To restock a dish, use its `clientKey` on the availability route and send `{"available":true}`. Send `{"available":false}` when it sells out. Each successful update returns HTTP 204, including a repeat of the same value.
 

@@ -174,10 +174,10 @@ export class FoodCatalog {
     });
   }
 
-  setAvailability(ownerUid: string, key: string, clientKey: string, available: boolean) {
+  updateDish(ownerUid: string, key: string, clientKey: string, data: { available: boolean } | { price: Prisma.Decimal }) {
     return this.db.$transaction(async tx => {
       const restaurantId = await lockOwnedRestaurant(tx, ownerUid, key);
-      const { count } = await tx.foodMenuItem.updateMany({ where: { restaurantId, clientKey }, data: { available } });
+      const { count } = await tx.foodMenuItem.updateMany({ where: { restaurantId, clientKey }, data });
       if (!count) throw new NotFoundException('Dish unavailable.');
     });
   }
