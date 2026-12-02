@@ -86,6 +86,8 @@ npm run worker:notifications
 
 ## Backend development and verification
 
+The **Backend / API integration tests** check runs on pull requests and pushes to `main`. GitHub Actions builds the Compose stack on a fresh runner, applies the Prisma migrations and runs the HTTP suite against the API, notification worker and Firebase Auth emulator. The job generates a temporary database password for each run.
+
 Run the API checks with the local API, a migrated development database, Firebase Auth Emulator, Redis and the notifications worker running. Run the following commands from the repository root.
 
 ```sh
