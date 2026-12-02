@@ -119,7 +119,33 @@ Restore a trusted archive into a new database on the same PostGIS installation. 
 
 The archive contains marketplace records, migration history and pending notification entries. Keep it in access-controlled storage. For full application recovery, back up the listing cover files in `listing_media` or S3 and the Firebase identities separately. Preserve the Firebase UIDs that link identities to profiles. Role definitions and grants are managed separately.
 
-After the HTTP suite, GitHub Actions stops the test API and worker, restores the populated database into a new one and compares fingerprints of every public table and the state of every public sequence. It also checks Prisma migration status against the restored database.
+After the HTTP suite, GitHub Actions uploads a cover through the API, stops the test API and worker, restores the database into a new one and compares the public tables, sequences and Prisma migration status. It then starts an API with the recovered database and media and checks the cover through its original public listing URL.
+
+### Local listing cover recovery
+
+For the default Compose media volume, take the database dump and cover archive during the same maintenance window. Starting with a running stack, pause API traffic and stop every process that can change listings or their files. Keep the database running. The temporary backup container reads the same media volume as the API.
+
+```sh
+mkdir -p backups
+docker compose stop api notifications
+dev/db-backup.sh dump backups/connect-002.dump
+dev/cover-backup.sh dump backups/connect-002.covers.tar.gz
+docker compose start api notifications
+```
+
+If either dump fails, restart the stopped services before investigating. Keep completed pairs together in protected storage. The cover archive contains the files in the volume, including draft covers and objects awaiting cleanup.
+
+Restore a trusted pair on a Compose installation with the API image built. The media restore command creates a fresh Docker volume and prints its ID when extraction finishes.
+
+```sh
+dev/db-backup.sh restore backups/connect-002.dump connect_recovered_002
+recovered_media=$(dev/cover-backup.sh restore backups/connect-002.covers.tar.gz)
+docker compose run --rm --no-deps -p 127.0.0.1:3300:3000 \
+  -e PORT=3000 -e POSTGRES_DB=connect_recovered_002 \
+  -v "$recovered_media:/app/media" api
+```
+
+This starts a separate recovery API on port 3300. Use a known listing’s cover URL to check it. Firebase identities require their own recovery process. For S3-backed covers, restore the corresponding bucket backup with the original `covers/<uuid>.webp` keys.
 
 ### Backend milestones
 

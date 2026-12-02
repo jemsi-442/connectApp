@@ -29,4 +29,4 @@ async function member() {
   return idToken;
 }
 
-module.exports = { request, member, emulator };
+module.exports = { request, member, emulator, api };

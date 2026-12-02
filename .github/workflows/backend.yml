@@ -33,6 +33,7 @@ jobs:
 
       - name: Verify database recovery
         run: |
+          docker compose exec -T api node test/cover-recovery.cjs upload > "$RUNNER_TEMP/cover.json"
           docker compose stop api notifications
           archive="$RUNNER_TEMP/connect.dump"
           dev/db-backup.sh dump "$archive"
@@ -47,6 +48,18 @@ jobs:
           diff -u "$RUNNER_TEMP/source.manifest" "$RUNNER_TEMP/restored.manifest"
           docker compose run --rm --no-deps -e POSTGRES_DB=connect_restore_ci api \
             node --require ./env.cjs node_modules/prisma/build/index.js migrate status
+
+      - name: Verify listing cover recovery
+        run: |
+          archive="$RUNNER_TEMP/covers.tar.gz"
+          dev/cover-backup.sh dump "$archive"
+          volume=$(dev/cover-backup.sh restore "$archive")
+          trap 'docker volume rm "$volume" >/dev/null' EXIT
+          docker compose run --rm -T --no-deps -e POSTGRES_DB=connect_restore_ci \
+            -v "$volume:/recovered-covers:ro" -e MEDIA_DIR=/recovered-covers api sh -ec '
+              node --require ./env.cjs dist/main.js >&2 &
+              exec node test/cover-recovery.cjs verify
+            ' < "$RUNNER_TEMP/cover.json"
 
       - name: Show service diagnostics
         if: failure()
