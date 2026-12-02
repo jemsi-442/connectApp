@@ -97,7 +97,7 @@ test('restaurant ownership, local discovery and server-priced baskets over HTTP'
   assert.deepEqual((await request(menuPath + '&before=' + menu.nextCursor)).items.map(item => item.id), [first.id]);
   const nearby = await request(browse);
   assert.deepEqual(nearby.items.map(item => item.id), [store.id]);
-  assert.deepEqual(nearby.items[0].matchingDish, { id: second.id, name: 'Juice', section: 'Drinks', price: '1200' });
+  assert.deepEqual(nearby.items[0].matchingDish, { id: second.id, name: 'Juice', section: 'Drinks', price: '1200', totalWithDelivery: '3700' });
   const itemPath = id => restaurantApi + '/menu/items/' + id;
   const previewPath = itemPath(nearby.items[0].matchingDish.id);
   assert.deepEqual(await request(previewPath + '?' + service), { restaurant: menu.restaurant, item: menu.items[0] });
@@ -157,13 +157,19 @@ test('restaurant ownership, local discovery and server-priced baskets over HTTP'
   const searchPage = await request(feeAndDish + '&limit=1');
   assert.deepEqual(searchPage.items.map(item => item.id), [secondStore.id]);
   assert.equal(searchPage.items[0].matchingDish.id, foreignDish.id);
+  assert.equal(searchPage.items[0].matchingDish.totalWithDelivery, dish.price);
   const remaining = await request(feeAndDish + '&before=' + searchPage.nextCursor);
   assert.deepEqual(remaining.items.map(item => item.id), [store.id]);
   assert.equal(remaining.items[0].matchingDish.id, first.id);
   assert.equal(remaining.nextCursor, null);
   await write(foreignPath + '/delivery-fee', { deliveryFee: '0.0001' }, other, 204);
   assert.deepEqual((await request(freeDelivery)).items, []);
-  assert.deepEqual((await request(browse + '&maxDeliveryFee=0.0001')).items.map(item => item.id), [secondStore.id]);
+  const feeUpdate = await request(browse + '&maxDeliveryFee=0.0001');
+  assert.deepEqual(feeUpdate.items.map(item => item.id), [secondStore.id]);
+  const oneDish = await request('/food/restaurants/' + secondStore.id + '/quote', { method: 'POST',
+    body: { market: 'TZ', area, items: [{ itemId: foreignDish.id, quantity: 1 }] } });
+  assert.equal(feeUpdate.items[0].matchingDish.totalWithDelivery, '9000.1235');
+  assert.equal(feeUpdate.items[0].matchingDish.totalWithDelivery, oneDish.total);
   const missing = await quote({ items: [{ itemId: 2147483647, quantity: 2 }, { itemId: foreignDish.id, quantity: 1 }] }, 409);
   assert.deepEqual(missing.unavailableItemIds, [foreignDish.id, 2147483647]);
   assert.equal(missing.availableItemsQuote, null);

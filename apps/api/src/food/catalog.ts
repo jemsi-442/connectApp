@@ -78,7 +78,12 @@ export class FoodCatalog {
       orderBy: { id: 'desc' }, take: limit + 1,
     }), { isolationLevel: 'RepeatableRead' });
     const { items, nextCursor } = page(rows, limit);
-    return { items: items.map(({ menu, ...restaurant }) => ({ ...restaurant, matchingDish: menu[0] ?? null })), nextCursor };
+    const restaurants = items.map(({ menu, ...restaurant }) => {
+      const [dish] = menu;
+      const matchingDish = dish ? { ...dish, totalWithDelivery: dish.price.plus(restaurant.deliveryFee) } : null;
+      return { ...restaurant, matchingDish };
+    });
+    return { items: restaurants, nextCursor };
   }
 
   async menu(id: number, input: ReturnType<typeof publicMenuInput>) {
