@@ -1,7 +1,7 @@
 import { Prisma } from '@prisma/client';
 
-function matchesMessage(query?: string) {
-  return query ? Prisma.sql`bool_or(strpos(lower(m.text), lower(${query})) > 0)` : Prisma.sql`false`;
+function matchingMessageId(query?: string) {
+  return query ? Prisma.sql`max(m.id) FILTER (WHERE strpos(lower(m.text), lower(${query})) > 0)` : Prisma.sql`NULL::int`;
 }
 
 // Apply inbox filters only after finding each conversation's latest message.
@@ -13,11 +13,11 @@ export function friendsThreads(uid: string, query?: string) {
       SELECT sender_uid, id, text, read_at IS NULL FROM direct_messages WHERE recipient_uid = ${uid}
     ), grouped AS (
       SELECT peer, max(id) AS latest, count(*) FILTER (WHERE unread)::int AS unread_count,
-        ${matchesMessage(query)} AS message_match
+        ${matchingMessageId(query)} AS matched_message_id
       FROM activity m GROUP BY peer
     )
     SELECT 'FRIENDS'::text AS kind, m.id, m.text, m.created_at, (m.sender_uid = ${uid}) AS sent_by_me,
-      p.member_id, p.display_name, t.unread_count, t.message_match,
+      p.member_id, p.display_name, t.unread_count, t.matched_message_id,
       CASE WHEN m.sender_uid = ${uid} THEN m.sender_archived ELSE m.recipient_archived END AS archived,
       NULL::int AS request_id, NULL::text AS service_name, NULL::text AS provider_name,
       NULL::int AS conversation_id, NULL::int AS listing_id, NULL::text AS listing_title,
@@ -34,11 +34,11 @@ export function serviceThreads(uid: string, query?: string) {
     ), grouped AS (
       SELECT m.request_id, max(m.id) AS latest,
         count(*) FILTER (WHERE m.unread AND m.sender_uid <> ${uid})::int AS unread_count,
-        ${matchesMessage(query)} AS message_match
+        ${matchingMessageId(query)} AS matched_message_id
       FROM service_messages m JOIN participating r ON r.id = m.request_id GROUP BY m.request_id
     )
     SELECT 'SERVICE'::text AS kind, m.id, m.text, m.created_at AT TIME ZONE 'UTC' AS created_at,
-      (m.sender_uid = ${uid}) AS sent_by_me, peer.member_id, peer.display_name, t.unread_count, t.message_match,
+      (m.sender_uid = ${uid}) AS sent_by_me, peer.member_id, peer.display_name, t.unread_count, t.matched_message_id,
       CASE WHEN m.sender_uid = ${uid} THEN m.sender_archived ELSE m.recipient_archived END AS archived,
       r.id AS request_id, r.service_name, r.provider_name,
       NULL::int AS conversation_id, NULL::int AS listing_id, NULL::text AS listing_title,
@@ -55,11 +55,11 @@ export function assetThreads(uid: string, query?: string) {
     ), grouped AS (
       SELECT m.conversation_id, max(m.id) AS latest,
         count(*) FILTER (WHERE m.unread AND m.sender_uid <> ${uid})::int AS unread_count,
-        ${matchesMessage(query)} AS message_match
+        ${matchingMessageId(query)} AS matched_message_id
       FROM asset_messages m JOIN participating c ON c.id = m.conversation_id GROUP BY m.conversation_id
     )
     SELECT 'ASSET'::text AS kind, m.id, m.text, m.created_at, (m.sender_uid = ${uid}) AS sent_by_me,
-      p.member_id, p.display_name, t.unread_count, t.message_match,
+      p.member_id, p.display_name, t.unread_count, t.matched_message_id,
       CASE WHEN m.sender_uid = ${uid} THEN m.sender_archived ELSE m.recipient_archived END AS archived,
       NULL::int AS request_id, NULL::text AS service_name, NULL::text AS provider_name,
       c.id AS conversation_id, c.listing_id, c.listing_title,
@@ -76,11 +76,11 @@ export function foodThreads(uid: string, query?: string) {
     ), grouped AS (
       SELECT m.order_id, max(m.id) AS latest,
         count(*) FILTER (WHERE m.unread AND m.sender_uid <> ${uid})::int AS unread_count,
-        ${matchesMessage(query)} AS message_match
+        ${matchingMessageId(query)} AS matched_message_id
       FROM food_messages m JOIN participating o ON o.id = m.order_id GROUP BY m.order_id
     )
     SELECT 'FOOD'::text AS kind, m.id, m.text, m.created_at, (m.sender_uid = ${uid}) AS sent_by_me,
-      p.member_id, p.display_name, t.unread_count, t.message_match,
+      p.member_id, p.display_name, t.unread_count, t.matched_message_id,
       CASE WHEN m.sender_uid = ${uid} THEN m.sender_archived ELSE m.recipient_archived END AS archived,
       NULL::int AS request_id, NULL::text AS service_name, NULL::text AS provider_name,
       NULL::int AS conversation_id, NULL::int AS listing_id, NULL::text AS listing_title,
@@ -91,7 +91,7 @@ export function foodThreads(uid: string, query?: string) {
 
 export type ThreadRow = {
   kind: 'FRIENDS' | 'SERVICE' | 'ASSET' | 'FOOD', id: number, text: string, created_at: Date, sent_by_me: boolean,
-  member_id: string, display_name: string, unread_count: number, archived: boolean,
+  matched_message_id: number | null, member_id: string, display_name: string, unread_count: number, archived: boolean,
   conversation_id: number | null, listing_id: number | null, listing_title: string | null,
   order_id: number | null, restaurant_name: string | null,
   request_id: number | null, service_name: string | null, provider_name: string | null,

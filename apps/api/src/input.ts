@@ -31,6 +31,16 @@ export function paging(query: Fields) {
   };
 }
 
+export function messagePaging(query: Fields) {
+  const { limit, before } = paging(query);
+  const after = query.after === undefined ? undefined : query.after === '0' ? 0 : positiveInt(query.after, 'after');
+  const from = query.from === undefined ? undefined : positiveInt(query.from, 'from');
+  if ([before, after, from].filter(value => value !== undefined).length > 1) {
+    throw new BadRequestException('Choose one of before, after or from.');
+  }
+  const order = after === undefined && from === undefined ? Prisma.SortOrder.desc : Prisma.SortOrder.asc;
+  return { limit, idFilter: { lt: before, gt: after, gte: from }, order };
+}
 
 export function page<T extends { id: number }>(rows: T[], limit: number) {
   const items = rows.slice(0, limit);

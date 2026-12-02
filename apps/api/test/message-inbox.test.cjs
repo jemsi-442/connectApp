@@ -53,12 +53,25 @@ test('one inbox keeps Friends and separate jobs distinct, with participant-only 
   assert.equal((await list('?q=brightLINE')).items.length, 2);
   assert.equal((await list('?q=wi-fi')).items.length, 2);
   assert.equal((await list('?q=Jamie')).items.length, 3);
-  assert.deepEqual((await list('?q=FROM%20friends')).items, [friends]);
-  assert.deepEqual((await list('?q=route_A&folder=unread')).items, [service]);
-  assert.deepEqual((await list('?q=_')).items, [service]);
+  const [directHit] = (await list('?q=FROM%20friends')).items;
+  assert.deepEqual(directHit, { ...friends, matchedMessageId: dm.id });
+  const directHistory = await request('/me/connect/conversations/' + directHit.member.memberId + '?from=' + directHit.matchedMessageId, { token: customer });
+  assert.deepEqual(directHistory.items, [friends.latestMessage]);
+  const [oldHit] = (await list('?q=route_A&folder=unread')).items;
+  assert.deepEqual(oldHit, { ...service, matchedMessageId: first.id });
+  const openHit = await request(chat(oldHit.requestId) + '?from=' + oldHit.matchedMessageId + '&limit=1', { token: customer });
+  assert.deepEqual(openHit.items, [first]);
+  assert.equal(openHit.nextCursor, first.id);
+  const continuation = await request(chat(oldHit.requestId) + '?after=' + openHit.nextCursor, { token: customer });
+  assert.deepEqual(continuation.items, [next]);
+  for (const invalid of ['from=0', 'from=1&after=0', 'from=1&before=2']) {
+    await request(chat(a.id) + '?' + invalid, { token: customer, expected: 400 });
+  }
+  await request(chat(a.id) + '?from=' + first.id, { token: outsider, expected: 404 });
+  assert.deepEqual((await list('?q=_')).items, [oldHit]);
   assert.deepEqual((await list('?q=route_A', outsider)).items, []);
   const matchPage = await list('?q=message&limit=1');
-  assert.deepEqual(matchPage.items, [service]);
+  assert.deepEqual(matchPage.items, [{ ...service, matchedMessageId: next.id }]);
   assert.equal(matchPage.nextCursor, null);
   assert.deepEqual(await list('?q=%25'), { items: [], unreadThreads: 2, nextCursor: null });
   const preview = await list('?limit=1');
@@ -76,7 +89,7 @@ test('one inbox keeps Friends and separate jobs distinct, with participant-only 
   await archive('service', next.id, customer, true);
   assert.deepEqual((await list('?folder=archive')).items, [{ ...service, archived: true }]);
   assert.deepEqual((await list('?q=route_A')).items, []);
-  assert.deepEqual((await list('?folder=archive&q=route_A')).items, [{ ...service, archived: true }]);
+  assert.deepEqual((await list('?folder=archive&q=route_A')).items, [{ ...oldHit, archived: true }]);
   assert.equal((await list()).unreadThreads, 1);
   assert.equal((await list('', provider)).items.length, 3);
   await archive('service', next.id, customer, false);

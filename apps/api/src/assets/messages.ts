@@ -1,7 +1,7 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { Database } from '../database';
-import { page, paging } from '../input';
+import { messagePaging, page } from '../input';
 import { lockMessageSender, messageTime } from '../message-limit';
 import { contactIsBlocked } from '../safety/contact';
 
@@ -66,15 +66,15 @@ export class AssetMessages {
     }, { isolationLevel: 'ReadCommitted' });
   }
 
-  history(uid: string, id: number, { limit, before }: ReturnType<typeof paging>, after?: number) {
+  history(uid: string, id: number, { limit, idFilter, order }: ReturnType<typeof messagePaging>) {
     return this.db.$transaction(async tx => {
       const thread = await tx.assetConversation.findFirst({
         where: participation(id, uid), include: { buyer: { select: memberFields }, seller: { select: memberFields } },
       });
       if (!thread) throw new NotFoundException('Conversation unavailable.');
       const messages = await tx.assetMessage.findMany({
-        where: { conversationId: id, id: { lt: before, gt: after } }, select: messageFields,
-        orderBy: { id: after === undefined ? 'desc' : 'asc' }, take: limit + 1,
+        where: { conversationId: id, id: idFilter }, select: messageFields,
+        orderBy: { id: order }, take: limit + 1,
       });
       return { conversationId: id, listingId: thread.listingId, listingTitle: thread.listingTitle,
         member: uid === thread.buyerUid ? thread.seller : thread.buyer, ...page(messages.map(row => present(row, uid)), limit) };

@@ -2,7 +2,7 @@ import { ConflictException, Injectable, NotFoundException } from '@nestjs/common
 import { Prisma } from '@prisma/client';
 import { friendsThreads, preview, ThreadRow } from '../messages/threads';
 import { Database } from '../database';
-import { page, paging } from '../input';
+import { messagePaging, page, paging } from '../input';
 import { lockMessageSender, messageTime } from '../message-limit';
 import { contactIsBlocked } from '../safety/contact';
 
@@ -75,12 +75,12 @@ export class DirectMessages {
     return { items: items.map(preview), nextCursor };
   }
 
-  history(uid: string, memberId: string, { limit, before }: Page, after?: number) {
+  history(uid: string, memberId: string, { limit, idFilter, order }: ReturnType<typeof messagePaging>) {
     return this.db.$transaction(async tx => {
       const { firebaseUid, ...member } = await participant(tx, uid, memberId);
       const messages = await tx.directMessage.findMany({
-        where: { ...between(uid, firebaseUid), id: { lt: before, gt: after } },
-        select: summary, orderBy: { id: after === undefined ? 'desc' : 'asc' }, take: limit + 1,
+        where: { ...between(uid, firebaseUid), id: idFilter },
+        select: summary, orderBy: { id: order }, take: limit + 1,
       });
       return { member, ...page(messages.map(row => present(row, uid)), limit) };
     }, { isolationLevel: 'RepeatableRead' });

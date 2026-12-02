@@ -1,7 +1,7 @@
-import { BadRequestException, Body, ConflictException, Controller, Get, Header, HttpCode, NotFoundException, Param, ParseUUIDPipe, Put, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, ConflictException, Controller, Get, Header, HttpCode, NotFoundException, Param, ParseUUIDPipe, Put, Query, Req, UseGuards } from '@nestjs/common';
 import { FoodMessage } from '@prisma/client';
 import { Database } from '../database';
-import { Fields, object, page, paging, positiveInt, text } from '../input';
+import { Fields, messagePaging, object, page, positiveInt, text } from '../input';
 import { MemberGuard, MemberRequest } from '../member-guard';
 import { lockMessageSender, messageTime } from '../message-limit';
 import { requireContact } from '../safety/contact';
@@ -29,15 +29,13 @@ export class FoodConversationsController {
   @Header('Cache-Control', 'private, no-store')
   async history(@Req() req: MemberRequest, @Param('orderId') id: string, @Query() query: Fields) {
     const orderId = positiveInt(id, 'order id');
-    const { before, limit } = paging(query);
-    const after = query.after === undefined ? undefined : query.after === '0' ? 0 : positiveInt(query.after, 'after');
-    if (before !== undefined && after !== undefined) throw new BadRequestException('Choose one cursor direction.');
+    const { limit, idFilter, order: messageOrder } = messagePaging(query);
     const [order] = await this.db.$transaction([this.db.foodOrder.findFirst({
       where: participant(orderId, req.uid),
       select: {
         restaurantName: true, status: true, buyerUid: true, buyer: { select: memberFields }, merchant: { select: memberFields },
-        messages: { where: { id: { lt: before, gt: after } }, select: messageFields,
-          orderBy: { id: after === undefined ? 'desc' : 'asc' }, take: limit + 1 },
+        messages: { where: { id: idFilter }, select: messageFields,
+          orderBy: { id: messageOrder }, take: limit + 1 },
       },
     })], { isolationLevel: 'RepeatableRead' });
     if (!order) throw new NotFoundException('Order conversation unavailable.');

@@ -40,7 +40,7 @@ export class MessageInboxController {
         SELECT * FROM threads
         WHERE archived = ${folder === 'archive'}
           ${folder === 'unread' ? Prisma.sql`AND unread_count > 0` : Prisma.empty}
-          ${q ? Prisma.sql`AND (message_match OR strpos(lower(display_name), lower(${q})) > 0
+          ${q ? Prisma.sql`AND (matched_message_id IS NOT NULL OR strpos(lower(display_name), lower(${q})) > 0
                               OR strpos(lower(service_name), lower(${q})) > 0
                               OR strpos(lower(restaurant_name), lower(${q})) > 0
                               OR strpos(lower(listing_title), lower(${q})) > 0
@@ -57,6 +57,7 @@ export class MessageInboxController {
     const nextCursor = entries.length > limit && last ? `${last.created_at.toISOString()}~${last.kind}~${last.id}` : null;
     return { items: selected.map(row => ({
       kind: row.kind, ...preview(row), archived: row.archived,
+      ...(row.matched_message_id !== null ? { matchedMessageId: row.matched_message_id } : {}),
       ...(row.kind === 'FOOD' ? { orderId: row.order_id, restaurantName: row.restaurant_name } : {}),
       ...(row.kind === 'ASSET' ? { conversationId: row.conversation_id, listingId: row.listing_id, listingTitle: row.listing_title } : {}),
       ...(row.kind === 'SERVICE' ? { requestId: row.request_id, serviceName: row.service_name, providerName: row.provider_name } : {}),

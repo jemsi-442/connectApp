@@ -1,12 +1,12 @@
 import {
-  BadRequestException, Body, ConflictException, Controller, Get, Header, HttpCode,
+  Body, ConflictException, Controller, Get, Header, HttpCode,
   NotFoundException, Param, ParseUUIDPipe, Put, Query, Req, UseGuards,
 } from '@nestjs/common';
 import { ServiceMessage } from '@prisma/client';
 import { reviewFields } from './reviews';
 import { recordServiceContact } from '../notifications/service-events';
 import { Database } from '../database';
-import { Fields, object, page, paging, positiveInt, text } from '../input';
+import { Fields, messagePaging, object, page, positiveInt, text } from '../input';
 import { MemberGuard, MemberRequest } from '../member-guard';
 
 import { lockMessageSender, messageTime } from '../message-limit';
@@ -29,11 +29,7 @@ export class ServiceConversationsController {
   @Header('Cache-Control', 'private, no-store')
   async read(@Req() req: MemberRequest, @Param('id') id: string, @Query() query: Fields) {
     const requestId = positiveInt(id, 'request id');
-    const { before, limit } = paging(query);
-    const after = query.after === undefined ? undefined : query.after === '0' ? 0 : positiveInt(query.after, 'after');
-    if (after !== undefined && before !== undefined) {
-      throw new BadRequestException('Choose one cursor direction per request.');
-    }
+    const { limit, idFilter, order: messageOrder } = messagePaging(query);
     const [thread] = await this.db.$transaction([this.db.serviceRequest.findFirst({
       where: { id: requestId, OR: [{ customerUid: req.uid }, { provider: { ownerUid: req.uid } }] },
       select: { id: true, customerUid: true, customer: { select: { memberId: true } },
@@ -41,8 +37,8 @@ export class ServiceConversationsController {
         title: true, description: true, preferredTime: true, status: true, createdAt: true,
         completedAt: true, workSummary: true, review: { select: reviewFields },
         visitProposals: { orderBy: { revision: 'desc' }, take: 2 },
-        messages: { select: messageFields, where: { id: { lt: before, gt: after } },
-          orderBy: { id: after === undefined ? 'desc' : 'asc' }, take: limit + 1 } },
+        messages: { select: messageFields, where: { id: idFilter },
+          orderBy: { id: messageOrder }, take: limit + 1 } },
     })], { isolationLevel: 'RepeatableRead' });
     if (!thread) throw new NotFoundException('Service conversation unavailable.');
     const { messages, customerUid, customer, provider, ...request } = thread;
