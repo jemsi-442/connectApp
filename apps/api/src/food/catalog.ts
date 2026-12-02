@@ -9,6 +9,10 @@ const restaurantFields = {
 } as const;
 const dishFields = { id: true, name: true, description: true, section: true, price: true } as const;
 
+type RestaurantBrowseRow = Omit<Prisma.FoodRestaurantGetPayload<{ select: typeof restaurantFields }>, 'owner'> & {
+  memberId: string, dishId: number, dishName: string, section: string, price: Prisma.Decimal, matches: boolean,
+};
+
 type Area = ReturnType<typeof serviceArea>;
 type Page = ReturnType<typeof paging>;
 
@@ -65,23 +69,33 @@ export class FoodCatalog {
   constructor(private readonly db: Database) {}
 
   async browse(input: ReturnType<typeof restaurantListInput>) {
-    const { limit, before, search, maxDeliveryFee } = input;
-    const matchingDishes = availableDishes(input);
-    const rows = await this.db.$transaction(tx => tx.foodRestaurant.findMany({
-      where: { ...openIn(input), id: { lt: before }, deliveryFee: { lte: maxDeliveryFee },
-        menu: { some: { available: true, price: input.price } },
-        OR: search ? [{ name: search }, { menu: { some: matchingDishes } }] : undefined },
-      select: { ...restaurantFields, menu: {
-        where: matchingDishes, select: { id: true, name: true, section: true, price: true },
-        orderBy: [{ price: 'asc' }, { id: 'asc' }], take: 1,
-      } },
-      orderBy: { id: 'desc' }, take: limit + 1,
-    }), { isolationLevel: 'RepeatableRead' });
+    const { limit, before, search, price, maxDeliveryFee, maxTotalWithDelivery } = input;
+    const pattern = search && `%${search.contains}%`;
+    const dishMatch = pattern ? Prisma.sql`(i.name ILIKE ${pattern} OR i.description ILIKE ${pattern} OR i.section ILIKE ${pattern})` : Prisma.sql`TRUE`;
+    const rows = await this.db.$queryRaw<RestaurantBrowseRow[]>`
+      SELECT r.id, r.name, r.area, r.market_code AS "marketCode", r.currency, r.delivery_fee AS "deliveryFee",
+        p.member_id AS "memberId", d.id AS "dishId", d.name AS "dishName", d.section, d.price, d.matches
+      FROM food_restaurants r
+      JOIN markets m ON m.country_code = r.market_code AND m.active
+      JOIN profiles p ON p.firebase_uid = r.owner_uid
+      JOIN LATERAL (
+        SELECT i.id, i.name, i.section, i.price, ${dishMatch} AS matches
+        FROM food_menu_items i
+        WHERE i.restaurant_id = r.id AND i.available
+          ${price.gte ? Prisma.sql`AND i.price >= ${price.gte}` : Prisma.empty}
+          ${price.lte ? Prisma.sql`AND i.price <= ${price.lte}` : Prisma.empty}
+          ${maxTotalWithDelivery ? Prisma.sql`AND i.price + r.delivery_fee <= ${maxTotalWithDelivery}` : Prisma.empty}
+        ORDER BY matches DESC, i.price, i.id LIMIT 1
+      ) d ON true
+      WHERE r.open AND r.market_code = ${input.marketCode} AND r.area_key = ${input.areaKey}
+        ${pattern ? Prisma.sql`AND (d.matches OR r.name ILIKE ${pattern})` : Prisma.empty}
+        ${maxDeliveryFee ? Prisma.sql`AND r.delivery_fee <= ${maxDeliveryFee}` : Prisma.empty}
+        ${before ? Prisma.sql`AND r.id < ${before}` : Prisma.empty}
+      ORDER BY r.id DESC LIMIT ${limit + 1}`;
     const { items, nextCursor } = page(rows, limit);
-    const restaurants = items.map(({ menu, ...restaurant }) => {
-      const [dish] = menu;
-      const matchingDish = dish ? { ...dish, totalWithDelivery: dish.price.plus(restaurant.deliveryFee) } : null;
-      return { ...restaurant, matchingDish };
+    const restaurants = items.map(({ memberId, dishId, dishName, section, price, matches, ...restaurant }) => {
+      const matchingDish = matches ? { id: dishId, name: dishName, section, price, totalWithDelivery: price.plus(restaurant.deliveryFee) } : null;
+      return { ...restaurant, owner: { memberId }, matchingDish };
     });
     return { items: restaurants, nextCursor };
   }

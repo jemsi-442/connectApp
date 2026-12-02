@@ -32,7 +32,8 @@ export function catalogFilters(query: Fields) {
 
 export function restaurantListInput(query: Fields) {
   const maxDeliveryFee = query.maxDeliveryFee === undefined ? undefined : amount(query.maxDeliveryFee, 'maximum delivery fee', true);
-  return { ...catalogFilters(query), ...paging(query), maxDeliveryFee };
+  const maxTotalWithDelivery = query.maxTotalWithDelivery === undefined ? undefined : amount(query.maxTotalWithDelivery, 'maximum total with delivery', true);
+  return { ...catalogFilters(query), ...paging(query), maxDeliveryFee, maxTotalWithDelivery };
 }
 
 export function publicMenuInput(query: Fields) {
