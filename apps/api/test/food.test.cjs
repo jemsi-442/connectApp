@@ -3,6 +3,39 @@ const { randomUUID } = require('node:crypto');
 const { test } = require('node:test');
 const { member, request } = require('./http.cjs');
 
+test('cheapest-first menu pages preserve search, budget and equal-price ties', async t => {
+  const token = await member();
+  const area = randomUUID();
+  const path = '/me/food/restaurants/' + randomUUID();
+  const write = (url, body) => request(url, { method: 'PUT', token, body });
+  await write('/me', { displayName: 'Menu owner' });
+  const store = await write(path, { name: 'Lunch shop', market: 'TZ', area, deliveryFee: '0', open: true });
+  t.after(() => request(path, { method: 'DELETE', token, expected: 204 }));
+  const dish = (name, price, available = true) => ({ name, price, available, section: 'Lunch', description: name });
+  const add = body => write(path + '/menu/' + randomUUID(), body);
+  const dearer = await add(dish('Rice and beans', '3200.1235'));
+  const firstPath = path + '/menu/' + randomUUID();
+  const first = await write(firstPath, dish('Plain rice', '3200.1234'));
+  const tied = await add(dish('Coconut rice', '3200.1234'));
+  await add(dish('Rice special', '3200.1236'));
+  await add(dish('Soup', '3000'));
+  await add(dish('Rice cakes', '1000', false));
+  const menu = '/food/restaurants/' + store.id + '/menu?market=TZ&area=' + area;
+  const sorted = menu + '&sort=price_asc&q=rice&maxPrice=3200.1235&limit=1';
+  const a = await request(sorted);
+  assert.deepEqual(a.items.map(item => item.id), [first.id]);
+  await write(firstPath, dish('Plain rice', '3200.1234', false));
+  const b = await request(sorted + '&after=' + encodeURIComponent(a.nextCursor));
+  assert.deepEqual(b.items.map(item => item.id), [tied.id]);
+  const c = await request(sorted + '&after=' + encodeURIComponent(b.nextCursor));
+  assert.deepEqual(c.items.map(item => item.id), [dearer.id]);
+  assert.equal(c.nextCursor, null);
+  for (const invalid of ['sort=unknown', 'sort=price_asc&before=1', 'sort=price_asc&after=1',
+    'sort=price_asc&after=3200:0', 'after=3200:1']) {
+    await request(menu + '&' + invalid, { expected: 400 });
+  }
+});
+
 test('restaurant ownership, local discovery and server-priced baskets over HTTP', async t => {
   const [owner, other] = await Promise.all([member(), member()]);
   const key = randomUUID();

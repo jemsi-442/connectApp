@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { Prisma } from '@prisma/client';
 import { Database } from '../database';
 import { page, paging } from '../input';
-import { basketInput, catalogInput, menuInput, restaurantInput, serviceArea } from './inputs';
+import { basketInput, catalogInput, menuInput, publicMenuInput, restaurantInput, serviceArea } from './inputs';
 
 const restaurantFields = {
   owner: { select: { memberId: true } }, id: true, name: true, area: true, marketCode: true, currency: true, deliveryFee: true,
@@ -62,17 +62,21 @@ export class FoodCatalog {
     return page(rows, limit);
   }
 
-  async menu(id: number, input: CatalogInput) {
-    const { limit, before } = input;
+  async menu(id: number, input: ReturnType<typeof publicMenuInput>) {
+    const { limit, before, after, priceAscending } = input;
     const row = await this.db.foodRestaurant.findFirst({
       where: { id, ...openIn(input) }, select: { ...restaurantFields, menu: {
-        where: { ...availableDishes(input), id: { lt: before } }, select: dishFields,
-        orderBy: { id: 'desc' }, take: limit + 1,
+        where: { ...availableDishes(input), id: { lt: before }, AND: after ? {
+          OR: [{ price: { gt: after.price } }, { price: after.price, id: { gt: after.id } }],
+        } : undefined },
+        select: dishFields, orderBy: priceAscending ? [{ price: 'asc' }, { id: 'asc' }] : { id: 'desc' }, take: limit + 1,
       } },
     });
     if (!row) throw new NotFoundException('Restaurant unavailable in this area.');
     const { menu, ...restaurant } = row;
-    return { restaurant, ...page(menu, limit) };
+    const { items, nextCursor } = page(menu, limit);
+    const last = items.at(-1);
+    return { restaurant, items, nextCursor: priceAscending && nextCursor && last ? `${last.price.toFixed()}:${last.id}` : nextCursor };
   }
 
   quote(id: number, input: ReturnType<typeof basketInput>) {

@@ -268,9 +268,11 @@ A restaurant serves one named delivery area in one market. An authenticated memb
 
 Owner routes require a Firebase bearer token. Send the full set of fields on each PUT. A restaurant takes its currency from its active market when created. Its market and price currency are fixed for the life of the catalog.
 
-Both public lists accept an optional `q` of 1–120 characters after trimming. Restaurant search matches the restaurant name or an available dish's name, description or section. On a restaurant's menu, the same query returns only matching dishes. Search matches a case-insensitive literal substring, including punctuation such as `%` and `_`. Keep the same query, market and area when passing `nextCursor` as `before`.
+Both public lists accept an optional `q` of 1–120 characters after trimming. Restaurant search matches the restaurant name or an available dish's name, description or section. On a restaurant's menu, the same query returns only matching dishes. Search matches a case-insensitive literal substring, including punctuation such as `%` and `_`. Keep the same query, market and area across pages.
 
 Use `minPrice` and `maxPrice` on either public list to filter by the price of one dish in the restaurant's currency, before delivery fees. Both bounds are inclusive and optional. Supply nonnegative decimal amounts with up to four fractional digits. For example, `?market=TZ&area=Mikocheni&q=pilau&maxPrice=10000` finds a restaurant if it offers a matching dish within the budget, or if its name matches and it offers any dish within the budget. Keep the same price bounds when requesting the next page.
+
+On the public menu, add `sort=price_asc` to show the lowest-priced dishes first. Equal prices use ascending dish ID. To continue, pass the returned `nextCursor` as `after` with the same sort and filters. The default `sort=newest` uses a numeric `before` cursor.
 
 Example restaurant and dish request bodies
 
@@ -290,7 +292,7 @@ Use the numeric dish IDs from the public menu when requesting a quote. With dish
 
 The API prices each quote from one consistent database snapshot. Each response includes the restaurant ID, currency, item IDs, names, quantities, unit prices, line totals, subtotal, delivery fee and total. Monetary amounts are decimal strings. Quote requests accept 1–30 distinct dishes from one restaurant and quantities of 1–99 per dish. At checkout, the buyer submits the quoted currency and total with the basket.
 
-Public requests match the complete delivery area name case-insensitively and require an active market. Lists support `limit` and `before` and return `items` and `nextCursor` in descending ID order. A malformed basket returns HTTP 400. An unavailable restaurant or an unserved area returns HTTP 404 on menu and quote requests. Unavailable or mismatched dishes return HTTP 409.
+Public requests match the complete delivery area name case-insensitively and require an active market. By default, lists support `limit` and `before` and return `items` and `nextCursor` in descending ID order. A malformed basket returns HTTP 400. An unavailable restaurant or an unserved area returns HTTP 404 on menu and quote requests. Unavailable or mismatched dishes return HTTP 409.
 
 For a dish availability conflict, the basket quote, reorder quote and new checkout return `code: "DISHES_UNAVAILABLE"` and `unavailableItemIds` in ascending order. Match those IDs to the basket or original receipt to show the affected dishes. The `availableItemsQuote` field prices the remaining quantities with the current delivery fee. It is `null` when all requested dishes are unavailable. Let the buyer review the revised basket and explicitly submit its items, currency and total to check out.
 

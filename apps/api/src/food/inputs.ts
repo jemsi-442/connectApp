@@ -19,6 +19,20 @@ export function catalogInput(query: Fields) {
   return { ...serviceArea(query), ...paging(query), search, price: { gte: minPrice, lte: maxPrice } };
 }
 
+export function publicMenuInput(query: Fields) {
+  const sort = query.sort ?? 'newest';
+  if (sort !== 'newest' && sort !== 'price_asc') throw new BadRequestException('Choose newest or price_asc.');
+  if (sort === 'price_asc' && query.before !== undefined) throw new BadRequestException('Use after for price ordering.');
+  const input = catalogInput(query);
+  let after;
+  if (query.after !== undefined) {
+    const parts = typeof query.after === 'string' ? query.after.split(':') : [];
+    if (sort !== 'price_asc' || parts.length !== 2) throw new BadRequestException('Invalid menu cursor.');
+    after = { price: amount(parts[0], 'menu cursor price'), id: positiveInt(parts[1], 'menu cursor id') };
+  }
+  return { ...input, priceAscending: sort === 'price_asc', after };
+}
+
 export function restaurantInput(body: unknown) {
   const data = object(body);
   return { ...serviceArea(data), area: text(data.area, 'delivery area', 120),
