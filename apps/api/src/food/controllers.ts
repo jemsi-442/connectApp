@@ -2,7 +2,7 @@ import { Body, Controller, Delete, Get, HttpCode, Param, ParseBoolPipe, ParseUUI
 import { MemberGuard, MemberRequest } from '../member-guard';
 import { amount, Fields, flag, object, paging, positiveInt } from '../input';
 import { FoodCatalog } from './catalog';
-import { basketInput, catalogFilters, catalogInput, menuInput, ownerMenuInput, publicMenuInput, restaurantInput, serviceArea } from './inputs';
+import { basketInput, catalogFilters, menuInput, ownerMenuInput, publicMenuInput, restaurantInput, restaurantListInput, serviceArea } from './inputs';
 
 const key = new ParseUUIDPipe({ version: '4' });
 
@@ -12,7 +12,7 @@ export class FoodController {
 
   @Get()
   browse(@Query() query: Fields) {
-    return this.catalog.browse(catalogInput(query));
+    return this.catalog.browse(restaurantListInput(query));
   }
 
   @Get(':id/menu')

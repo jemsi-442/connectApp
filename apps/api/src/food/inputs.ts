@@ -30,15 +30,16 @@ export function catalogFilters(query: Fields) {
   return { ...serviceArea(query), search: catalogSearch(query.q), price: { gte: minPrice, lte: maxPrice } };
 }
 
-export function catalogInput(query: Fields) {
-  return { ...catalogFilters(query), ...paging(query) };
+export function restaurantListInput(query: Fields) {
+  const maxDeliveryFee = query.maxDeliveryFee === undefined ? undefined : amount(query.maxDeliveryFee, 'maximum delivery fee', true);
+  return { ...catalogFilters(query), ...paging(query), maxDeliveryFee };
 }
 
 export function publicMenuInput(query: Fields) {
   const sort = query.sort ?? 'newest';
   if (sort !== 'newest' && sort !== 'price_asc') throw new BadRequestException('Choose newest or price_asc.');
   if (sort === 'price_asc' && query.before !== undefined) throw new BadRequestException('Use after for price ordering.');
-  const input = catalogInput(query);
+  const input = { ...catalogFilters(query), ...paging(query) };
   let after;
   if (query.after !== undefined) {
     const parts = typeof query.after === 'string' ? query.after.split(':') : [];

@@ -266,6 +266,7 @@ A restaurant serves one named delivery area in one market. An authenticated memb
 | `PUT /me/food/restaurants/:key/menu/:dishKey/price` | Update the unit price of an existing dish |
 | `DELETE /me/food/restaurants/:key` | Remove your restaurant and its menu |
 | `GET /food/restaurants?market=TZ&area=Mikocheni` | Find open restaurants with available dishes |
+| `GET /food/restaurants?market=TZ&area=Mikocheni&maxDeliveryFee=0` | Find restaurants offering free delivery in the selected area |
 | `GET /food/restaurants/:id/menu?market=TZ&area=Mikocheni` | Get restaurant details and available dishes |
 | `GET /food/restaurants/:id/menu/sections?market=TZ&area=Mikocheni` | Get the restaurant's menu sections and available dish counts |
 | `GET /food/restaurants/:id/menu/items/:itemId?market=TZ&area=Mikocheni` | Open one available dish with its current price and restaurant details |
@@ -289,6 +290,8 @@ Both public lists accept an optional `q` of 1–120 characters after trimming. R
 Use `minPrice` and `maxPrice` on either public list to filter by the price of one dish in the restaurant's currency, before delivery fees. Both bounds are inclusive and optional. Supply nonnegative decimal amounts with up to four fractional digits. For example, `?market=TZ&area=Mikocheni&q=pilau&maxPrice=10000` finds a restaurant if it offers a matching dish within the budget, or if its name matches and it offers any dish within the budget. Keep the same price bounds when requesting the next page.
 
 On the public menu, add `sort=price_asc` to show the lowest-priced dishes first. Equal prices use ascending dish ID. To continue, pass the returned `nextCursor` as `after` with the same sort and filters. The default `sort=newest` uses a numeric `before` cursor.
+
+On the restaurant list, `maxDeliveryFee` sets an inclusive cap on the current delivery fee in the market currency. Use a nonnegative decimal with up to four fractional digits. Combine it with dish filters, for example `q=pilau&maxPrice=10000&maxDeliveryFee=2000`, and keep the same limits on subsequent pages.
 
 Each public restaurant list item includes `matchingDish` with the ID, name, section and unit price of the lowest-priced available dish that meets the current search and price filters. Equal prices use the lowest dish ID. With no filters, this is the restaurant's cheapest available dish. When only the restaurant name matches the search, `matchingDish` is `null`. The dish price uses the restaurant's currency and the delivery fee is listed separately.
 

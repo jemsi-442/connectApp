@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { Prisma } from '@prisma/client';
 import { Database } from '../database';
 import { page, paging } from '../input';
-import { basketInput, catalogFilters, catalogInput, menuInput, ownerMenuInput, publicMenuInput, restaurantInput, serviceArea } from './inputs';
+import { basketInput, catalogFilters, menuInput, ownerMenuInput, publicMenuInput, restaurantInput, restaurantListInput, serviceArea } from './inputs';
 
 const restaurantFields = {
   owner: { select: { memberId: true } }, id: true, name: true, area: true, marketCode: true, currency: true, deliveryFee: true,
@@ -11,7 +11,6 @@ const dishFields = { id: true, name: true, description: true, section: true, pri
 
 type Area = ReturnType<typeof serviceArea>;
 type Page = ReturnType<typeof paging>;
-type CatalogInput = ReturnType<typeof catalogInput>;
 
 type CatalogFilters = ReturnType<typeof catalogFilters>;
 
@@ -65,11 +64,12 @@ export async function priceBasket(tx: Prisma.TransactionClient, id: number, inpu
 export class FoodCatalog {
   constructor(private readonly db: Database) {}
 
-  async browse(input: CatalogInput) {
-    const { limit, before, search } = input;
+  async browse(input: ReturnType<typeof restaurantListInput>) {
+    const { limit, before, search, maxDeliveryFee } = input;
     const matchingDishes = availableDishes(input);
     const rows = await this.db.$transaction(tx => tx.foodRestaurant.findMany({
-      where: { ...openIn(input), id: { lt: before }, menu: { some: { available: true, price: input.price } },
+      where: { ...openIn(input), id: { lt: before }, deliveryFee: { lte: maxDeliveryFee },
+        menu: { some: { available: true, price: input.price } },
         OR: search ? [{ name: search }, { menu: { some: matchingDishes } }] : undefined },
       select: { ...restaurantFields, menu: {
         where: matchingDishes, select: { id: true, name: true, section: true, price: true },

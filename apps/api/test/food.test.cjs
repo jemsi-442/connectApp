@@ -146,16 +146,24 @@ test('restaurant ownership, local discovery and server-priced baskets over HTTP'
 
   const foreignPath = '/me/food/restaurants/' + randomUUID();
   t.after(() => request(foreignPath, { method: 'DELETE', token: other, expected: 204 }));
-  const secondStore = await write(foreignPath, { ...restaurant, name: 'Second kitchen' }, other);
+  const secondStore = await write(foreignPath, { ...restaurant, name: 'Second kitchen', deliveryFee: '0' }, other);
   const foreignDish = await write(foreignPath + '/menu/' + randomUUID(), dish, other);
   await request(itemPath(foreignDish.id) + '?' + service, { expected: 404 });
-  const searchPage = await request(browse + exactPrice + '&q=rice&limit=1');
+  const freeDelivery = browse + '&maxDeliveryFee=0';
+  assert.deepEqual((await request(freeDelivery)).items.map(item => item.id), [secondStore.id]);
+  assert.deepEqual((await request(freeDelivery + '&maxPrice=1200')).items, []);
+  for (const invalid of ['-1', '1.00001', '']) await request(browse + '&maxDeliveryFee=' + invalid, { expected: 400 });
+  const feeAndDish = browse + exactPrice + '&maxDeliveryFee=2500&q=rice';
+  const searchPage = await request(feeAndDish + '&limit=1');
   assert.deepEqual(searchPage.items.map(item => item.id), [secondStore.id]);
   assert.equal(searchPage.items[0].matchingDish.id, foreignDish.id);
-  const remaining = await request(browse + exactPrice + '&q=rice&before=' + searchPage.nextCursor);
+  const remaining = await request(feeAndDish + '&before=' + searchPage.nextCursor);
   assert.deepEqual(remaining.items.map(item => item.id), [store.id]);
   assert.equal(remaining.items[0].matchingDish.id, first.id);
   assert.equal(remaining.nextCursor, null);
+  await write(foreignPath + '/delivery-fee', { deliveryFee: '0.0001' }, other, 204);
+  assert.deepEqual((await request(freeDelivery)).items, []);
+  assert.deepEqual((await request(browse + '&maxDeliveryFee=0.0001')).items.map(item => item.id), [secondStore.id]);
   const missing = await quote({ items: [{ itemId: 2147483647, quantity: 2 }, { itemId: foreignDish.id, quantity: 1 }] }, 409);
   assert.deepEqual(missing.unavailableItemIds, [foreignDish.id, 2147483647]);
   assert.equal(missing.availableItemsQuote, null);
