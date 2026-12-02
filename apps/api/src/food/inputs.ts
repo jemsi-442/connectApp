@@ -8,10 +8,15 @@ export function serviceArea(fields: Fields) {
 }
 
 export function catalogInput(query: Fields) {
+  const minPrice = query.minPrice === undefined ? undefined : amount(query.minPrice, 'minimum dish price', true);
+  const maxPrice = query.maxPrice === undefined ? undefined : amount(query.maxPrice, 'maximum dish price', true);
+  if (minPrice && maxPrice && minPrice.gt(maxPrice)) {
+    throw new BadRequestException('Minimum dish price must be at or below maximum dish price.');
+  }
   const search = query.q === undefined ? undefined : {
     contains: escapeLike(text(query.q, 'search term', 120)), mode: Prisma.QueryMode.insensitive,
   };
-  return { ...serviceArea(query), ...paging(query), search };
+  return { ...serviceArea(query), ...paging(query), search, price: { gte: minPrice, lte: maxPrice } };
 }
 
 export function restaurantInput(body: unknown) {

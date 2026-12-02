@@ -13,8 +13,8 @@ type Area = ReturnType<typeof serviceArea>;
 type Page = ReturnType<typeof paging>;
 type CatalogInput = ReturnType<typeof catalogInput>;
 
-function availableDishes(search: CatalogInput['search']) {
-  return { available: true, OR: search ? [{ name: search }, { description: search }, { section: search }] : undefined };
+function availableDishes({ price, search }: CatalogInput) {
+  return { available: true, price, OR: search ? [{ name: search }, { description: search }, { section: search }] : undefined };
 }
 
 function openIn(area: Area) {
@@ -55,18 +55,18 @@ export class FoodCatalog {
   async browse(input: CatalogInput) {
     const { limit, before, search } = input;
     const rows = await this.db.foodRestaurant.findMany({
-      where: { ...openIn(input), id: { lt: before }, menu: { some: { available: true } },
-        OR: search ? [{ name: search }, { menu: { some: availableDishes(search) } }] : undefined },
+      where: { ...openIn(input), id: { lt: before }, menu: { some: { available: true, price: input.price } },
+        OR: search ? [{ name: search }, { menu: { some: availableDishes(input) } }] : undefined },
       select: restaurantFields, orderBy: { id: 'desc' }, take: limit + 1,
     });
     return page(rows, limit);
   }
 
   async menu(id: number, input: CatalogInput) {
-    const { limit, before, search } = input;
+    const { limit, before } = input;
     const row = await this.db.foodRestaurant.findFirst({
       where: { id, ...openIn(input) }, select: { ...restaurantFields, menu: {
-        where: { ...availableDishes(search), id: { lt: before } }, select: dishFields,
+        where: { ...availableDishes(input), id: { lt: before } }, select: dishFields,
         orderBy: { id: 'desc' }, take: limit + 1,
       } },
     });
