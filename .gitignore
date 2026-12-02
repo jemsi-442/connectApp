@@ -16,3 +16,8 @@ firebase-debug*.log
 /.agents/
 /.codex/
 __pycache__/
+
+# Private PostgreSQL backups
+/backups/
+*.dump
+*.dump.partial.*

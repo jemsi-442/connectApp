@@ -31,6 +31,23 @@ jobs:
       - name: Run API integration tests
         run: docker compose exec -T api npm run test:api
 
+      - name: Verify database recovery
+        run: |
+          docker compose stop api notifications
+          archive="$RUNNER_TEMP/connect.dump"
+          dev/db-backup.sh dump "$archive"
+          dev/db-backup.sh restore "$archive" connect_restore_ci
+          manifest() {
+            docker compose exec -T db sh -ec '
+              exec psql -XAtq -v ON_ERROR_STOP=1 --username="$POSTGRES_USER" --dbname="${1:-$POSTGRES_DB}"
+            ' sh "$1" < dev/db-restore-manifest.sql
+          }
+          manifest '' > "$RUNNER_TEMP/source.manifest"
+          manifest connect_restore_ci > "$RUNNER_TEMP/restored.manifest"
+          diff -u "$RUNNER_TEMP/source.manifest" "$RUNNER_TEMP/restored.manifest"
+          docker compose run --rm --no-deps -e POSTGRES_DB=connect_restore_ci api \
+            node --require ./env.cjs node_modules/prisma/build/index.js migrate status
+
       - name: Show service diagnostics
         if: failure()
         run: |

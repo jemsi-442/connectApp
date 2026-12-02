@@ -105,6 +105,22 @@ The suite sends HTTP requests to the running API. It checks guest access, accoun
 
 Compose uses readiness for API container health. The probe also succeeds with an empty markets table. The integration suite checks the seeded Tanzania market and the member routes separately.
 
+### PostgreSQL backup and recovery
+
+From the repository root with the Compose database running, create a custom-format archive. Choose a fresh filename for each backup. The command uses the PostgreSQL tools in the database container and publishes the archive with owner-only file permissions after the dump completes.
+
+```sh
+mkdir -p backups
+dev/db-backup.sh dump backups/connect-001.dump
+dev/db-backup.sh restore backups/connect-001.dump connect_recovered
+```
+
+Restore a trusted archive into a new database on the same PostGIS installation. The command stops if the target already exists. PostgreSQL restores the schema and data in one transaction under the configured database user. If the archive fails after database creation, the empty target remains available for inspection. Choose a fresh target for a retry.
+
+The archive contains marketplace records, migration history and pending notification entries. Keep it in access-controlled storage. For full application recovery, back up the listing cover files in `listing_media` or S3 and the Firebase identities separately. Preserve the Firebase UIDs that link identities to profiles. Role definitions and grants are managed separately.
+
+After the HTTP suite, GitHub Actions stops the test API and worker, restores the populated database into a new one and compares fingerprints of every public table and the state of every public sequence. It also checks Prisma migration status against the restored database.
+
 ### Backend milestones
 
 1. Foundation and core marketplace. Verify identity, profiles, listings, private media and market-aware search over HTTP. Verify nearby search and location rules against PostGIS.
