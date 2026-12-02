@@ -31,9 +31,12 @@ test('cheapest-first menu pages preserve search, budget and equal-price ties', a
   assert.deepEqual((await request(sections + '&q=rice&maxPrice=1000')).items, []);
   await request(sections + '&minPrice=20&maxPrice=10', { expected: 400 });
   const sorted = menu + '&section=Lunch&sort=price_asc&q=rice&maxPrice=3200.1235&limit=1';
+  const browse = '/food/restaurants?market=TZ&area=' + area + riceBudget + '&minPrice=3200.1234';
+  assert.equal((await request(browse)).items[0].matchingDish.id, first.id);
   const a = await request(sorted);
   assert.deepEqual(a.items.map(item => item.id), [first.id]);
   await write(firstPath, dish('Plain rice', '3200.1234', false));
+  assert.equal((await request(browse)).items[0].matchingDish.id, tied.id);
   assert.deepEqual((await request(sections + riceBudget)).items, [{ section: 'Lunch', count: 2 }, { section: 'Lunch specials', count: 1 }]);
   const b = await request(sorted + '&after=' + encodeURIComponent(a.nextCursor));
   assert.deepEqual(b.items.map(item => item.id), [tied.id]);
@@ -85,7 +88,9 @@ test('restaurant ownership, local discovery and server-priced baskets over HTTP'
   const menu = await request(menuPath + '&limit=1');
   assert.deepEqual(menu.items.map(item => item.id), [second.id]);
   assert.deepEqual((await request(menuPath + '&before=' + menu.nextCursor)).items.map(item => item.id), [first.id]);
-  assert.deepEqual((await request(browse)).items.map(item => item.id), [store.id]);
+  const nearby = await request(browse);
+  assert.deepEqual(nearby.items.map(item => item.id), [store.id]);
+  assert.deepEqual(nearby.items[0].matchingDish, { id: second.id, name: 'Juice', section: 'Drinks', price: '1200' });
   assert.deepEqual((await request('/food/restaurants?market=KE&area=' + encodeURIComponent(area))).items, []);
   assert.equal(menu.restaurant.ownerUid, undefined);
   assert.equal(menu.items[0].clientKey, undefined);
@@ -93,7 +98,9 @@ test('restaurant ownership, local discovery and server-priced baskets over HTTP'
   assert.deepEqual((await request(menuPath + exactPrice)).items.map(item => item.id), [first.id]);
   assert.deepEqual((await request(menuPath + '&maxPrice=9000.1233')).items.map(item => item.id), [second.id]);
   assert.deepEqual((await request(browse + '&q=rice&maxPrice=1200')).items, []);
-  assert.deepEqual((await request(browse + '&q=kitchen&maxPrice=1200')).items.map(item => item.id), [store.id]);
+  const nameOnly = await request(browse + '&q=kitchen&maxPrice=1200');
+  assert.deepEqual(nameOnly.items.map(item => item.id), [store.id]);
+  assert.equal(nameOnly.items[0].matchingDish, null);
   assert.deepEqual((await request(browse + '&q=kitchen&maxPrice=0')).items, []);
   for (const invalid of ['minPrice=2&maxPrice=1', 'minPrice=-1', 'maxPrice=0.12345', 'maxPrice=']) {
     await request(menuPath + '&' + invalid, { expected: 400 });
@@ -130,8 +137,10 @@ test('restaurant ownership, local discovery and server-priced baskets over HTTP'
   const foreignDish = await write(foreignPath + '/menu/' + randomUUID(), dish, other);
   const searchPage = await request(browse + exactPrice + '&q=rice&limit=1');
   assert.deepEqual(searchPage.items.map(item => item.id), [secondStore.id]);
+  assert.equal(searchPage.items[0].matchingDish.id, foreignDish.id);
   const remaining = await request(browse + exactPrice + '&q=rice&before=' + searchPage.nextCursor);
   assert.deepEqual(remaining.items.map(item => item.id), [store.id]);
+  assert.equal(remaining.items[0].matchingDish.id, first.id);
   assert.equal(remaining.nextCursor, null);
   const missing = await quote({ items: [{ itemId: 2147483647, quantity: 2 }, { itemId: foreignDish.id, quantity: 1 }] }, 409);
   assert.deepEqual(missing.unavailableItemIds, [foreignDish.id, 2147483647]);

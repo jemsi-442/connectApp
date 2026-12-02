@@ -56,12 +56,18 @@ export class FoodCatalog {
 
   async browse(input: CatalogInput) {
     const { limit, before, search } = input;
-    const rows = await this.db.foodRestaurant.findMany({
+    const matchingDishes = availableDishes(input);
+    const rows = await this.db.$transaction(tx => tx.foodRestaurant.findMany({
       where: { ...openIn(input), id: { lt: before }, menu: { some: { available: true, price: input.price } },
-        OR: search ? [{ name: search }, { menu: { some: availableDishes(input) } }] : undefined },
-      select: restaurantFields, orderBy: { id: 'desc' }, take: limit + 1,
-    });
-    return page(rows, limit);
+        OR: search ? [{ name: search }, { menu: { some: matchingDishes } }] : undefined },
+      select: { ...restaurantFields, menu: {
+        where: matchingDishes, select: { id: true, name: true, section: true, price: true },
+        orderBy: [{ price: 'asc' }, { id: 'asc' }], take: 1,
+      } },
+      orderBy: { id: 'desc' }, take: limit + 1,
+    }), { isolationLevel: 'RepeatableRead' });
+    const { items, nextCursor } = page(rows, limit);
+    return { items: items.map(({ menu, ...restaurant }) => ({ ...restaurant, matchingDish: menu[0] ?? null })), nextCursor };
   }
 
   async menu(id: number, input: ReturnType<typeof publicMenuInput>) {
