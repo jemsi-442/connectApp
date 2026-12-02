@@ -10,6 +10,10 @@ export function text(value: unknown, field: string, max: number) {
   return value.trim();
 }
 
+export function escapeLike(value: string) {
+  return value.replace(/[\\%_]/g, '\\$&');
+}
+
 export function market(value: unknown) {
   if (typeof value !== 'string' || !/^[a-z]{2}$/i.test(value)) {
     throw new BadRequestException('Supply a two-letter market code.');
@@ -39,7 +43,10 @@ export function messagePaging(query: Fields) {
     throw new BadRequestException('Choose one of before, after or from.');
   }
   const order = after === undefined && from === undefined ? Prisma.SortOrder.desc : Prisma.SortOrder.asc;
-  return { limit, idFilter: { lt: before, gt: after, gte: from }, order };
+  const search = query.q === undefined ? undefined : {
+    contains: escapeLike(text(query.q, 'message search', 120)), mode: Prisma.QueryMode.insensitive,
+  };
+  return { limit, where: { id: { lt: before, gt: after, gte: from }, text: search }, order };
 }
 
 export function page<T extends { id: number }>(rows: T[], limit: number) {

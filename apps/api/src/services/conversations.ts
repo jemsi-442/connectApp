@@ -29,7 +29,7 @@ export class ServiceConversationsController {
   @Header('Cache-Control', 'private, no-store')
   async read(@Req() req: MemberRequest, @Param('id') id: string, @Query() query: Fields) {
     const requestId = positiveInt(id, 'request id');
-    const { limit, idFilter, order: messageOrder } = messagePaging(query);
+    const { limit, where, order: messageOrder } = messagePaging(query);
     const [thread] = await this.db.$transaction([this.db.serviceRequest.findFirst({
       where: { id: requestId, OR: [{ customerUid: req.uid }, { provider: { ownerUid: req.uid } }] },
       select: { id: true, customerUid: true, customer: { select: { memberId: true } },
@@ -37,7 +37,7 @@ export class ServiceConversationsController {
         title: true, description: true, preferredTime: true, status: true, createdAt: true,
         completedAt: true, workSummary: true, review: { select: reviewFields },
         visitProposals: { orderBy: { revision: 'desc' }, take: 2 },
-        messages: { select: messageFields, where: { id: idFilter },
+        messages: { select: messageFields, where,
           orderBy: { id: messageOrder }, take: limit + 1 } },
     })], { isolationLevel: 'RepeatableRead' });
     if (!thread) throw new NotFoundException('Service conversation unavailable.');

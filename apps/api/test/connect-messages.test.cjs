@@ -52,6 +52,8 @@ test('Friends inbox keeps private threads, deduplicates sends and marks only the
   assert.deepEqual(recent.items.map(m => m.id), [next.id, reply.id]);
   const oldest = await request(bReadsA + '?before=' + recent.nextCursor, { token: b.token });
   assert.deepEqual(oldest.items, [{ ...first, sentByMe: false }]);
+  const greeting = await request(bReadsA + '?q=HELLO', { token: b.token });
+  assert.deepEqual(greeting.items, [{ ...first, sentByMe: false }]);
   const updates = await request(bReadsA + '?after=' + first.id, { token: b.token });
   assert.deepEqual(updates.items, [reply, { ...next, sentByMe: false }]);
   await request(bReadsA + '?after=0&before=1', { token: b.token, expected: 400 });

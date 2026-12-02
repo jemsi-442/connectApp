@@ -32,7 +32,7 @@ test('one inbox keeps Friends and separate jobs distinct, with participant-only 
   await request(inbox, { expected: 401 });
   assert.deepEqual(await list(), { items: [], nextCursor: null, unreadThreads: 0 });
   const dm = await direct();
-  const first = await send(a.id, provider, 'First message: route_A');
+  const first = await send(a.id, provider, 'First message: route_A\\B');
   const next = await send(a.id, provider, 'Second message');
   const other = await send(b.id, customer, 'Another job');
   const all = await list();
@@ -106,6 +106,26 @@ test('one inbox keeps Friends and separate jobs distinct, with participant-only 
   assert.equal(refreshed.unreadCount, 1);
   assert.equal(refreshed.firstUnreadMessageId, newer.id);
   assert.equal(refreshed.archived, false);
+  const searchHistory = suffix => request(chat(a.id) + '?q=MeSsAgE&limit=1' + suffix, { token: customer });
+  const latestMatch = await searchHistory('');
+  assert.deepEqual(latestMatch.items, [next]);
+  assert.equal(latestMatch.nextCursor, next.id);
+  const earlierMatch = await searchHistory('&before=' + latestMatch.nextCursor);
+  assert.deepEqual(earlierMatch.items, [first]);
+  assert.equal(earlierMatch.nextCursor, null);
+  assert.deepEqual((await searchHistory('&from=' + first.id)).items, [first]);
+  assert.deepEqual((await searchHistory('&after=' + first.id)).items, [next]);
+  for (const literal of ['_', '\\']) {
+    const result = await request(chat(a.id) + '?q=' + encodeURIComponent(literal), { token: customer });
+    assert.deepEqual(result.items, [first]);
+  }
+  assert.deepEqual((await request(chat(a.id) + '?q=%25', { token: customer })).items, []);
+  assert.deepEqual((await request(chat(b.id) + '?q=message', { token: customer })).items, []);
+  await request(chat(a.id) + '?q=message', { token: outsider, expected: 404 });
+  for (const invalid of ['%20', 'x'.repeat(121)]) {
+    await request(chat(a.id) + '?q=' + invalid, { token: customer, expected: 400 });
+  }
+  assert.deepEqual((await list('?folder=unread')).items.find(row => row.requestId === a.id), refreshed);
   await readThrough(a.id, newer.id, customer);
   await readThrough(a.id, first.id, customer);
   assert.equal((await list()).items.find(row => row.requestId === a.id).firstUnreadMessageId, undefined);

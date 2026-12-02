@@ -29,12 +29,12 @@ export class FoodConversationsController {
   @Header('Cache-Control', 'private, no-store')
   async history(@Req() req: MemberRequest, @Param('orderId') id: string, @Query() query: Fields) {
     const orderId = positiveInt(id, 'order id');
-    const { limit, idFilter, order: messageOrder } = messagePaging(query);
+    const { limit, where, order: messageOrder } = messagePaging(query);
     const [order] = await this.db.$transaction([this.db.foodOrder.findFirst({
       where: participant(orderId, req.uid),
       select: {
         restaurantName: true, status: true, buyerUid: true, buyer: { select: memberFields }, merchant: { select: memberFields },
-        messages: { where: { id: idFilter }, select: messageFields,
+        messages: { where, select: messageFields,
           orderBy: { id: messageOrder }, take: limit + 1 },
       },
     })], { isolationLevel: 'RepeatableRead' });

@@ -75,11 +75,11 @@ export class DirectMessages {
     return { items: items.map(preview), nextCursor };
   }
 
-  history(uid: string, memberId: string, { limit, idFilter, order }: ReturnType<typeof messagePaging>) {
+  history(uid: string, memberId: string, { limit, where, order }: ReturnType<typeof messagePaging>) {
     return this.db.$transaction(async tx => {
       const { firebaseUid, ...member } = await participant(tx, uid, memberId);
       const messages = await tx.directMessage.findMany({
-        where: { ...between(uid, firebaseUid), id: idFilter },
+        where: { ...between(uid, firebaseUid), ...where },
         select: summary, orderBy: { id: order }, take: limit + 1,
       });
       return { member, ...page(messages.map(row => present(row, uid)), limit) };

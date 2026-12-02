@@ -66,14 +66,14 @@ export class AssetMessages {
     }, { isolationLevel: 'ReadCommitted' });
   }
 
-  history(uid: string, id: number, { limit, idFilter, order }: ReturnType<typeof messagePaging>) {
+  history(uid: string, id: number, { limit, where, order }: ReturnType<typeof messagePaging>) {
     return this.db.$transaction(async tx => {
       const thread = await tx.assetConversation.findFirst({
         where: participation(id, uid), include: { buyer: { select: memberFields }, seller: { select: memberFields } },
       });
       if (!thread) throw new NotFoundException('Conversation unavailable.');
       const messages = await tx.assetMessage.findMany({
-        where: { conversationId: id, id: idFilter }, select: messageFields,
+        where: { conversationId: id, ...where }, select: messageFields,
         orderBy: { id: order }, take: limit + 1,
       });
       return { conversationId: id, listingId: thread.listingId, listingTitle: thread.listingTitle,

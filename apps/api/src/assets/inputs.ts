@@ -1,7 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { AssetCategory, AssetTerms, ListingStatus, Prisma } from '@prisma/client';
 
-import { Fields, market, paging, positiveInt, text } from '../input';
+import { Fields, escapeLike, market, paging, positiveInt, text } from '../input';
 
 function option<T extends string>(value: unknown, choices: T[], field: string): T {
   const match = choices.find(choice => choice === value);
@@ -10,14 +10,12 @@ function option<T extends string>(value: unknown, choices: T[], field: string): 
 }
 
 export function filters(query: Fields) {
-  // Escape LIKE metacharacters once for both Prisma and the spatial query.
-  const literal = (value: string) => value.replace(/[\\%_]/g, '\\$&');
   return {
     marketCode: market(query.market),
     category: query.category === undefined ? undefined : option(query.category, Object.values(AssetCategory), 'category'),
     terms: query.terms === undefined ? undefined : option(query.terms, Object.values(AssetTerms), 'terms'),
-    area: query.area === undefined ? undefined : literal(text(query.area, 'area', 120)),
-    term: query.q === undefined ? undefined : literal(text(query.q, 'search term', 120)),
+    area: query.area === undefined ? undefined : escapeLike(text(query.area, 'area', 120)),
+    term: query.q === undefined ? undefined : escapeLike(text(query.q, 'search term', 120)),
   };
 }
 
