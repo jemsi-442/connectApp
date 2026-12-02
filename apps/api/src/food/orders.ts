@@ -5,7 +5,7 @@ import { requireContact } from '../safety/contact';
 import { Database } from '../database';
 import { page } from '../input';
 import { priceBasket } from './catalog';
-import { kitchenQueueInput, orderInput, orderListInput } from './inputs';
+import { orderQueueInput, orderInput, orderListInput } from './inputs';
 
 const summary = {
   id: true, restaurantId: true, restaurantName: true, marketCode: true, area: true,
@@ -122,7 +122,7 @@ export class FoodOrders {
     return { items: items.map(row => ({ ...row, ...fulfilmentActions(participant, row.status) })), nextCursor };
   }
 
-  async kitchenQueue(merchantUid: string, { restaurantId, limit, after }: ReturnType<typeof kitchenQueueInput>) {
+  async kitchenQueue(merchantUid: string, { restaurantId, limit, after }: ReturnType<typeof orderQueueInput>) {
     const rows = await this.db.foodOrder.findMany({
       where: { merchantUid, restaurantId, status: { in: ['CONFIRMED', 'PREPARING'] }, id: { gt: after } },
       select: { id: true, restaurantId: true, restaurantName: true, status: true, createdAt: true,
@@ -131,6 +131,20 @@ export class FoodOrders {
     });
     const { items, nextCursor } = page(rows, limit);
     return { items: items.map(row => ({ ...row, allowedNextStatuses: nextStatuses[row.status] })), nextCursor };
+  }
+
+  async deliveryQueue(merchantUid: string, { restaurantId, limit, after }: ReturnType<typeof orderQueueInput>) {
+    const rows = await this.db.foodOrderEvent.findMany({
+      where: { id: { gt: after }, status: 'OUT_FOR_DELIVERY', order: { merchantUid, restaurantId, status: 'OUT_FOR_DELIVERY' } },
+      select: { id: true, status: true, occurredAt: true, order: { select: {
+        id: true, restaurantId: true, restaurantName: true, area: true,
+      } } },
+      orderBy: { id: 'asc' }, take: limit + 1,
+    });
+    const { items, nextCursor } = page(rows, limit);
+    return { items: items.map(({ order, status, occurredAt }) => ({
+      ...order, status, dispatchedAt: occurredAt, allowedNextStatuses: nextStatuses[status],
+    })), nextCursor };
   }
 
   async salesSummary(merchantUid: string, restaurantId?: number) {

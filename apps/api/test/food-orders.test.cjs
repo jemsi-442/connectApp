@@ -148,6 +148,28 @@ test('checkout snapshots, concurrent retries and participant receipts over HTTP'
   assert.deepEqual(kitchenHead, { items: queue.items.slice(0, 1), nextCursor: separate.id });
   const kitchenTail = await request(kitchenHere + '&after=' + kitchenHead.nextCursor, { token: seller });
   assert.deepEqual(kitchenTail, { items: queue.items.slice(1, 2), nextCursor: null });
-  await put(incoming + '/' + newer.id + '/status', seller, { status: 'OUT_FOR_DELIVERY' });
+  const deliveries = incoming + '/deliveries';
+  const emptyQueue = { items: [], nextCursor: null };
+  await request(deliveries, { expected: 401 });
+  assert.deepEqual(await request(deliveries, { token: seller }), emptyQueue);
+  const dispatch = id => put(incoming + '/' + id + '/status', seller, { status: 'OUT_FOR_DELIVERY' });
+  const tracking = await dispatch(newer.id);
   assert.deepEqual(await request(kitchenHere, { token: seller }), { items: queue.items.slice(0, 1), nextCursor: null });
+  await dispatch(newer.id);
+  for (const id of [secondKitchenOrder.id, separate.id]) {
+    await put(incoming + '/' + id + '/status', seller, { status: 'PREPARING' });
+    await dispatch(id);
+  }
+  assert.deepEqual((await request(deliveries, { token: seller })).items.map(row => row.id),
+    [newer.id, secondKitchenOrder.id, separate.id]);
+  const deliveriesHere = deliveries + '?restaurantId=' + restaurantId;
+  assert.deepEqual(await request(deliveriesHere, { token: buyer }), emptyQueue);
+  const firstDispatch = await request(deliveriesHere + '&limit=1', { token: seller });
+  assert.deepEqual(firstDispatch.items, [{ id: newer.id, restaurantId, restaurantName: store.name, area: store.area,
+    status: 'OUT_FOR_DELIVERY', dispatchedAt: tracking.history.at(-1).occurredAt, allowedNextStatuses: ['DELIVERED'] }]);
+  await put(incoming + '/' + newer.id + '/status', seller, { status: 'DELIVERED' });
+  const remaining = await request(deliveriesHere, { token: seller });
+  assert.deepEqual(remaining.items.map(row => row.id), [separate.id]);
+  assert.deepEqual(await request(deliveriesHere + '&after=' + firstDispatch.nextCursor, { token: seller }), remaining);
+  await request(deliveries + '?after=bad', { token: seller, expected: 400 });
 });

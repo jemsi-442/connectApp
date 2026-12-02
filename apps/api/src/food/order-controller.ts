@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Header, Param, ParseUUIDPipe, Put, Query, Req, UseGuards } from '@nestjs/common';
 import { Fields, positiveInt } from '../input';
 import { MemberGuard, MemberRequest } from '../member-guard';
-import { fulfilmentStatus, kitchenQueueInput, orderInput, orderListInput } from './inputs';
+import { fulfilmentStatus, orderQueueInput, orderInput, orderListInput } from './inputs';
 import { FoodOrders } from './orders';
 
 @Controller('me/food')
@@ -43,7 +43,13 @@ export class FoodOrdersController {
   @Get('incoming-orders/kitchen')
   @Header('Cache-Control', 'private, no-store')
   kitchen(@Req() req: MemberRequest, @Query() query: Fields) {
-    return this.orders.kitchenQueue(req.uid, kitchenQueueInput(query));
+    return this.orders.kitchenQueue(req.uid, orderQueueInput(query));
+  }
+
+  @Get('incoming-orders/deliveries')
+  @Header('Cache-Control', 'private, no-store')
+  deliveries(@Req() req: MemberRequest, @Query() query: Fields) {
+    return this.orders.deliveryQueue(req.uid, orderQueueInput(query));
   }
 
   @Get('incoming-orders/:id')

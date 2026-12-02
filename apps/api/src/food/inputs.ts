@@ -60,7 +60,7 @@ export function orderListInput(query: Fields) {
   return { ...paging(query), status, restaurantId };
 }
 
-export function kitchenQueueInput(query: Fields) {
+export function orderQueueInput(query: Fields) {
   return {
     restaurantId: query.restaurantId === undefined ? undefined : positiveInt(query.restaurantId, 'restaurant id'),
     after: query.after === undefined ? undefined : positiveInt(query.after, 'after'),
