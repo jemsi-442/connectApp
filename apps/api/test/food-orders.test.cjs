@@ -32,7 +32,24 @@ test('the buyer can quote a previous basket at current prices and explicitly che
   await quote(buyer, {}, 400);
   await quote(buyer, { ...location, area: original.area }, 404);
   await put(dishPath, seller, { ...dish, available: false });
-  await quote(buyer, location, 409);
+  const conflict = await quote(buyer, location, 409);
+  assert.equal(conflict.code, 'DISHES_UNAVAILABLE');
+  assert.deepEqual(conflict.unavailableItemIds, [rice.id]);
+  const available = conflict.availableItemsQuote;
+  assert.equal(available.total, '1400');
+  const basketQuote = (items, expected) => request('/food/restaurants/' + store.id + '/quote',
+    { method: 'POST', expected, body: { ...location, items } });
+  assert.deepEqual(available, await basketQuote([items[1]], 200));
+  assert.deepEqual(await basketQuote(items, 409), conflict);
+  const partialPath = orders + '/' + randomUUID();
+  const retryCheckout = { ...checkout, ...location, deliveryAddress: 'Current address' };
+  assert.deepEqual(await put(partialPath, buyer, retryCheckout, 409), conflict);
+  assert.deepEqual((await request(orders, { token: buyer })).items.map(order => order.id), [first.id]);
+  const reduced = { ...retryCheckout, items: available.items.map(({ itemId, quantity }) => ({ itemId, quantity })),
+    expectedTotal: available.total, currency: available.currency };
+  const partial = await put(partialPath, buyer, reduced);
+  assert.deepEqual(partial.items, available.items);
+  assert.deepEqual(await put(partialPath, buyer, reduced), partial);
   await put(dishPath, seller, { ...dish, name: 'Brown rice', price: '1200' });
   const priced = await quote(buyer);
   assert.deepEqual(priced, await request('/food/restaurants/' + store.id + '/quote', {
@@ -41,7 +58,7 @@ test('the buyer can quote a previous basket at current prices and explicitly che
   assert.equal(priced.total, '3800');
   assert.deepEqual(priced.items.map(item => [item.name, item.quantity]), [['Brown rice', 2], ['Beans', 1]]);
   assert.deepEqual(await quote(buyer), priced);
-  assert.deepEqual((await request(orders, { token: buyer })).items.map(order => order.id), [first.id]);
+  assert.deepEqual((await request(orders, { token: buyer })).items.map(order => order.id), [partial.id, first.id]);
   const again = orders + '/' + randomUUID();
   const newCheckout = { ...checkout, ...location, deliveryAddress: 'New address' };
   await put(again, buyer, newCheckout, 409);

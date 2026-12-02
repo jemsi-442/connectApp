@@ -24,15 +24,23 @@ export async function priceBasket(tx: Prisma.TransactionClient, id: number, inpu
     } },
   });
   if (!row) throw new NotFoundException('Restaurant unavailable in this area.');
-  if (row.menu.length !== input.quantities.size) throw new ConflictException('One or more dishes are unavailable.');
   const items = row.menu.map(dish => {
     const quantity = input.quantities.get(dish.id)!;
     return { itemId: dish.id, name: dish.name, quantity, unitPrice: dish.price,
       lineTotal: dish.price.times(quantity) };
   });
   const subtotal = items.reduce((sum, item) => sum.plus(item.lineTotal), new Prisma.Decimal(0));
-  return { restaurantId: id, currency: row.currency, items, subtotal, deliveryFee: row.deliveryFee,
+  const quote = { restaurantId: id, currency: row.currency, items, subtotal, deliveryFee: row.deliveryFee,
     total: subtotal.plus(row.deliveryFee) };
+  if (items.length !== input.quantities.size) {
+    const availableIds = new Set(items.map(item => item.itemId));
+    const unavailableItemIds = [...input.quantities.keys()].filter(itemId => !availableIds.has(itemId)).sort((a, b) => a - b);
+    throw new ConflictException({
+      statusCode: 409, error: 'Conflict', message: 'One or more dishes are unavailable.',
+      code: 'DISHES_UNAVAILABLE', unavailableItemIds, availableItemsQuote: items.length ? quote : null,
+    });
+  }
+  return quote;
 }
 
 @Injectable()

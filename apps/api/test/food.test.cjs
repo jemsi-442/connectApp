@@ -59,7 +59,9 @@ test('restaurant ownership, local discovery and server-priced baskets over HTTP'
   t.after(() => request(foreignPath, { method: 'DELETE', token: other, expected: 204 }));
   await write(foreignPath, { ...restaurant, name: 'Second kitchen' }, other);
   const foreignDish = await write(foreignPath + '/menu/' + randomUUID(), dish, other);
-  await quote({ items: [{ itemId: foreignDish.id, quantity: 1 }] }, 409);
+  const missing = await quote({ items: [{ itemId: 2147483647, quantity: 2 }, { itemId: foreignDish.id, quantity: 1 }] }, 409);
+  assert.deepEqual(missing.unavailableItemIds, [foreignDish.id, 2147483647]);
+  assert.equal(missing.availableItemsQuote, null);
 
   await write(dishPath, { ...dish, price: '3200' });
   assert.equal((await quote()).total, '10100');

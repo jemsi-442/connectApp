@@ -287,6 +287,8 @@ The API prices each quote from one consistent database snapshot. Each response i
 
 Public requests match the complete delivery area name case-insensitively and require an active market. Lists support `limit` and `before` and return `items` and `nextCursor` in descending ID order. A malformed basket returns HTTP 400. An unavailable restaurant or an unserved area returns HTTP 404 on menu and quote requests. Unavailable or mismatched dishes return HTTP 409.
 
+For a dish availability conflict, the basket quote, reorder quote and new checkout return `code: "DISHES_UNAVAILABLE"` and `unavailableItemIds` in ascending order. Match those IDs to the basket or original receipt to show the affected dishes. The `availableItemsQuote` field prices the remaining quantities with the current delivery fee. It is `null` when all requested dishes are unavailable. Let the buyer review the revised basket and explicitly submit its items, currency and total to check out.
+
 ## Food order checkout
 
 Sign in and open a member profile with `PUT /me` before placing an order. The following routes are relative to `/api/v1` and require a Firebase bearer token.
