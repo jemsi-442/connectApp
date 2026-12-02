@@ -122,6 +122,23 @@ export class FoodOrders {
     return { items: items.map(row => ({ ...row, ...fulfilmentActions(participant, row.status) })), nextCursor };
   }
 
+  async salesSummary(merchantUid: string, restaurantId?: number) {
+    const groups = await this.db.foodOrder.groupBy({
+      by: ['status'], where: { merchantUid, restaurantId }, _count: { _all: true },
+    });
+    const byStatus: Record<FoodOrderStatus, number> = {
+      PLACED: 0, CONFIRMED: 0, PREPARING: 0, OUT_FOR_DELIVERY: 0, DELIVERED: 0, REJECTED: 0,
+    };
+    let total = 0;
+    let active = 0;
+    for (const { status, _count } of groups) {
+      byStatus[status] = _count._all;
+      total += _count._all;
+      if (nextStatuses[status].length > 0) active += _count._all;
+    }
+    return { total, active, byStatus };
+  }
+
   async detail(participant: Participant, id: number) {
     const order = await this.db.foodOrder.findFirst({ where: { ...participant, id }, select: receipt });
     if (!order) throw new NotFoundException('Order unavailable.');

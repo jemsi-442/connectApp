@@ -34,6 +34,12 @@ export class FoodOrdersController {
     return this.orders.list({ merchantUid: req.uid }, orderListInput(query));
   }
 
+  @Get('incoming-orders/summary')
+  @Header('Cache-Control', 'private, no-store')
+  salesSummary(@Req() req: MemberRequest, @Query('restaurantId') restaurantId?: string) {
+    return this.orders.salesSummary(req.uid, restaurantId === undefined ? undefined : positiveInt(restaurantId, 'restaurant id'));
+  }
+
   @Get('incoming-orders/:id')
   @Header('Cache-Control', 'private, no-store')
   sale(@Req() req: MemberRequest, @Param('id') id: string) {

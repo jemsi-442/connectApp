@@ -50,6 +50,10 @@ test('only the merchant advances orders and tracking preserves each committed tr
   assert.deepEqual(delivered.history.map(event => event.status), sequence);
   for (const event of delivered.history) assert.ok(Number.isFinite(Date.parse(event.occurredAt)));
   assert.deepEqual(await update('DELIVERED'), delivered);
+  const summary = await request('/me/food/incoming-orders/summary', { token: merchant });
+  assert.equal(summary.total, 1);
+  assert.equal(summary.active, 0);
+  assert.equal(summary.byStatus.DELIVERED, 1);
   await update('PREPARING', 409);
   const buyerTimeline = await request(own + '/tracking', { token: buyer });
   assert.deepEqual(buyerTimeline, { orderId: order.id, status: 'DELIVERED', history: delivered.history });

@@ -297,6 +297,7 @@ Sign in and open a member profile with `PUT /me` before placing an order. The fo
 | `GET /me/food/orders` | List the buyer's orders |
 | `GET /me/food/orders/:id` | Read the buyer's receipt by numeric order ID |
 | `GET /me/food/incoming-orders` | List orders received by this restaurant owner across their restaurants |
+| `GET /me/food/incoming-orders/summary` | Count the owner's orders by current fulfilment status |
 | `GET /me/food/incoming-orders/:id` | Read an incoming receipt and delivery address |
 
 Example checkout body for restaurant 7 and the TZS 20,500 quote above
@@ -320,6 +321,8 @@ On a new submission the API rechecks market, service area, restaurant availabili
 The receipt records the restaurant name, delivery address, dish names, quantities, unit prices, line totals, delivery fee, subtotal and total as they stood at checkout. Later edits or removal of the catalog preserve these values. The initial status is `PLACED`. The merchant can now confirm or reject the order. Payment collection is a separate step. Both list routes use `limit`, `before` and `nextCursor`. Delivery addresses appear only in participant receipt details. An unrelated member requesting a receipt receives HTTP 404.
 
 Both order lists accept optional `status` and `restaurantId` filters, individually or together. For example, `GET /me/food/incoming-orders?restaurantId=7&status=PLACED` lists orders awaiting a decision at restaurant 7. A buyer can use `GET /me/food/orders?status=OUT_FOR_DELIVERY` to find orders on the way. Use one status from the tracking table below and keep the same filters when passing `nextCursor` as `before`. Filtering by restaurant also works after its catalog has been removed.
+
+Use `GET /me/food/incoming-orders/summary?restaurantId=7` for one restaurant, or omit `restaurantId` for all restaurants owned by the signed-in merchant. The response includes `total` across all dates, `active` for orders still in progress, and `byStatus` with a count for every status, including zeros. Each order counts once under its current status. Delivered and rejected orders contribute only to their status counts and the overall total.
 
 ## Food order conversations
 

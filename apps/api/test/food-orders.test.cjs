@@ -23,6 +23,10 @@ test('checkout snapshots, concurrent retries and participant receipts over HTTP'
   const quoted = await quote();
   const orders = '/me/food/orders';
   const incoming = '/me/food/incoming-orders';
+  const summary = incoming + '/summary';
+  const noOrders = { PLACED: 0, CONFIRMED: 0, PREPARING: 0, OUT_FOR_DELIVERY: 0, DELIVERED: 0, REJECTED: 0 };
+  await request(summary, { expected: 401 });
+  assert.deepEqual(await request(summary, { token: seller }), { total: 0, active: 0, byStatus: noOrders });
   const place = orders + '/' + randomUUID();
   const checkout = { ...basket, restaurantId, deliveryAddress: '12 Test Street',
     currency: quoted.currency, expectedTotal: quoted.total };
@@ -103,10 +107,20 @@ test('checkout snapshots, concurrent retries and participant receipts over HTTP'
   assert.deepEqual(await request(incoming + confirmedHere, { token: another }), { items: [], nextCursor: null });
   await request(orders + placedHere, { expected: 401 });
 
+  await put(incoming + '/' + otherOrder.id + '/status', seller, { status: 'REJECTED' });
+  const firstStoreTotals = { total: 3, active: 3, byStatus: { ...noOrders, PLACED: 2, CONFIRMED: 1 } };
+  assert.deepEqual(await request(summary, { token: seller }),
+    { total: 4, active: 3, byStatus: { ...noOrders, PLACED: 2, CONFIRMED: 1, REJECTED: 1 } });
+  const restaurantSummary = summary + '?restaurantId=' + restaurantId;
+  assert.deepEqual(await request(restaurantSummary, { token: seller }), firstStoreTotals);
+  assert.deepEqual(await request(restaurantSummary, { token: buyer }), { total: 0, active: 0, byStatus: noOrders });
+  await request(summary + '?restaurantId=0', { token: seller, expected: 400 });
+
   await put(dishPath, seller, { ...dish, price: '3000', name: 'Changed dish' });
   await put(storePath, seller, { ...store, open: false, deliveryFee: '5000', name: 'Changed kitchen' });
   await put(orders + '/' + randomUUID(), buyer, checkout, 404);
   await removeStore();
+  assert.deepEqual(await request(restaurantSummary, { token: seller }), firstStoreTotals);
   assert.deepEqual((await request(incoming + placedHere, { token: seller })).items.map(row => row.id), [newer.id, receipt.id]);
   assert.deepEqual(await request(ownRead, { token: buyer }), receipt);
   assert.deepEqual(await request(merchantRead, { token: seller }), { ...receipt, allowedNextStatuses: ['CONFIRMED', 'REJECTED'] });
