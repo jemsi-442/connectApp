@@ -4,10 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
 import 'account_api.dart';
+import 'food_checkout.dart';
 import 'assets_api.dart' show Json, Market, formatPrice;
 
 class FoodPage extends StatefulWidget {
-  const FoodPage({super.key, required this.market});
+  const FoodPage({super.key, required this.market, required this.token});
+  final String token;
   final Market market;
 
   @override
@@ -111,6 +113,7 @@ class _FoodPageState extends State<FoodPage> {
                 _FoodList(
                   key: ValueKey(selected),
                   market: widget.market,
+                  token: widget.token,
                   area: selected!,
                 ),
               ],
@@ -128,7 +131,9 @@ class _FoodList extends StatefulWidget {
     required this.market,
     required this.area,
     this.restaurantId,
+    required this.token,
   });
+  final String token;
   final Market market;
   final String area;
   final int? restaurantId;
@@ -139,6 +144,8 @@ class _FoodList extends StatefulWidget {
 
 class _FoodListState extends State<_FoodList> {
   final rows = <Json>[];
+  final quantities = <int, int>{};
+  FoodCheckoutAttempt? attempt;
   bool busy = false;
   int? next;
   String? error;
@@ -210,6 +217,7 @@ class _FoodListState extends State<_FoodList> {
                     ),
                     _FoodList(
                       market: widget.market,
+                      token: widget.token,
                       area: widget.area,
                       restaurantId: restaurant['id'] as int,
                     ),
@@ -227,6 +235,17 @@ class _FoodListState extends State<_FoodList> {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
+      if (menu && quantities.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          child: FilledButton.icon(
+            onPressed: reviewBasket,
+            icon: const Icon(Icons.shopping_basket_outlined),
+            label: Text(
+              'Review basket (${quantities.values.fold(0, (a, b) => a + b)})',
+            ),
+          ),
+        ),
       for (final row in rows) card(row),
       if (busy)
         const Padding(
@@ -251,8 +270,54 @@ class _FoodListState extends State<_FoodList> {
     ],
   );
 
+  Future<void> reviewBasket() async {
+    final draft = attempt ??= FoodCheckoutAttempt();
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => FoodCheckout(
+          restaurantId: widget.restaurantId!,
+          market: widget.market.code,
+          area: widget.area,
+          token: widget.token,
+          quantities: Map.of(quantities),
+          attempt: draft,
+          onPlaced: () {
+            if (!mounted) return;
+            setState(() {
+              quantities.clear();
+              attempt = null;
+            });
+          },
+        ),
+      ),
+    );
+    if (mounted) setState(() {});
+  }
+
+  void changeQuantity(int id, int change) {
+    final current = quantities[id] ?? 0;
+    final n = current + change;
+    if (attempt?.pendingBody != null ||
+        n < 0 ||
+        n > 99 ||
+        (current == 0 && quantities.length >= 30)) {
+      return;
+    }
+    setState(() {
+      if (n == 0) {
+        quantities.remove(id);
+      } else {
+        quantities[id] = n;
+      }
+      attempt = null;
+    });
+  }
+
   Widget card(Json row) {
     final dish = menu ? row : row['matchingDish'] as Json;
+    final id = row['id'] as int;
+    final quantity = quantities[id] ?? 0;
+    final editable = attempt?.pendingBody == null;
     final code = menu ? currency : row['currency'] as String;
     final total = formatPrice(code, dish['totalWithDelivery'] as String);
     return Card(
@@ -260,17 +325,53 @@ class _FoodListState extends State<_FoodList> {
       margin: const EdgeInsets.only(top: 12),
       color: Theme.of(context).colorScheme.surfaceContainerLow,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
-        leading: Icon(menu ? Icons.dining_outlined : Icons.storefront_outlined),
-        title: Text(row['name'] as String),
-        subtitle: Text(
-          menu
-              ? "${dish['section']} · ${formatPrice(code, dish['price'] as String)}\n$total delivered"
-              : "${dish['name']} · from $total delivered",
-        ),
-        trailing: menu ? null : const Icon(Icons.chevron_right),
-        onTap: menu ? null : () => openMenu(row),
+      child: Column(
+        children: [
+          ListTile(
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 18,
+              vertical: 8,
+            ),
+            leading: Icon(
+              menu ? Icons.dining_outlined : Icons.storefront_outlined,
+            ),
+            title: Text(row['name'] as String),
+            subtitle: Text(
+              menu
+                  ? "${dish['section']} · ${formatPrice(code, dish['price'] as String)}\n$total delivered"
+                  : "${dish['name']} · from $total delivered",
+            ),
+            trailing: menu ? null : const Icon(Icons.chevron_right),
+            onTap: menu ? null : () => openMenu(row),
+          ),
+          if (menu)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 12, 6),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  if (quantity > 0) ...[
+                    IconButton(
+                      tooltip: "Remove one ${dish['name']}",
+                      onPressed: editable ? () => changeQuantity(id, -1) : null,
+                      icon: const Icon(Icons.remove_circle_outline),
+                    ),
+                    Text('$quantity'),
+                  ],
+                  IconButton(
+                    tooltip: "Add one ${dish['name']}",
+                    onPressed:
+                        editable &&
+                            quantity < 99 &&
+                            (quantity > 0 || quantities.length < 30)
+                        ? () => changeQuantity(id, 1)
+                        : null,
+                    icon: const Icon(Icons.add_circle_outline),
+                  ),
+                ],
+              ),
+            ),
+        ],
       ),
     );
   }

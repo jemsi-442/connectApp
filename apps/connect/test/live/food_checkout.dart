@@ -1,0 +1,115 @@
+import 'dart:convert';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:jaytrix_connect/account_api.dart';
+import 'package:jaytrix_connect/assets_api.dart' show newClientKey;
+import 'package:jaytrix_connect/main.dart';
+
+class _LiveApiBinding extends LiveTestWidgetsFlutterBinding {
+  @override
+  bool get overrideHttpClient => false;
+}
+
+void main() {
+  _LiveApiBinding();
+  testWidgets(
+    'buyer orders a dish and confirms its sandbox payment through the API',
+    (tester) async {
+      final run = newClientKey();
+      Future<String> member(String role) async {
+        final token = await authenticate(
+          '$role-$run@example.test',
+          'Test-$run!',
+          name: role,
+        );
+        await openProfile(token, name: role);
+        return token;
+      }
+
+      final seller = await member('seller');
+      final buyer = await member('buyer');
+      final store = '$apiOrigin/api/v1/me/food/restaurants/${newClientKey()}';
+      final headers = {
+        'Authorization': 'Bearer $seller',
+        'Content-Type': 'application/json',
+      };
+      Future<void> save(String uri, Map<String, dynamic> body) async {
+        final response = await http.put(
+          Uri.parse(uri),
+          headers: headers,
+          body: jsonEncode(body),
+        );
+        expect(response.statusCode, 200);
+      }
+
+      final area = 'Checkout $run';
+      await save(store, {
+        'name': 'Test kitchen',
+        'market': 'TZ',
+        'area': area,
+        'deliveryFee': '1250',
+        'open': true,
+      });
+      addTearDown(() async {
+        await http.delete(Uri.parse(store), headers: headers);
+      });
+      await save('$store/menu/${newClientKey()}', {
+        'name': 'Pilau',
+        'section': 'Lunch',
+        'description': 'Rice',
+        'price': '3000',
+        'available': true,
+      });
+      Future<void> tap(Finder target) async {
+        await tester.ensureVisible(target);
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> waitFor(Finder target) async {
+        final deadline = DateTime.now().add(const Duration(seconds: 15));
+        while (target.evaluate().isEmpty && DateTime.now().isBefore(deadline)) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        expect(target, findsOneWidget);
+      }
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: HomePage(name: 'Buyer', token: buyer),
+        ),
+      );
+      await tap(find.text('Food'));
+      await waitFor(find.text('Tanzania'));
+      await tap(find.text('Tanzania'));
+      await tester.enterText(find.byType(TextFormField), area);
+      await tap(find.byTooltip('Find restaurants'));
+      await waitFor(find.text('Test kitchen'));
+      await tap(find.text('Test kitchen'));
+      await waitFor(find.byTooltip('Add one Pilau'));
+      await tap(find.byTooltip('Add one Pilau'));
+      await tap(find.byTooltip('Add one Pilau'));
+      await tap(find.text('Review basket (2)'));
+      await waitFor(find.text('TZS 7,250'));
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Delivery address'),
+        'Garden Road',
+      );
+      await tap(find.text('Place order'));
+      await waitFor(find.text('Start sandbox payment'));
+      await tap(find.text('Start sandbox payment'));
+      await waitFor(find.text('Confirm sandbox payment'));
+      await tap(find.text('Confirm sandbox payment'));
+      await waitFor(find.text('Sandbox payment: CONFIRMED'));
+      final placed = await http.get(
+        Uri.parse('$apiOrigin/api/v1/me/food/orders'),
+        headers: {'Authorization': 'Bearer $buyer'},
+      );
+      final orders = jsonDecode(placed.body)['items'] as List;
+      expect(orders, hasLength(1));
+      expect(orders.single['total'], '7250');
+      expect(orders.single['status'], 'PLACED');
+    },
+  );
+}

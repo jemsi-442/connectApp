@@ -1,0 +1,320 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+
+import 'account_api.dart';
+import 'assets_api.dart' show Json, formatPrice, newClientKey;
+
+const foodPaymentSandbox = bool.fromEnvironment('FOOD_PAYMENT_SANDBOX');
+
+class FoodCheckoutAttempt {
+  final key = newClientKey();
+  Json? pendingBody;
+  Json? reviewedQuote;
+}
+
+class FoodCheckout extends StatefulWidget {
+  const FoodCheckout({
+    super.key,
+    required this.restaurantId,
+    required this.market,
+    required this.area,
+    required this.token,
+    required this.quantities,
+    required this.attempt,
+    required this.onPlaced,
+  });
+  final int restaurantId;
+  final String market, area, token;
+  final Map<int, int> quantities;
+  final FoodCheckoutAttempt attempt;
+  final VoidCallback onPlaced;
+
+  @override
+  State<FoodCheckout> createState() => _FoodCheckoutState();
+}
+
+class _FoodCheckoutState extends State<FoodCheckout> {
+  final address = TextEditingController();
+  final form = GlobalKey<FormState>();
+  Json? quote, order, payment;
+  String? message;
+  bool busy = false;
+
+  Json get basket => {
+    'market': widget.market,
+    'area': widget.area,
+    'items': [
+      for (final e in widget.quantities.entries)
+        {'itemId': e.key, 'quantity': e.value},
+    ],
+  };
+
+  @override
+  void initState() {
+    super.initState();
+    final body = widget.attempt.pendingBody;
+    if (body == null) {
+      run(loadQuote);
+    } else {
+      address.text = body['deliveryAddress'];
+      quote = widget.attempt.reviewedQuote;
+      message = 'Retry to retrieve your order confirmation.';
+    }
+  }
+
+  @override
+  void dispose() {
+    address.dispose();
+    super.dispose();
+  }
+
+  Future<void> run(Future<void> Function() task) async {
+    if (busy) return;
+    setState(() {
+      busy = true;
+      message = null;
+    });
+    try {
+      await task();
+    } catch (_) {
+      if (mounted) {
+        message = widget.attempt.pendingBody != null
+            ? 'Confirmation unavailable. Retry to check the same order.'
+            : 'Could not reach the service. Please try again.';
+      }
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<http.Response> put(String path, [Json? body]) => http
+      .put(
+        Uri.parse('$apiOrigin/api/v1/me/food/$path'),
+        headers: {
+          'Authorization': 'Bearer ${widget.token}',
+          if (body != null) 'Content-Type': 'application/json',
+        },
+        body: body == null ? null : jsonEncode(body),
+      )
+      .timeout(const Duration(seconds: 15));
+
+  void failure(http.Response response, Json data) {
+    if (data['code'] == 'BASKET_PRICE_CHANGED') {
+      quote = data['currentQuote'] as Json;
+      message =
+          'The price changed. Review the updated total before placing your order.';
+    } else if (data['code'] == 'DISHES_UNAVAILABLE') {
+      quote = data['availableItemsQuote'] as Json?;
+      message = quote == null
+          ? 'These dishes are unavailable. Return to the menu to change your basket.'
+          : 'Some dishes are unavailable. Review the remaining items before placing your order.';
+    } else {
+      message = response.statusCode == 401
+          ? 'Your session expired. Sign in again.'
+          : data['message'] is String
+          ? data['message']
+          : 'The request could not be completed.';
+    }
+  }
+
+  Future<void> loadQuote() async {
+    final response = await http
+        .post(
+          Uri.parse(
+            '$apiOrigin/api/v1/food/restaurants/${widget.restaurantId}/quote',
+          ),
+          headers: {'Content-Type': 'application/json'},
+          body: jsonEncode(basket),
+        )
+        .timeout(const Duration(seconds: 15));
+    if (!mounted) return;
+    final data = jsonDecode(utf8.decode(response.bodyBytes)) as Json;
+    if (response.statusCode == 200) {
+      quote = data;
+    } else {
+      failure(response, data);
+    }
+  }
+
+  Future<void> place() async {
+    final accepted = quote!;
+    final draft = widget.attempt;
+    final body = draft.pendingBody ??= {
+      'market': widget.market,
+      'area': widget.area,
+      'restaurantId': widget.restaurantId,
+      'deliveryAddress': address.text.trim(),
+      'currency': accepted['currency'],
+      'expectedTotal': accepted['total'],
+      'items': [
+        for (final line in accepted['items'])
+          {'itemId': line['itemId'], 'quantity': line['quantity']},
+      ],
+    };
+    draft.reviewedQuote = accepted;
+    final response = await put('orders/${draft.key}', body);
+    if (!mounted) return;
+    final data = jsonDecode(utf8.decode(response.bodyBytes)) as Json;
+    if (response.statusCode == 200) {
+      order = data;
+      draft.pendingBody = null;
+      widget.onPlaced();
+    } else {
+      if (response.statusCode >= 400 && response.statusCode < 500) {
+        draft.pendingBody = null;
+      }
+      failure(response, data);
+    }
+  }
+
+  Future<void> sandbox() async {
+    final path = "orders/${order!['id']}/sandbox-payment";
+    final suffix = payment == null ? '' : '/confirmation';
+    var response = await put('$path$suffix');
+    // If fulfilment closed the order, show the server's final simulation state.
+    if (suffix.isNotEmpty && response.statusCode == 409) {
+      response = await http
+          .get(
+            Uri.parse('$apiOrigin/api/v1/me/food/$path'),
+            headers: {'Authorization': 'Bearer ${widget.token}'},
+          )
+          .timeout(const Duration(seconds: 15));
+    }
+    if (!mounted) return;
+    final data = jsonDecode(utf8.decode(response.bodyBytes)) as Json;
+    if (response.statusCode == 200) {
+      payment = data;
+    } else if (response.statusCode == 404) {
+      message = 'Sandbox payment is unavailable for this order.';
+    } else {
+      failure(response, data);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final data = order ?? quote;
+    final currency = data?['currency'] as String?;
+    return PopScope(
+      canPop: !busy,
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(order == null ? 'Your basket' : 'Order receipt'),
+        ),
+        body: SafeArea(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 620),
+              child: ListView(
+                padding: const EdgeInsets.all(20),
+                children: [
+                  if (order != null)
+                    Text(
+                      "Order #${order!['id']} placed",
+                      style: Theme.of(context).textTheme.headlineSmall,
+                    ),
+                  if (data != null) ...[
+                    Card(
+                      child: Column(
+                        children: [
+                          for (final item in data['items'])
+                            ListTile(
+                              title: Text(item['name']),
+                              subtitle: Text(
+                                "${item['quantity']} × ${formatPrice(currency!, item['unitPrice'])}",
+                              ),
+                              trailing: Text(
+                                formatPrice(currency, item['lineTotal']),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    for (final entry in {
+                      'Subtotal': 'subtotal',
+                      'Delivery': 'deliveryFee',
+                      'Total': 'total',
+                    }.entries)
+                      ListTile(
+                        title: Text(entry.key),
+                        trailing: Text(
+                          formatPrice(currency!, data[entry.value]),
+                        ),
+                      ),
+                  ],
+                  if (quote != null && order == null) ...[
+                    Form(
+                      key: form,
+                      child: TextFormField(
+                        controller: address,
+                        maxLength: 400,
+                        readOnly: busy || widget.attempt.pendingBody != null,
+                        decoration: const InputDecoration(
+                          labelText: 'Delivery address',
+                          border: OutlineInputBorder(),
+                        ),
+                        validator: (v) => (v ?? '').trim().isEmpty
+                            ? 'Enter your delivery address.'
+                            : null,
+                      ),
+                    ),
+                  ],
+                  if (message != null)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      child: Semantics(liveRegion: true, child: Text(message!)),
+                    ),
+                  if (busy)
+                    const LinearProgressIndicator()
+                  else if (order == null && quote == null)
+                    OutlinedButton(
+                      onPressed: () => run(loadQuote),
+                      child: const Text('Retry quote'),
+                    )
+                  else if (order == null)
+                    FilledButton(
+                      onPressed: () {
+                        if (form.currentState!.validate()) {
+                          FocusScope.of(context).unfocus();
+                          run(place);
+                        }
+                      },
+                      child: Text(
+                        widget.attempt.pendingBody == null
+                            ? 'Place order'
+                            : 'Retry order',
+                      ),
+                    )
+                  else ...[
+                    ListTile(
+                      leading: const Icon(Icons.place_outlined),
+                      title: Text(order!['deliveryAddress']),
+                    ),
+                    if (foodPaymentSandbox && currency == 'TZS') ...[
+                      if (payment != null)
+                        ListTile(
+                          title: Text("Sandbox payment: ${payment!['status']}"),
+                          subtitle: SelectableText(payment!['reference']),
+                        ),
+                      if (payment == null || payment!['status'] == 'PENDING')
+                        FilledButton.tonal(
+                          onPressed: () => run(sandbox),
+                          child: Text(
+                            payment == null
+                                ? 'Start sandbox payment'
+                                : 'Confirm sandbox payment',
+                          ),
+                        ),
+                    ],
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

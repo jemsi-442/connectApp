@@ -26,7 +26,7 @@ flutter run -d chrome --web-hostname localhost --web-port 8080
 
 Choose **Create account**, enter a name, email and password, then **Sign in**. Home shows your profile name and links to the active markets. Signing out or restarting the client ends the in-memory session. Guests can choose **Browse assets by market** on the welcome screen, select an active market and open a published listing. Search by title or description, choose a category, or open **More filters** to narrow results by area and terms.
 
-From Home, choose **Food**, select a market and enter your delivery area to see open restaurants. Open a restaurant to see available dishes, unit prices and the cost of one dish with delivery.
+From Home, choose **Food**, select a market and enter your delivery area to see open restaurants. Open a restaurant, adjust dish quantities and choose **Review basket**. Review the quoted subtotal, delivery fee and total, enter a delivery address and place the order. If the price changes, review the revised total before submitting again.
 
 Signed-in members can open **My listings** from Home. Choose **New listing** to save a draft, or set visibility to **Published** to make it searchable. Choose **Add cover photo** to attach a JPEG, PNG or WebP image. On an existing listing you can change or remove its cover, edit the details, return it to draft or delete it.
 
@@ -393,7 +393,15 @@ To exercise payment after checkout, set `FOOD_PAYMENT_SANDBOX=true` in the root 
 | `PUT /me/food/orders/:id/sandbox-payment/confirmation` | Simulate successful payment for the pending reference |
 | `GET /me/food/orders/:id/sandbox-payment` | Retrieve the simulation status, reference, amount, currency and timestamps |
 
-Each order has one sandbox reference. Repeating either PUT returns the existing result, including after a lost response. Starting or confirming a new payment requires an active order. A pending simulation becomes `VOID` when the order is rejected or delivered. A premature confirmation returns HTTP 404, and confirming a void payment returns HTTP 409. The simulation records `mode: "sandbox"` separately from order fulfilment. Actual collection and provider verification require a payment provider integration.
+Each order has one sandbox reference. Repeating either PUT returns the existing result, including after a lost response. Starting or confirming a new payment requires an active order. A pending simulation becomes `VOID` when the order is rejected or delivered. A premature confirmation returns HTTP 404, and confirming a void payment returns HTTP 409. The simulation records `mode: "sandbox"` separately from order fulfilment. Actual collection and provider verification require a payment provider integration. To expose the simulator on the Flutter order receipt, run Flutter with `--dart-define=FOOD_PAYMENT_SANDBOX=true` against the enabled development API.
+
+With a disposable local API, seeded Tanzania market, Auth Emulator and the payment sandbox enabled, run the checkout UI test from `apps/connect`.
+
+```sh
+flutter test --dart-define=FOOD_PAYMENT_SANDBOX=true test/live/food_checkout.dart
+```
+
+The test creates a buyer, a seller and one sandbox order. Use `API_BASE_URL` and `AUTH_EMULATOR_URL` Dart defines when the services use different addresses.
 
 ## Food order conversations
 

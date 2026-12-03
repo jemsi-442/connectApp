@@ -143,7 +143,7 @@ Future<Listing> fetchListing(int id) async => Listing.fromJson(
   _read(await http.get(_uri('assets/$id')).timeout(_timeout)),
 );
 
-String newListingKey() {
+String newClientKey() {
   final random = Random.secure();
   final bytes = List.generate(16, (_) => random.nextInt(256));
   bytes[6] = (bytes[6] & 15) | 64;

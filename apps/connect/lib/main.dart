@@ -158,7 +158,7 @@ class HomePage extends StatelessWidget {
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute(
-                      builder: (_) => const MarketsPage(food: true),
+                      builder: (_) => MarketsPage(foodToken: token),
                     ),
                   ),
                 ),
@@ -195,8 +195,8 @@ class HomePage extends StatelessWidget {
 }
 
 class MarketsPage extends StatefulWidget {
-  const MarketsPage({super.key, this.food = false});
-  final bool food;
+  const MarketsPage({super.key, this.foodToken});
+  final String? foodToken;
   @override
   State<MarketsPage> createState() => _MarketsPageState();
 }
@@ -242,8 +242,11 @@ class _MarketsPageState extends State<MarketsPage> {
                       trailing: const Icon(Icons.chevron_right),
                       onTap: () => Navigator.of(context).push(
                         MaterialPageRoute(
-                          builder: (_) => widget.food
-                              ? FoodPage(market: market)
+                          builder: (_) => widget.foodToken != null
+                              ? FoodPage(
+                                  market: market,
+                                  token: widget.foodToken!,
+                                )
                               : AssetsPage.browse(market: market),
                         ),
                       ),

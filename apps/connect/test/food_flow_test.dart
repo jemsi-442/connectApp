@@ -4,68 +4,167 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:jaytrix_connect/main.dart';
+import 'package:jaytrix_connect/food_checkout.dart';
 
 void main() {
-  testWidgets('browse food by market and area, then open the restaurant menu', (
-    tester,
-  ) async {
-    final visits = <Uri>[];
-    await http.runWithClient(
-      () async {
-        await tester.pumpWidget(
-          const MaterialApp(
-            home: HomePage(name: 'Customer', token: 'test'),
-          ),
-        );
-        await tester.tap(find.text('Food'));
+  testWidgets(
+    'review a revised basket and retry the same order after a lost response',
+    (tester) async {
+      final visits = <Uri>[];
+      final checkoutPaths = <String>[];
+      final sent = <Map<String, dynamic>>[];
+      final quote = {
+        'restaurantId': 9,
+        'currency': 'TZS',
+        'subtotal': '6000.5',
+        'deliveryFee': '1250',
+        'total': '7250.5',
+        'items': [
+          {
+            'itemId': 42,
+            'name': 'Pilau',
+            'quantity': 2,
+            'unitPrice': '3000.25',
+            'lineTotal': '6000.5',
+          },
+        ],
+      };
+      final revised = {...quote, 'deliveryFee': '1500', 'total': '7500.5'};
+      Future<void> tap(Finder finder) async {
+        await tester.ensureVisible(finder);
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Tanzania'));
+        await tester.tap(finder);
         await tester.pumpAndSettle();
-        await tester.enterText(find.byType(TextFormField), '  Test area  ');
-        await tester.tap(find.byTooltip('Find restaurants'));
-        await tester.pumpAndSettle();
-        expect(find.text('Restaurants serving Test area'), findsOneWidget);
-        await tester.tap(find.text('Lunch Kitchen'));
-        await tester.pumpAndSettle();
-        expect(find.text('Pilau'), findsOneWidget);
-        expect(find.textContaining('TZS 4,250.25 delivered'), findsOneWidget);
-        expect(visits.last.path, '/api/v1/food/restaurants/9/menu');
-        for (final uri in visits.skip(1)) {
-          expect(uri.queryParameters, {'market': 'TZ', 'area': 'Test area'});
-        }
-      },
-      () => MockClient((request) async {
-        visits.add(request.url);
-        final dish = {
-          'name': 'Pilau',
-          'price': '3000.25',
-          'totalWithDelivery': '4250.25',
-          'section': 'Lunch',
-        };
-        final Object result = switch (request.url.path) {
-          '/api/v1/markets' => [
-            {'countryCode': 'TZ', 'name': 'Tanzania', 'currency': 'TZS'},
-          ],
-          '/api/v1/food/restaurants' => {
-            'items': [
-              {
-                'id': 9,
-                'name': 'Lunch Kitchen',
-                'currency': 'TZS',
-                'matchingDish': dish,
-              },
+      }
+
+      await http.runWithClient(
+        () async {
+          await tester.pumpWidget(
+            const MaterialApp(
+              home: HomePage(name: 'Customer', token: 'test'),
+            ),
+          );
+          await tester.tap(find.text('Food'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Tanzania'));
+          await tester.pumpAndSettle();
+          await tester.enterText(find.byType(TextFormField), '  Test area  ');
+          await tester.tap(find.byTooltip('Find restaurants'));
+          await tester.pumpAndSettle();
+          expect(find.text('Restaurants serving Test area'), findsOneWidget);
+          await tester.tap(find.text('Lunch Kitchen'));
+          await tester.pumpAndSettle();
+          expect(find.text('Pilau'), findsOneWidget);
+          expect(find.textContaining('TZS 4,250.25 delivered'), findsOneWidget);
+          expect(visits.last.path, '/api/v1/food/restaurants/9/menu');
+          for (final uri in visits.skip(1)) {
+            expect(uri.queryParameters, {'market': 'TZ', 'area': 'Test area'});
+          }
+          await tap(find.byTooltip('Add one Pilau'));
+          await tap(find.byTooltip('Add one Pilau'));
+          await tap(find.text('Review basket (2)'));
+          expect(find.text('TZS 7,250.5'), findsOneWidget);
+          await tester.enterText(
+            find.widgetWithText(TextFormField, 'Delivery address'),
+            'Garden Road',
+          );
+          await tap(find.text('Place order'));
+          expect(find.textContaining('The price changed'), findsOneWidget);
+          expect(find.text('TZS 7,500.5'), findsOneWidget);
+          await tap(find.text('Place order'));
+          await tap(find.text('Retry order'));
+          expect(checkoutPaths.toSet().length, 1);
+          expect(sent[1], sent[2]);
+          expect(sent.map((body) => body['expectedTotal']), [
+            '7250.5',
+            '7500.5',
+            '7500.5',
+          ]);
+          expect(find.text('Order #18 placed'), findsOneWidget);
+          if (foodPaymentSandbox) {
+            await tap(find.text('Start sandbox payment'));
+            await tap(find.text('Confirm sandbox payment'));
+            expect(find.text('Sandbox payment: CONFIRMED'), findsOneWidget);
+          } else {
+            expect(find.text('Start sandbox payment'), findsNothing);
+          }
+        },
+        () => MockClient((request) async {
+          visits.add(request.url);
+          final path = request.url.path;
+          if (path.endsWith('/quote')) {
+            expect(jsonDecode(request.body)['items'], [
+              {'itemId': 42, 'quantity': 2},
+            ]);
+            return http.Response(jsonEncode(quote), 200);
+          }
+          if (path.contains('/me/food/orders/')) {
+            expect(request.headers['Authorization'], 'Bearer test');
+            expect(request.method, 'PUT');
+            if (path.contains('/sandbox-payment')) {
+              return http.Response(
+                jsonEncode({
+                  'status': path.endsWith('/confirmation')
+                      ? 'CONFIRMED'
+                      : 'PENDING',
+                  'reference': 'sandbox-ref',
+                }),
+                200,
+              );
+            }
+            checkoutPaths.add(path);
+            sent.add(jsonDecode(request.body));
+            if (sent.length == 1) {
+              return http.Response(
+                jsonEncode({
+                  'code': 'BASKET_PRICE_CHANGED',
+                  'currentQuote': revised,
+                }),
+                409,
+              );
+            }
+            if (sent.length == 2) throw http.ClientException('Connection lost');
+            return http.Response(
+              jsonEncode({
+                ...revised,
+                'id': 18,
+                'deliveryAddress': 'Garden Road',
+              }),
+              200,
+            );
+          }
+          final dish = {
+            'id': 42,
+            'name': 'Pilau',
+            'price': '3000.25',
+            'totalWithDelivery': '4250.25',
+            'section': 'Lunch',
+          };
+          final Object result = switch (request.url.path) {
+            '/api/v1/markets' => [
+              {'countryCode': 'TZ', 'name': 'Tanzania', 'currency': 'TZS'},
             ],
-            'nextCursor': null,
-          },
-          '/api/v1/food/restaurants/9/menu' => {
-            'restaurant': {'currency': 'TZS'},
-            'items': [dish],
-            'nextCursor': null,
-          },
-          _ => throw StateError(request.url.toString()),
-        };
-        return http.Response(jsonEncode(result), 200);
-      }),
-    );
-  });
+            '/api/v1/food/restaurants' => {
+              'items': [
+                {
+                  'id': 9,
+                  'name': 'Lunch Kitchen',
+                  'currency': 'TZS',
+                  'matchingDish': dish,
+                },
+              ],
+              'nextCursor': null,
+            },
+            '/api/v1/food/restaurants/9/menu' => {
+              'restaurant': {'currency': 'TZS'},
+              'items': [dish],
+              'nextCursor': null,
+            },
+            _ => throw StateError(request.url.toString()),
+          };
+          return http.Response(jsonEncode(result), 200);
+        }),
+      );
+    },
+  );
 }

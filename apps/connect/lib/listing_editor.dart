@@ -16,7 +16,7 @@ class ListingEditor extends StatefulWidget {
 
 class _ListingEditorState extends State<ListingEditor> {
   final form = GlobalKey<FormState>();
-  late final key = widget.listing?.key ?? newListingKey();
+  late final key = widget.listing?.key ?? newClientKey();
   late final title = TextEditingController(text: widget.listing?.title);
   late final area = TextEditingController(text: widget.listing?.area);
   late final price = TextEditingController(text: widget.listing?.price);
