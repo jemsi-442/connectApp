@@ -107,14 +107,16 @@ class Listing {
     ownerView ? 'me/assets/$key/cover/$coverId' : 'assets/$id/cover/$coverId',
   ).toString();
 
-  String get formattedPrice {
-    final parts = price.split('.');
-    final whole = parts.first.replaceAllMapped(
-      RegExp(r'\B(?=(\d{3})+(?!\d))'),
-      (_) => ',',
-    );
-    return '$currency ${[whole, ...parts.skip(1)].join('.')}';
-  }
+  String get formattedPrice => formatPrice(currency, price);
+}
+
+String formatPrice(String currency, String price) {
+  final parts = price.split('.');
+  final whole = parts.first.replaceAllMapped(
+    RegExp(r'\B(?=(\d{3})+(?!\d))'),
+    (_) => ',',
+  );
+  return '$currency ${[whole, ...parts.skip(1)].join('.')}';
 }
 
 Future<({List<Listing> items, int? next})> fetchListings({

@@ -1,4 +1,5 @@
 import 'assets_page.dart';
+import 'food_page.dart';
 import 'assets_api.dart';
 import 'account_page.dart';
 import 'package:flutter/material.dart';
@@ -151,6 +152,19 @@ class HomePage extends StatelessWidget {
               const SizedBox(height: 24),
               Card(
                 child: ListTile(
+                  leading: const Icon(Icons.restaurant_outlined),
+                  title: const Text('Food'),
+                  subtitle: const Text('Browse restaurants and menus'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => const MarketsPage(food: true),
+                    ),
+                  ),
+                ),
+              ),
+              Card(
+                child: ListTile(
                   leading: const Icon(Icons.public),
                   title: const Text('Browse assets'),
                   subtitle: const Text('Homes, rooms, land and cars'),
@@ -181,7 +195,8 @@ class HomePage extends StatelessWidget {
 }
 
 class MarketsPage extends StatefulWidget {
-  const MarketsPage({super.key});
+  const MarketsPage({super.key, this.food = false});
+  final bool food;
   @override
   State<MarketsPage> createState() => _MarketsPageState();
 }
@@ -227,7 +242,9 @@ class _MarketsPageState extends State<MarketsPage> {
                       trailing: const Icon(Icons.chevron_right),
                       onTap: () => Navigator.of(context).push(
                         MaterialPageRoute(
-                          builder: (_) => AssetsPage.browse(market: market),
+                          builder: (_) => widget.food
+                              ? FoodPage(market: market)
+                              : AssetsPage.browse(market: market),
                         ),
                       ),
                     ),
