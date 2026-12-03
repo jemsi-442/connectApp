@@ -189,11 +189,22 @@ model FoodOrder {
   items           FoodOrderItem[]
   events          FoodOrderEvent[]
   messages        FoodMessage[]
+  sandboxPayment  FoodSandboxPayment?
 
   @@unique([buyerUid, clientKey])
   @@index([buyerUid, id])
   @@index([merchantUid, id])
   @@map("food_orders")
+}
+
+model FoodSandboxPayment {
+  orderId     Int       @id @map("order_id")
+  order       FoodOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  reference   String    @unique @db.Uuid
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  confirmedAt DateTime? @map("confirmed_at") @db.Timestamptz(3)
+
+  @@map("food_sandbox_payments")
 }
 
 model FoodMessage {

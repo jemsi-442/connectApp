@@ -11,6 +11,8 @@ permissions:
 jobs:
   api:
     name: API integration tests
+    env:
+      FOOD_PAYMENT_SANDBOX: 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:

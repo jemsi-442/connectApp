@@ -22,6 +22,7 @@ import { FoodController, MyRestaurantsController } from './food/controllers';
 import { FoodConversationsController } from './food/conversations';
 import { FoodOrdersController } from './food/order-controller';
 import { FoodOrders } from './food/orders';
+import { SandboxPaymentsController } from './food/sandbox-payments';
 import { FoodCatalog } from './food/catalog';
 import { AssetMessages } from './assets/messages';
 import { AssetMessageController } from './assets/message-controller';
@@ -50,7 +51,9 @@ class MarketsController {
 
 @Module({
   controllers: [AssetMessageController, MessageInboxController, DirectMessageController, FriendsDiscoveryController, MyFriendsProfileController, MemberSafetyController, ModerationController, NotificationsController, HealthController, MarketsController, ProfilesController, AssetsController, MyAssetsController, SavedAssetsController, FoodController, MyRestaurantsController, FoodOrdersController, FoodConversationsController,
-    ProvidersController, MemberServicesController, ServiceConversationsController, ServiceVisitsController],
+    ProvidersController, MemberServicesController, ServiceConversationsController, ServiceVisitsController,
+    ...(process.env.FOOD_PAYMENT_SANDBOX === 'true' && process.env.FIREBASE_AUTH_EMULATOR_HOST && process.env.NODE_ENV !== 'production'
+      ? [SandboxPaymentsController] : [])],
   providers: [AssetMessages, DirectMessages, Friends, Database, Identity, Listings, Covers, MemberGuard, ModeratorGuard, FoodCatalog, FoodOrders, ServiceProviders, ServiceRequests, ServiceReviews],
 })
 class AppModule {}

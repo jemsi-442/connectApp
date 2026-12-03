@@ -381,6 +381,18 @@ The kitchen queue lists tickets in ascending order ID, with optional `restaurant
 
 The deliveries list shows the owner's `OUT_FOR_DELIVERY` orders in dispatch event order, earliest first. Each row includes the order ID, restaurant, area and UTC `dispatchedAt` time from tracking. Open the incoming receipt by order ID for the delivery address. Use `restaurantId` to select one restaurant and `limit` to set the page size (1–50, default 20). Pass the returned `nextCursor` as `after` with the same restaurant filter. Marking an order `DELIVERED` removes it from this list.
 
+### TZS sandbox payment
+
+To exercise payment after checkout, set `FOOD_PAYMENT_SANDBOX=true` in the root `.env` and recreate the API service. The routes run in development with the Firebase Auth Emulator and use a local simulator. All three calls use the buyer's bearer token and the numeric ID on the order receipt. Send an empty body for each PUT.
+
+| Method and path relative to `/api/v1` | Result |
+|---|---|
+| `PUT /me/food/orders/:id/sandbox-payment` | Start a pending simulation at the stored checkout total in TZS |
+| `PUT /me/food/orders/:id/sandbox-payment/confirmation` | Simulate successful payment for the pending reference |
+| `GET /me/food/orders/:id/sandbox-payment` | Retrieve the simulation status, reference, amount, currency and timestamps |
+
+Each order has one sandbox reference. Repeating either PUT returns the existing result, including after a lost response. Starting or confirming a new payment requires an active order. A pending simulation becomes `VOID` when the order is rejected or delivered. A premature confirmation returns HTTP 404, and confirming a void payment returns HTTP 409. The simulation records `mode: "sandbox"` separately from order fulfilment. Actual collection and provider verification require a payment provider integration.
+
 ## Food order conversations
 
 The buyer and the restaurant owner can open a private conversation from the order receipt using its numeric order ID. Each order has its own history and appears in the shared Messages inbox after the first message. The restaurant name comes from the receipt, so a later rename or catalog removal preserves the original context. An order placed by the restaurant owner has no second participant and its chat routes return HTTP 404.
