@@ -120,7 +120,8 @@ class _ServiceRequestsPageState extends State<ServiceRequestsPage> {
   Future<void> open(Json row) async {
     await Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => _VisitPage(token: widget.token, summary: row),
+        builder: (_) =>
+            _VisitPage(token: widget.token, requestId: row['id'], summary: row),
       ),
     );
     if (mounted) await load();
@@ -208,18 +209,56 @@ class _ServiceRequestsPageState extends State<ServiceRequestsPage> {
   );
 }
 
+class _ViewRequestButton extends StatelessWidget {
+  const _ViewRequestButton({
+    required this.token,
+    required this.requestId,
+    required this.role,
+  });
+  final String token, role;
+  final int requestId;
+
+  @override
+  Widget build(BuildContext context) => TextButton(
+    onPressed: () => Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => _VisitPage(
+          token: token,
+          requestId: requestId,
+          receiptPath: role == 'PROVIDER'
+              ? 'incoming-requests/$requestId'
+              : 'requests/$requestId',
+        ),
+      ),
+    ),
+    child: const Text('View request'),
+  );
+}
+
 class _VisitPage extends StatefulWidget {
-  const _VisitPage({required this.token, required this.summary});
+  const _VisitPage({
+    required this.token,
+    required this.requestId,
+    this.summary,
+    this.receiptPath,
+  }) : assert(summary != null || receiptPath != null);
+  final int requestId;
+  final String? receiptPath;
   final String token;
-  final Json summary;
+  final Json? summary;
   @override
   State<_VisitPage> createState() => _VisitPageState();
 }
 
 class _VisitPageState extends State<_VisitPage> {
-  String get path => "conversations/${widget.summary['id']}";
+  late Json? summary = widget.summary;
+  String get path => 'conversations/${widget.requestId}';
   late Future<Json> thread = fetch();
-  Future<Json> fetch() => _service(widget.token, path, query: {'limit': '1'});
+  Future<Json> fetch() async {
+    summary ??= await _service(widget.token, widget.receiptPath!);
+    return _service(widget.token, path, query: {'limit': '1'});
+  }
+
   bool writing = false;
   String? notice;
   Json? reportDraft;
@@ -259,9 +298,7 @@ class _VisitPageState extends State<_VisitPage> {
         builder: (_) => _VisitEditor(
           initialZone:
               latest?['timeZone'] ??
-              (widget.summary['marketCode'] == 'TZ'
-                  ? 'Africa/Dar_es_Salaam'
-                  : 'UTC'),
+              (summary!['marketCode'] == 'TZ' ? 'Africa/Dar_es_Salaam' : 'UTC'),
           fixedZone: latest != null,
         ),
       ),
@@ -282,7 +319,7 @@ class _VisitPageState extends State<_VisitPage> {
     );
     if (!mounted || body == null) return;
     reportDraft = body;
-    final id = widget.summary['id'];
+    final id = widget.requestId;
     await write(
       review ? 'requests/$id/review' : 'incoming-requests/$id/completion',
       body,
@@ -298,7 +335,7 @@ class _VisitPageState extends State<_VisitPage> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: Text("Request #${widget.summary['id']}"),
+      title: Text("Request #${widget.requestId}"),
       actions: [
         IconButton(
           tooltip: 'Refresh visit',
@@ -351,9 +388,9 @@ class _VisitPageState extends State<_VisitPage> {
                   Text(job['description']),
                   const SizedBox(height: 12),
                   Text("${job['providerName']} · ${job['serviceName']}"),
-                  Text(widget.summary['area']),
+                  Text(summary!['area']),
                   Text(
-                    "Starting price · ${formatPrice(widget.summary['currency'], widget.summary['startingPrice'])}",
+                    "Starting price · ${formatPrice(summary!['currency'], summary!['startingPrice'])}",
                   ),
                   if (job['preferredTime'] != null)
                     Text("Preferred time · ${job['preferredTime']}"),

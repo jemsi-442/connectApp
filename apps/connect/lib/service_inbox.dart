@@ -92,6 +92,7 @@ class _ServiceInboxPageState extends State<ServiceInboxPage> {
             ? _ServiceMessageContext(
                 token: widget.token,
                 path: path,
+                linkedRequestId: thread['requestId'],
                 title: title,
                 anchor: firstUnread,
                 resumeUnread: true,
@@ -100,6 +101,7 @@ class _ServiceInboxPageState extends State<ServiceInboxPage> {
                 token: widget.token,
                 matchingText: thread['matchedMessageId'] == null ? null : query,
                 path: path,
+                linkedRequestId: thread['requestId'],
                 title: title,
               ),
       ),

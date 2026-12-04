@@ -6,9 +6,11 @@ class _ServiceConversation extends StatefulWidget {
     required this.path,
     required this.title,
     this.matchingText,
+    this.linkedRequestId,
   });
   final String token, path, title;
   final String? matchingText;
+  final int? linkedRequestId;
 
   @override
   State<_ServiceConversation> createState() => _ServiceConversationState();
@@ -160,6 +162,7 @@ class _ServiceConversationState extends State<_ServiceConversation> {
           path: widget.path,
           title: widget.title,
           anchor: id,
+          linkedRequestId: widget.linkedRequestId,
         ),
       ),
     );
@@ -170,6 +173,12 @@ class _ServiceConversationState extends State<_ServiceConversation> {
     appBar: AppBar(
       title: Text(matchingText == null ? 'Messages' : 'Matching messages'),
       actions: [
+        if (ready && widget.linkedRequestId != null)
+          _ViewRequestButton(
+            token: widget.token,
+            requestId: widget.linkedRequestId!,
+            role: role,
+          ),
         IconButton(
           tooltip: 'Refresh messages',
           onPressed: busy ? null : () => load(),

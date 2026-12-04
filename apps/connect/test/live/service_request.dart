@@ -242,6 +242,13 @@ void main() {
         ),
         findsOneWidget,
       );
+      await tap('View request');
+      expect(find.textContaining('Please clear the sink.'), findsOneWidget);
+      await tap('Confirm visit');
+      expect(find.text('Visit confirmed'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.text('First unread message'), findsOneWidget);
       await tester.pageBack();
       await tester.pumpAndSettle();
       expect(find.text('1 unread'), findsOneWidget);
@@ -286,10 +293,6 @@ void main() {
       expect(find.text('No archived service conversations.'), findsOneWidget);
       await tap('All conversations');
       expect(find.text('The kitchen tap.'), findsOneWidget);
-      await openRequests(customer, provider: false);
-      expect(find.textContaining('Please clear the sink.'), findsOneWidget);
-      await tap('Confirm visit');
-      expect(find.text('Visit confirmed'), findsOneWidget);
       await openRequests(owner, provider: true);
       expect(find.text('Visit confirmed'), findsOneWidget);
       expect(find.text('Suggest another time'), findsNothing);

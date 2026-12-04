@@ -125,4 +125,98 @@ void main() {
       );
     },
   );
+  testWidgets(
+    'provider opens the linked request after a receipt retry and returns to the draft reply',
+    (tester) async {
+      var receiptReads = 0;
+      const receipt = {
+        'id': 31,
+        'marketCode': 'TZ',
+        'area': 'Central',
+        'currency': 'TZS',
+        'startingPrice': '6500',
+      };
+      const job = {
+        'id': 31,
+        'title': 'Inspect kitchen tap',
+        'description': 'Please find the leak.',
+        'providerName': 'Pipe Shop',
+        'serviceName': 'Inspection',
+        'status': 'RECEIVED',
+        'visitProposals': [],
+      };
+      await http.runWithClient(
+        () async {
+          await tester.pumpWidget(
+            const MaterialApp(home: ServiceInboxPage(token: 'provider')),
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Customer Jules'));
+          await tester.pumpAndSettle();
+          final field = find.widgetWithText(TextField, 'Message');
+          await tester.enterText(field, 'I can visit on Friday.');
+          await tester.tap(find.text('View request'));
+          await tester.pumpAndSettle();
+          expect(find.text('Request temporarily unavailable.'), findsOneWidget);
+          await tester.tap(find.text('Try again'));
+          await tester.pumpAndSettle();
+          expect(find.text('Request #31'), findsOneWidget);
+          expect(find.text('Inspect kitchen tap'), findsOneWidget);
+          expect(find.text('Starting price · TZS 6,500'), findsOneWidget);
+          expect(find.text('Propose a visit'), findsOneWidget);
+          await tester.pageBack();
+          await tester.pumpAndSettle();
+          expect(
+            tester.widget<TextField>(field).controller!.text,
+            'I can visit on Friday.',
+          );
+          expect(receiptReads, 2);
+        },
+        () => MockClient((req) async {
+          expect(req.headers['Authorization'], 'Bearer provider');
+          expect(req.method, 'GET');
+          if (req.url.path.endsWith('/me/messages')) {
+            return http.Response(
+              jsonEncode({
+                'items': [
+                  {
+                    'requestId': 31,
+                    'serviceName': 'Inspection',
+                    'member': {'displayName': 'Customer Jules'},
+                    'latestMessage': {
+                      'id': 91,
+                      'sentByMe': true,
+                      'text': 'Checking the schedule.',
+                    },
+                    'unreadCount': 0,
+                  },
+                ],
+                'nextCursor': null,
+              }),
+              200,
+            );
+          }
+          if (req.url.path.endsWith('/incoming-requests/31')) {
+            if (++receiptReads == 1) {
+              return http.Response(
+                '{"message":"Request temporarily unavailable."}',
+                503,
+              );
+            }
+            return http.Response(jsonEncode(receipt), 200);
+          }
+          expect(req.url.path, '/api/v1/me/services/conversations/31');
+          return http.Response(
+            jsonEncode({
+              'request': job,
+              'viewerRole': 'PROVIDER',
+              'items': [],
+              'nextCursor': null,
+            }),
+            200,
+          );
+        }),
+      );
+    },
+  );
 }

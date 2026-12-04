@@ -9,10 +9,12 @@ class _ServiceMessageContext extends StatefulWidget {
     required this.title,
     required this.anchor,
     this.resumeUnread = false,
+    this.linkedRequestId,
   });
 
   final String token, path, title;
   final int anchor;
+  final int? linkedRequestId;
   final bool resumeUnread;
 
   @override
@@ -152,6 +154,16 @@ class _ServiceMessageContextState extends State<_ServiceMessageContext> {
         title: Text(
           widget.resumeUnread ? 'Unread messages' : 'Message context',
         ),
+        actions: [
+          if (!savingProgress &&
+              following.isNotEmpty &&
+              widget.linkedRequestId != null)
+            _ViewRequestButton(
+              token: widget.token,
+              requestId: widget.linkedRequestId!,
+              role: role,
+            ),
+        ],
       ),
       body: SafeArea(
         child: Center(
