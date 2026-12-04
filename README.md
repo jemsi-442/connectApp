@@ -32,6 +32,8 @@ From **My restaurants**, add a restaurant, choose its market, enter its delivery
 
 Restaurant owners can open **Restaurant orders** from Home. Select an order to review its dishes, quantities, total and delivery address. Accept or decline a new order, then update accepted orders through preparation, dispatch and delivery. Open **Kitchen queue** to see confirmed and preparing orders, oldest order first, with the dishes and quantities on each ticket. Dispatched orders move to **Deliveries**, which shows the delivery area and dispatch time, earliest dispatch first. Open an order for its street address and choose **Mark as delivered** after handoff. Completed deliveries remain in **All orders**. Customers see these changes when they refresh order tracking.
 
+From Home, open **Services**, choose a market, enter a service area and optionally select a category. Open a provider to see coverage and starting prices. Choose a service, describe the job and select **Send request** to receive a request number. Preferred time and budget are optional.
+
 Signed-in members can open **My listings** from Home. Choose **New listing** to save a draft, or set visibility to **Published** to make it searchable. Choose **Add cover photo** to attach a JPEG, PNG or WebP image. On an existing listing you can change or remove its cover, edit the details, return it to draft or delete it.
 
 | Development service | Address |

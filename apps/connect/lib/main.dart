@@ -1,5 +1,6 @@
 import 'assets_page.dart';
 import 'food_page.dart';
+import 'services_page.dart';
 import 'food_orders_page.dart';
 import 'restaurant_catalog.dart';
 import 'assets_api.dart';
@@ -160,7 +161,10 @@ class HomePage extends StatelessWidget {
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute(
-                      builder: (_) => MarketsPage(foodToken: token),
+                      builder: (_) => MarketsPage(
+                        openMarket: (market) =>
+                            FoodPage(market: market, token: token),
+                      ),
                     ),
                   ),
                 ),
@@ -225,6 +229,22 @@ class HomePage extends StatelessWidget {
                   ),
                 ),
               ),
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.home_repair_service_outlined),
+                  title: const Text('Services'),
+                  subtitle: const Text('Find a service provider'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => MarketsPage(
+                        openMarket: (market) =>
+                            ServicesPage(market: market, token: token),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             ],
           ),
         ),
@@ -234,8 +254,8 @@ class HomePage extends StatelessWidget {
 }
 
 class MarketsPage extends StatefulWidget {
-  const MarketsPage({super.key, this.foodToken});
-  final String? foodToken;
+  const MarketsPage({super.key, this.openMarket});
+  final Widget Function(Market)? openMarket;
   @override
   State<MarketsPage> createState() => _MarketsPageState();
 }
@@ -261,7 +281,9 @@ class _MarketsPageState extends State<MarketsPage> {
                 children: [
                   const Text('Could not load available markets.'),
                   TextButton(
-                    onPressed: () => setState(() => markets = fetchMarkets()),
+                    onPressed: () => setState(() {
+                      markets = fetchMarkets();
+                    }),
                     child: const Text('Try again'),
                   ),
                 ],
@@ -281,12 +303,9 @@ class _MarketsPageState extends State<MarketsPage> {
                       trailing: const Icon(Icons.chevron_right),
                       onTap: () => Navigator.of(context).push(
                         MaterialPageRoute(
-                          builder: (_) => widget.foodToken != null
-                              ? FoodPage(
-                                  market: market,
-                                  token: widget.foodToken!,
-                                )
-                              : AssetsPage.browse(market: market),
+                          builder: (_) =>
+                              widget.openMarket?.call(market) ??
+                              AssetsPage.browse(market: market),
                         ),
                       ),
                     ),
