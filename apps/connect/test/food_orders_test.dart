@@ -24,6 +24,9 @@ void main() {
         await tester.tap(find.text('Kitchen 1'));
         await tester.pumpAndSettle();
         expect(find.text('Out for delivery'), findsOneWidget);
+        await tester.tap(find.byTooltip('Refresh tracking'));
+        await tester.pumpAndSettle();
+        expect(find.text('Out for delivery'), findsOneWidget);
         await tester.pageBack();
         await tester.pumpAndSettle();
         expect(find.text('Kitchen 2'), findsOneWidget);

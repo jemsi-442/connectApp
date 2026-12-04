@@ -180,7 +180,12 @@ class _FoodTrackingPageState extends State<FoodTrackingPage> {
     return data;
   }
 
-  void refresh() => setState(() => tracking = fetch());
+  void refresh() {
+    final updated = fetch();
+    setState(() {
+      tracking = updated;
+    });
+  }
 
   String time(String value) {
     final date = DateTime.parse(value).toLocal();
