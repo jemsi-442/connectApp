@@ -75,15 +75,81 @@ class _ConversationPageState extends State<_ConversationPage> {
   bool ready = false, busy = false, retryOlder = false;
   String? loadError, sendError, readError;
   ({String key, String text})? pending;
+  Timer? updates;
+  late final AppLifecycleListener lifecycle;
+  bool currentRoute = false, checking = false, updateFailed = false;
+  int revision = 0;
 
   @override
   void initState() {
     super.initState();
+    lifecycle = AppLifecycleListener(onStateChange: (_) => scheduleUpdates());
     load();
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    currentRoute = ModalRoute.isCurrentOf(context) ?? false;
+    scheduleUpdates();
+  }
+
+  bool get foreground {
+    final state = WidgetsBinding.instance.lifecycleState;
+    return state == null || state == AppLifecycleState.resumed;
+  }
+
+  void scheduleUpdates() {
+    if (!currentRoute || matchingText != null || !foreground) {
+      if (updates != null) revision++;
+      updates?.cancel();
+      updates = null;
+      return;
+    }
+    updates ??= Timer.periodic(
+      const Duration(seconds: 5),
+      (_) => checkForReplies(),
+    );
+  }
+
+  bool get atLatest =>
+      !scroll.hasClients ||
+      (!scroll.position.isScrollingNotifier.value &&
+          scroll.offset <= scroll.position.minScrollExtent + 1);
+
+  Future<void> checkForReplies() async {
+    if (!ready || busy || checking || !atLatest) return;
+    final request = revision;
+    checking = true;
+    try {
+      final newest = messages.firstOrNull?['id'] ?? 0;
+      final data = await _memberRequest(
+        widget.token,
+        widget.path,
+        query: {'after': newest.toString()},
+      );
+      if (!mounted || request != revision || !atLatest) return;
+      final page = (data['items'] as List).cast<Json>();
+      if (page.isNotEmpty || updateFailed) {
+        setState(() {
+          messages.insertAll(0, page.reversed);
+          updateFailed = false;
+        });
+      }
+      await acknowledge();
+    } catch (_) {
+      if (mounted && request == revision && !updateFailed) {
+        setState(() => updateFailed = true);
+      }
+    } finally {
+      checking = false;
+    }
+  }
+
+  @override
   void dispose() {
+    updates?.cancel();
+    lifecycle.dispose();
     composer.dispose();
     scroll.dispose();
     super.dispose();
@@ -96,12 +162,16 @@ class _ConversationPageState extends State<_ConversationPage> {
     final id = lastIncoming?['id'] as int?;
     if (id == null ||
         id <= markedThrough ||
+        !foreground ||
         ModalRoute.of(context)?.isCurrent != true) {
       return;
     }
     try {
       await _memberRequest(widget.token, '${widget.path}/read/$id', body: {});
-      if (mounted) markedThrough = id;
+      if (mounted && id > markedThrough) {
+        markedThrough = id;
+        if (readError != null) setState(() => readError = null);
+      }
     } catch (_) {
       if (mounted) {
         setState(
@@ -114,9 +184,11 @@ class _ConversationPageState extends State<_ConversationPage> {
 
   Future<void> load({bool older = false}) async {
     if (busy) return;
+    revision++;
     setState(() {
       busy = true;
       loadError = null;
+      updateFailed = false;
       readError = null;
       retryOlder = older;
     });
@@ -169,6 +241,7 @@ class _ConversationPageState extends State<_ConversationPage> {
       return;
     }
     if (pending?.text != text) pending = (key: newClientKey(), text: text);
+    revision++;
     setState(() {
       busy = true;
       sendError = null;
@@ -268,6 +341,8 @@ class _ConversationPageState extends State<_ConversationPage> {
                   ],
                 ),
               if (readError != null) Text(readError!),
+              if (updateFailed)
+                const Text('Could not check for new messages. Retrying…'),
               Expanded(
                 child: messages.isEmpty
                     ? Center(
@@ -321,6 +396,7 @@ class _ConversationPageState extends State<_ConversationPage> {
                               olderCursor = null;
                               ready = false;
                             });
+                            scheduleUpdates();
                             load();
                           },
                     child: const Text('Open full conversation'),

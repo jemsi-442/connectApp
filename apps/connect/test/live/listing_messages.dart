@@ -1,5 +1,8 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:jaytrix_connect/account_api.dart';
 import 'package:jaytrix_connect/assets_api.dart';
 import 'package:jaytrix_connect/main.dart';
@@ -106,6 +109,32 @@ void main() {
     await wait(find.text(reply));
     expect(find.text(inquiry), findsOneWidget);
     expect(find.textContaining('Seller ·'), findsOneWidget);
+    const followup = 'Please use the garden entrance.';
+    await tester.enterText(field, 'I can come at ten.');
+    final headers = {
+      'Authorization': 'Bearer ${seller.token}',
+      'Content-Type': 'application/json',
+    };
+    final inbox = await http.get(
+      Uri.parse('$apiOrigin/api/v1/me/messages?kind=ASSET'),
+      headers: headers,
+    );
+    expect(inbox.statusCode, 200);
+    final threadId =
+        (jsonDecode(inbox.body)['items'] as List).single['conversationId'];
+    final sent = await http.put(
+      Uri.parse(
+        '$apiOrigin/api/v1/me/assets/conversations/$threadId/messages/${newClientKey()}',
+      ),
+      headers: headers,
+      body: jsonEncode({'text': followup}),
+    );
+    expect(sent.statusCode, 200);
+    await wait(find.text(followup));
+    expect(
+      tester.widget<TextField>(field).controller!.text,
+      'I can come at ten.',
+    );
 
     final secondBuyer = await member('Sam');
     await home(secondBuyer);

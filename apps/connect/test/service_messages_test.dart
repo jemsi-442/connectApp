@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -7,6 +8,97 @@ import 'package:http/testing.dart';
 import 'package:jaytrix_connect/service_requests_page.dart';
 
 void main() {
+  testWidgets(
+    'visible chat polls after its newest message without replacing the draft or a manual refresh',
+    (tester) async {
+      final latePage = Completer<http.Response>();
+      final cursors = <String>[];
+      final reads = <String>[];
+      var loads = 0;
+      Map<String, dynamic> message(int id, String text) => {
+        'id': id,
+        'text': text,
+        'sentByMe': false,
+        'createdAt': '2026-12-04T12:00:00Z',
+      };
+      http.Response page(List items) => http.Response(
+        jsonEncode({'viewerRole': 'BUYER', 'items': items}),
+        200,
+      );
+      Future<void> tick() async {
+        await tester.pump(const Duration(seconds: 5));
+        await tester.pumpAndSettle();
+      }
+
+      await http.runWithClient(
+        () async {
+          await tester.pumpWidget(
+            MaterialApp(
+              home: Builder(
+                builder: (context) => TextButton(
+                  onPressed: () => openFoodOrderMessages(
+                    context,
+                    token: 'buyer',
+                    orderId: 1,
+                  ),
+                  child: const Text('Open chat'),
+                ),
+              ),
+            ),
+          );
+          await tester.tap(find.text('Open chat'));
+          await tester.pumpAndSettle();
+          final field = find.widgetWithText(TextField, 'Message');
+          await tester.enterText(field, 'My draft');
+          await tick();
+          expect(find.text('Preparing the order.'), findsOneWidget);
+          expect(find.text('Delivery today.'), findsOneWidget);
+          expect(reads, ['2']);
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.inactive,
+          );
+          await tick();
+          expect(cursors, ['0']);
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.resumed,
+          );
+          await tick();
+          expect(cursors, ['0', '2']);
+          await tester.tap(find.byTooltip('Refresh messages'));
+          await tester.pumpAndSettle();
+          latePage.complete(page([message(3, 'Old response')]));
+          await tester.pumpAndSettle();
+          expect(find.text('Old response'), findsNothing);
+          expect(find.text('Out for delivery.'), findsOneWidget);
+          expect(tester.widget<TextField>(field).controller!.text, 'My draft');
+          expect(reads, ['2', '4']);
+          await tester.pageBack();
+          await tester.pumpAndSettle();
+          await tick();
+          expect(cursors, ['0', '2']);
+        },
+        () => MockClient((req) async {
+          if (req.method == 'PUT') {
+            reads.add(req.url.pathSegments.last);
+            return http.Response('', 204);
+          }
+          final after = req.url.queryParameters['after'];
+          if (after == null) {
+            return page(++loads == 1 ? [] : [message(4, 'Out for delivery.')]);
+          }
+          cursors.add(after);
+          if (after == '0') {
+            return page([
+              message(1, 'Preparing the order.'),
+              message(2, 'Delivery today.'),
+            ]);
+          }
+          return latePage.future;
+        }),
+      );
+    },
+  );
+
   testWidgets(
     'message history survives retry and a lost send response reuses its key',
     (tester) async {
