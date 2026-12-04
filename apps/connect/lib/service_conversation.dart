@@ -5,9 +5,8 @@ class _ServiceConversation extends StatefulWidget {
     required this.token,
     required this.path,
     required this.title,
-    required this.role,
   });
-  final String token, path, title, role;
+  final String token, path, title;
 
   @override
   State<_ServiceConversation> createState() => _ServiceConversationState();
@@ -17,6 +16,7 @@ class _ServiceConversationState extends State<_ServiceConversation> {
   final composer = TextEditingController();
   final scroll = ScrollController();
   final messages = <Json>[];
+  late String role;
   int? olderCursor;
   int markedThrough = 0;
   bool ready = false, busy = false, retryOlder = false;
@@ -38,7 +38,7 @@ class _ServiceConversationState extends State<_ServiceConversation> {
 
   Future<void> acknowledge() async {
     final lastIncoming = messages
-        .where((m) => m['senderRole'] != widget.role)
+        .where((m) => m['senderRole'] != role)
         .firstOrNull;
     final id = lastIncoming?['id'] as int?;
     if (id == null ||
@@ -76,6 +76,7 @@ class _ServiceConversationState extends State<_ServiceConversation> {
       if (!mounted) return;
       final page = (data['items'] as List).cast<Json>();
       setState(() {
+        role = data['viewerRole'] as String;
         if (older) {
           messages.addAll(page);
           olderCursor = data['nextCursor'];
@@ -146,7 +147,7 @@ class _ServiceConversationState extends State<_ServiceConversation> {
   }
 
   Widget bubble(Json m) {
-    final mine = m['senderRole'] == widget.role;
+    final mine = m['senderRole'] == role;
     final theme = Theme.of(context);
     final at = DateTime.parse(m['createdAt']).toLocal();
     final locale = MaterialLocalizations.of(context);

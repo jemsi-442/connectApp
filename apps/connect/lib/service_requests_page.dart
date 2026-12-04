@@ -10,6 +10,7 @@ import 'account_api.dart';
 import 'assets_api.dart' show Json, formatPrice, newClientKey;
 
 part 'service_conversation.dart';
+part 'service_inbox.dart';
 
 const _statuses = {
   'RECEIVED': 'Received',
@@ -34,9 +35,16 @@ Future<Json> _service(
   String path, {
   Map<String, String>? query,
   Json? body,
+}) => _memberRequest(token, 'services/$path', query: query, body: body);
+
+Future<Json> _memberRequest(
+  String token,
+  String path, {
+  Map<String, String>? query,
+  Json? body,
 }) async {
   final uri = Uri.parse(
-    '$apiOrigin/api/v1/me/services/$path',
+    '$apiOrigin/api/v1/me/$path',
   ).replace(queryParameters: query);
   final headers = {'Authorization': 'Bearer $token'};
   final response =
@@ -361,7 +369,6 @@ class _VisitPageState extends State<_VisitPage> {
                                   token: widget.token,
                                   path: path,
                                   title: job['title'],
-                                  role: role,
                                 ),
                               ),
                             ),

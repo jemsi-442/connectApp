@@ -261,6 +261,19 @@ class HomePage extends StatelessWidget {
               ),
               Card(
                 child: ListTile(
+                  leading: const Icon(Icons.forum_outlined),
+                  title: const Text('Service inbox'),
+                  subtitle: const Text('Messages about your service requests'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => ServiceInboxPage(token: token),
+                    ),
+                  ),
+                ),
+              ),
+              Card(
+                child: ListTile(
                   leading: const Icon(Icons.badge_outlined),
                   title: const Text('My provider profile'),
                   subtitle: const Text(

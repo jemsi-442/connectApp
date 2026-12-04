@@ -186,12 +186,30 @@ void main() {
       await tap('Send proposal');
       expect(find.text('Awaiting customer'), findsOneWidget);
       expect(find.text('Confirm visit'), findsNothing);
-      await openRequests(customer, provider: false);
-      expect(find.textContaining('Please clear the sink.'), findsOneWidget);
-      await tap('Messages');
+      await tester.pumpWidget(
+        MaterialApp(
+          key: UniqueKey(),
+          home: HomePage(name: 'Customer', token: customer),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Service inbox').hitTestable(),
+        160,
+      );
+      await tap('Service inbox');
+      await tap('Unread');
+      expect(find.text('1 unread'), findsOneWidget);
+      await tap('The kitchen tap.');
       expect(find.text('The kitchen tap.'), findsOneWidget);
       await tester.pageBack();
       await tester.pumpAndSettle();
+      expect(find.text('No unread service messages.'), findsOneWidget);
+      await tap('All conversations');
+      expect(find.text('The kitchen tap.'), findsOneWidget);
+      expect(find.text('1 unread'), findsNothing);
+      await openRequests(customer, provider: false);
+      expect(find.textContaining('Please clear the sink.'), findsOneWidget);
       await tap('Confirm visit');
       expect(find.text('Visit confirmed'), findsOneWidget);
       await openRequests(owner, provider: true);

@@ -108,11 +108,13 @@ void main() {
               return http.Response('{"message":"Try later."}', 503);
             }
             return ok({
+              'viewerRole': 'CUSTOMER',
               'items': [msg(8, 'First contact', 'CUSTOMER')],
               'nextCursor': null,
             });
           }
           return ok({
+            'viewerRole': 'CUSTOMER',
             'items': [
               if (delivered) msg(10, 'Understood', 'CUSTOMER'),
               msg(9, 'Bring a wrench.', 'PROVIDER'),
