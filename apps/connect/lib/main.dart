@@ -286,7 +286,8 @@ class HomePage extends StatelessWidget {
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute(
-                      builder: (_) => ServiceInboxPage(token: token),
+                      builder: (_) =>
+                          ConversationInboxPage.services(token: token),
                     ),
                   ),
                 ),

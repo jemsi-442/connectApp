@@ -9,6 +9,76 @@ import 'package:jaytrix_connect/service_requests_page.dart';
 
 void main() {
   testWidgets(
+    'listing folders keep the listing filter and archive the displayed asset message',
+    (tester) async {
+      var archived = false;
+      final writes = <bool>[];
+      await http.runWithClient(
+        () async {
+          await tester.pumpWidget(
+            const MaterialApp(
+              home: ConversationInboxPage.listing(
+                token: 'owner',
+                listingId: 4,
+                listingTitle: 'Garden room',
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(find.text('Garden room'), findsOneWidget);
+          expect(find.text('Kai'), findsOneWidget);
+          await tester.tap(find.byTooltip('Archive conversation'));
+          await tester.pumpAndSettle();
+          expect(
+            find.text('No inquiries for this listing yet.'),
+            findsOneWidget,
+          );
+          await tester.tap(find.text('Archived'));
+          await tester.pumpAndSettle();
+          expect(find.text('Kai'), findsOneWidget);
+          await tester.tap(find.byTooltip('Restore conversation'));
+          await tester.pumpAndSettle();
+          expect(find.text('No archived inquiries.'), findsOneWidget);
+          expect(writes, [true, false]);
+        },
+        () => MockClient((req) async {
+          expect(req.headers['Authorization'], 'Bearer owner');
+          if (req.method == 'PUT') {
+            expect(req.url.path, '/api/v1/me/messages/asset/12/archive');
+            archived = jsonDecode(req.body)['archived'] as bool;
+            writes.add(archived);
+            return http.Response('', 204);
+          }
+          expect(req.url.path, '/api/v1/me/messages');
+          final q = req.url.queryParameters;
+          expect(q['kind'], 'ASSET');
+          expect(q['listingId'], '4');
+          return http.Response(
+            jsonEncode({
+              'items': [
+                if ((q['folder'] == 'archive') == archived)
+                  {
+                    'listingId': 4,
+                    'listingTitle': 'Garden room',
+                    'conversationId': 7,
+                    'member': {'displayName': 'Kai'},
+                    'latestMessage': {
+                      'id': 12,
+                      'sentByMe': false,
+                      'text': 'Can I visit?',
+                    },
+                    'unreadCount': 1,
+                  },
+              ],
+            }),
+            200,
+          );
+        }),
+      );
+    },
+  );
+
+  testWidgets(
     'only the current folder updates the inbox and a page retry keeps the cursor',
     (tester) async {
       final initial = Completer<http.Response>();
@@ -33,7 +103,9 @@ void main() {
       await http.runWithClient(
         () async {
           await tester.pumpWidget(
-            const MaterialApp(home: ServiceInboxPage(token: 'member')),
+            const MaterialApp(
+              home: ConversationInboxPage.services(token: 'member'),
+            ),
           );
           await tester.tap(find.text('Unread'));
           await tester.pumpAndSettle();
@@ -77,7 +149,9 @@ void main() {
       await http.runWithClient(
         () async {
           await tester.pumpWidget(
-            const MaterialApp(home: ServiceInboxPage(token: 'member')),
+            const MaterialApp(
+              home: ConversationInboxPage.services(token: 'member'),
+            ),
           );
           await tester.pumpAndSettle();
           await tester.tap(find.byTooltip('Archive conversation'));
@@ -156,7 +230,9 @@ void main() {
       await http.runWithClient(
         () async {
           await tester.pumpWidget(
-            const MaterialApp(home: ServiceInboxPage(token: 'member')),
+            const MaterialApp(
+              home: ConversationInboxPage.services(token: 'member'),
+            ),
           );
           await tester.pumpAndSettle();
           final field = find.widgetWithText(TextField, 'Search conversations');

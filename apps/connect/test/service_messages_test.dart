@@ -148,7 +148,9 @@ void main() {
       await http.runWithClient(
         () async {
           await tester.pumpWidget(
-            const MaterialApp(home: ServiceInboxPage(token: 'provider')),
+            const MaterialApp(
+              home: ConversationInboxPage.services(token: 'provider'),
+            ),
           );
           await tester.pumpAndSettle();
           await tester.tap(find.text('Customer Jules'));

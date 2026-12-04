@@ -2,7 +2,8 @@ import 'package:flutter/material.dart';
 import 'assets_api.dart';
 import 'listing_editor.dart';
 import 'listing_cover.dart';
-import 'service_requests_page.dart' show ListingInquiryPage;
+import 'service_requests_page.dart'
+    show ConversationInboxPage, ListingInquiryPage;
 
 const _icons = {
   'HOME': Icons.house_outlined,
@@ -241,15 +242,37 @@ class _AssetsPageState extends State<AssetsPage> {
                           item.title,
                           style: const TextStyle(fontWeight: FontWeight.w600),
                         ),
-                        subtitle: Text(
-                          [
-                            '${item.formattedPrice} · ${terms[item.term] ?? item.term}',
-                            [
-                              item.area,
-                              if (mine)
-                                item.status == 'DRAFT' ? 'Draft' : 'Published',
-                            ].join(' · '),
-                          ].join('\n'),
+                        subtitle: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              [
+                                '${item.formattedPrice} · ${terms[item.term] ?? item.term}',
+                                [
+                                  item.area,
+                                  if (mine)
+                                    item.status == 'DRAFT'
+                                        ? 'Draft'
+                                        : 'Published',
+                                ].join(' · '),
+                              ].join('\n'),
+                            ),
+                            if (mine)
+                              TextButton.icon(
+                                onPressed: () => Navigator.of(context).push(
+                                  MaterialPageRoute(
+                                    builder: (_) =>
+                                        ConversationInboxPage.listing(
+                                          token: widget.token!,
+                                          listingId: item.id,
+                                          listingTitle: item.title,
+                                        ),
+                                  ),
+                                ),
+                                icon: const Icon(Icons.forum_outlined),
+                                label: const Text('Buyer inquiries'),
+                              ),
+                          ],
                         ),
                         trailing: Icon(
                           mine ? Icons.edit_outlined : Icons.chevron_right,

@@ -1,14 +1,27 @@
 part of 'service_requests_page.dart';
 
-class ServiceInboxPage extends StatefulWidget {
-  const ServiceInboxPage({super.key, required this.token});
+class ConversationInboxPage extends StatefulWidget {
+  const ConversationInboxPage.services({super.key, required this.token})
+    : listingId = null,
+      listingTitle = null;
+  const ConversationInboxPage.listing({
+    super.key,
+    required this.token,
+    required int this.listingId,
+    required String this.listingTitle,
+  });
+  final int? listingId;
+  final String? listingTitle;
   final String token;
 
   @override
-  State<ServiceInboxPage> createState() => _ServiceInboxPageState();
+  State<ConversationInboxPage> createState() => _ConversationInboxPageState();
 }
 
-class _ServiceInboxPageState extends State<ServiceInboxPage> {
+class _ConversationInboxPageState extends State<ConversationInboxPage> {
+  bool get listing => widget.listingId != null;
+  String get kind => listing ? 'ASSET' : 'SERVICE';
+
   final threads = <Json>[];
   final search = TextEditingController();
   Timer? debounce;
@@ -64,7 +77,8 @@ class _ServiceInboxPageState extends State<ServiceInboxPage> {
         widget.token,
         'messages',
         query: {
-          'kind': 'SERVICE',
+          'kind': kind,
+          if (listing) 'listingId': widget.listingId.toString(),
           'folder': folder,
           if (query.isNotEmpty) 'q': query,
           if (more) 'before': cursor!,
@@ -84,8 +98,12 @@ class _ServiceInboxPageState extends State<ServiceInboxPage> {
   }
 
   Future<void> open(Json thread, {int? firstUnread}) async {
-    final path = "services/conversations/${thread['requestId']}";
-    final title = "${thread['serviceName']} · Request #${thread['requestId']}";
+    final path = listing
+        ? "assets/conversations/${thread['conversationId']}"
+        : "services/conversations/${thread['requestId']}";
+    final String title = listing
+        ? thread['listingTitle']
+        : "${thread['serviceName']} · Request #${thread['requestId']}";
     await Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => firstUnread != null
@@ -115,7 +133,7 @@ class _ServiceInboxPageState extends State<ServiceInboxPage> {
     try {
       await _memberRequest(
         widget.token,
-        'messages/service/$messageId/archive',
+        'messages/${kind.toLowerCase()}/$messageId/archive',
         body: {'archived': archived},
       );
       // A newer message can put this conversation back in the active inbox.
@@ -141,7 +159,10 @@ class _ServiceInboxPageState extends State<ServiceInboxPage> {
         subtitle: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text("${thread['serviceName']} · Request #${thread['requestId']}"),
+            if (!listing)
+              Text(
+                "${thread['serviceName']} · Request #${thread['requestId']}",
+              ),
             Text(
               "${latest['sentByMe'] ? 'You: ' : ''}${latest['text']}",
               maxLines: 2,
@@ -195,7 +216,7 @@ class _ServiceInboxPageState extends State<ServiceInboxPage> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: const Text('Service inbox'),
+      title: Text(listing ? 'Buyer inquiries' : 'Service inbox'),
       actions: [
         IconButton(
           tooltip: 'Refresh inbox',
@@ -210,6 +231,16 @@ class _ServiceInboxPageState extends State<ServiceInboxPage> {
           constraints: const BoxConstraints(maxWidth: 640),
           child: Column(
             children: [
+              if (listing)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                  child: Text(
+                    widget.listingTitle!,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
                 child: TextField(
@@ -281,11 +312,18 @@ class _ServiceInboxPageState extends State<ServiceInboxPage> {
                           query.isNotEmpty
                               ? 'No matching conversations in this folder.'
                               : switch (folder) {
-                                  'unread' => 'No unread service messages.',
+                                  'unread' =>
+                                    listing
+                                        ? 'No unread inquiries.'
+                                        : 'No unread service messages.',
                                   'archive' =>
-                                    'No archived service conversations.',
+                                    listing
+                                        ? 'No archived inquiries.'
+                                        : 'No archived service conversations.',
                                   _ =>
-                                    'No service conversations yet. Open a service request to send a message.',
+                                    listing
+                                        ? 'No inquiries for this listing yet.'
+                                        : 'No service conversations yet. Open a service request to send a message.',
                                 },
                         ),
                       )

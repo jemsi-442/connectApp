@@ -37,7 +37,9 @@ void main() {
       await http.runWithClient(
         () async {
           await tester.pumpWidget(
-            const MaterialApp(home: ServiceInboxPage(token: 'member')),
+            const MaterialApp(
+              home: ConversationInboxPage.services(token: 'member'),
+            ),
           );
           await tester.pumpAndSettle();
           await tester.enterText(
@@ -167,7 +169,9 @@ void main() {
       await http.runWithClient(
         () async {
           await tester.pumpWidget(
-            const MaterialApp(home: ServiceInboxPage(token: 'customer')),
+            const MaterialApp(
+              home: ConversationInboxPage.services(token: 'customer'),
+            ),
           );
           await tester.pumpAndSettle();
           await tap(find.text('2 unread'));

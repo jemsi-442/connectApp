@@ -40,6 +40,8 @@ From Home, open **Services**, choose a market, enter a service area and optional
 
 From **Browse assets**, signed-in buyers can open a listing and choose **Message owner** to send an inquiry or return to their conversation. A **New listing message** notification opens the selected message under the listing title. Select **Reply** to continue the conversation.
 
+Owners can open **My listings** and choose **Buyer inquiries** on a listing to see each buyer's conversation. Search by buyer name or message text, filter by **Unread**, or reopen a conversation from **Archived**. Select a buyer to read and reply privately.
+
 Signed-in members can open **My listings** from Home. Choose **New listing** to save a draft, or set visibility to **Published** to make it searchable. Choose **Add cover photo** to attach a JPEG, PNG or WebP image. On an existing listing you can change or remove its cover, edit the details, return it to draft or delete it.
 
 | Development service | Address |
