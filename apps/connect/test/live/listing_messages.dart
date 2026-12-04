@@ -122,19 +122,38 @@ void main() {
     expect(inbox.statusCode, 200);
     final threadId =
         (jsonDecode(inbox.body)['items'] as List).single['conversationId'];
-    final sent = await http.put(
-      Uri.parse(
-        '$apiOrigin/api/v1/me/assets/conversations/$threadId/messages/${newClientKey()}',
-      ),
-      headers: headers,
-      body: jsonEncode({'text': followup}),
-    );
-    expect(sent.statusCode, 200);
+    Future<void> sendFromSeller(String text) async {
+      final sent = await http.put(
+        Uri.parse(
+          '$apiOrigin/api/v1/me/assets/conversations/$threadId/messages/${newClientKey()}',
+        ),
+        headers: headers,
+        body: jsonEncode({'text': text}),
+      );
+      expect(sent.statusCode, 200);
+    }
+
+    await sendFromSeller(followup);
     await wait(find.text(followup));
     expect(
       tester.widget<TextField>(field).controller!.text,
       'I can come at ten.',
     );
+
+    await home(buyer);
+    await tap(find.text('Messages'));
+    await tap(find.text('Unread'));
+    await wait(find.text('No unread conversations.'));
+    const reminder = 'I will be at the gate.';
+    await sendFromSeller(reminder);
+    await wait(find.text(reminder));
+    expect(find.text('1 unread'), findsOneWidget);
+    final unread = await http.get(
+      Uri.parse('$apiOrigin/api/v1/me/messages/marketplace/unread-count'),
+      headers: {'Authorization': 'Bearer ${buyer.token}'},
+    );
+    expect(unread.statusCode, 200);
+    expect(jsonDecode(unread.body)['unreadThreads'], 1);
 
     final secondBuyer = await member('Sam');
     await home(secondBuyer);

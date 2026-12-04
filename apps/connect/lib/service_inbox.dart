@@ -37,6 +37,8 @@ class _ConversationInboxPageState extends State<ConversationInboxPage> {
 
   final threads = <Json>[];
   final search = TextEditingController();
+  final scroll = ScrollController();
+  late final Timer updates;
   Timer? debounce;
   String query = '';
   String? cursor, error;
@@ -44,17 +46,24 @@ class _ConversationInboxPageState extends State<ConversationInboxPage> {
   late String selectedKind = widget.kind;
   (String, int)? updatingMessage;
   bool loading = false, retryMore = false;
+  bool checking = false, hasOlderPages = false, updateFailed = false;
   int revision = 0;
 
   @override
   void initState() {
     super.initState();
     load();
+    updates = Timer.periodic(
+      const Duration(seconds: 10),
+      (_) => checkForUpdates(),
+    );
   }
 
   @override
   void dispose() {
     debounce?.cancel();
+    updates.cancel();
+    scroll.dispose();
     search.dispose();
     super.dispose();
   }
@@ -91,6 +100,58 @@ class _ConversationInboxPageState extends State<ConversationInboxPage> {
     load();
   }
 
+  Future<Json> fetchPage({String? before}) => _memberRequest(
+    widget.token,
+    'messages',
+    query: {
+      'kind': selectedKind,
+      if (listing) 'listingId': widget.listingId.toString(),
+      'folder': folder,
+      if (query.isNotEmpty) 'q': query,
+      if (before != null) 'before': before,
+    },
+  );
+
+  void applyPage(Json data, {bool more = false}) {
+    final rows = (data['items'] as List).cast<Json>();
+    setState(() {
+      if (!more) threads.clear();
+      threads.addAll(rows);
+      cursor = data['nextCursor'] as String?;
+      hasOlderPages = more;
+      updateFailed = false;
+    });
+  }
+
+  bool get canUpdate {
+    final state = WidgetsBinding.instance.lifecycleState;
+    return !loading &&
+        error == null &&
+        !hasOlderPages &&
+        updatingMessage == null &&
+        (state == null || state == AppLifecycleState.resumed) &&
+        ModalRoute.of(context)?.isCurrent == true &&
+        (!scroll.hasClients ||
+            (!scroll.position.isScrollingNotifier.value &&
+                scroll.offset <= scroll.position.minScrollExtent + 1));
+  }
+
+  Future<void> checkForUpdates() async {
+    if (checking || !canUpdate) return;
+    final request = revision;
+    checking = true;
+    try {
+      final data = await fetchPage();
+      if (mounted && request == revision && canUpdate) applyPage(data);
+    } catch (_) {
+      if (mounted && request == revision && canUpdate && !updateFailed) {
+        setState(() => updateFailed = true);
+      }
+    } finally {
+      checking = false;
+    }
+  }
+
   Future<void> load({bool more = false}) async {
     debounce?.cancel();
     final request = ++revision;
@@ -98,25 +159,12 @@ class _ConversationInboxPageState extends State<ConversationInboxPage> {
       loading = true;
       retryMore = more;
       error = null;
+      updateFailed = false;
     });
     try {
-      final data = await _memberRequest(
-        widget.token,
-        'messages',
-        query: {
-          'kind': selectedKind,
-          if (listing) 'listingId': widget.listingId.toString(),
-          'folder': folder,
-          if (query.isNotEmpty) 'q': query,
-          if (more) 'before': cursor!,
-        },
-      );
+      final data = await fetchPage(before: more ? cursor : null);
       if (!mounted || request != revision) return;
-      setState(() {
-        if (!more) threads.clear();
-        threads.addAll((data['items'] as List).cast<Json>());
-        cursor = data['nextCursor'] as String?;
-      });
+      applyPage(data, more: more);
     } catch (e) {
       if (mounted && request == revision) setState(() => error = _message(e));
     } finally {
@@ -372,8 +420,11 @@ class _ConversationInboxPageState extends State<ConversationInboxPage> {
               ),
               Expanded(
                 child: ListView(
+                  controller: scroll,
                   padding: const EdgeInsets.all(16),
                   children: [
+                    if (updateFailed)
+                      const Text('Could not refresh conversations. Retrying…'),
                     for (final thread in threads) tile(thread),
                     if (loading)
                       const LinearProgressIndicator()

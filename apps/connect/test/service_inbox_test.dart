@@ -9,6 +9,106 @@ import 'package:jaytrix_connect/service_requests_page.dart';
 
 void main() {
   testWidgets(
+    'inbox updates retry quietly and a late update cannot replace older pages',
+    (tester) async {
+      final delayed = Completer<http.Response>();
+      final requests = <Map<String, String>>[];
+      http.Response page(String preview, {String? cursor, int id = 7}) =>
+          http.Response(
+            jsonEncode({
+              'items': [
+                {
+                  'kind': 'ASSET',
+                  'listingTitle': 'Garden room',
+                  'conversationId': id,
+                  'member': {'displayName': 'Sam'},
+                  'unreadCount': 1,
+                  'latestMessage': {
+                    'id': 10,
+                    'text': preview,
+                    'sentByMe': false,
+                  },
+                },
+              ],
+              'nextCursor': cursor,
+            }),
+            200,
+          );
+      Future<void> tick() async {
+        await tester.pump(const Duration(seconds: 10));
+        await tester.pumpAndSettle();
+      }
+
+      await http.runWithClient(
+        () async {
+          await tester.pumpWidget(
+            const MaterialApp(
+              home: ConversationInboxPage.marketplace(token: 'buyer'),
+            ),
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Unread'));
+          await tester.pumpAndSettle();
+          await tester.enterText(find.byType(TextField), 'garden');
+          await tester.pump(const Duration(milliseconds: 400));
+          await tester.pumpAndSettle();
+          await tick();
+          expect(find.text('First preview'), findsOneWidget);
+          expect(
+            find.text('Could not refresh conversations. Retrying…'),
+            findsOneWidget,
+          );
+          await tick();
+          expect(find.text('Updated preview'), findsOneWidget);
+          expect(
+            find.text('Could not refresh conversations. Retrying…'),
+            findsNothing,
+          );
+          expect(requests.last, {
+            'kind': 'MARKETPLACE',
+            'folder': 'unread',
+            'q': 'garden',
+          });
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.inactive,
+          );
+          final beforePause = requests.length;
+          await tick();
+          expect(requests, hasLength(beforePause));
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.resumed,
+          );
+          await tick();
+          await tester.tap(find.text('More conversations'));
+          await tester.pumpAndSettle();
+          expect(requests.last['before'], 'older');
+          delayed.complete(page('Late preview'));
+          await tester.pumpAndSettle();
+          final afterPaging = requests.length;
+          await tick();
+          expect(requests, hasLength(afterPaging));
+          expect(find.text('Updated preview'), findsOneWidget);
+          expect(find.text('Older conversation'), findsOneWidget);
+          expect(find.text('Late preview'), findsNothing);
+        },
+        () => MockClient((req) async {
+          expect(req.method, 'GET');
+          requests.add(req.url.queryParameters);
+          if (req.url.queryParameters.containsKey('before')) {
+            return page('Older conversation', id: 4);
+          }
+          return switch (requests.length) {
+            4 => http.Response('{}', 503),
+            5 => page('Updated preview', cursor: 'older'),
+            6 => delayed.future,
+            _ => page('First preview', cursor: 'older'),
+          };
+        }),
+      );
+    },
+  );
+
+  testWidgets(
     'switching conversation type preserves search and folder and discards the previous page cursor',
     (tester) async {
       final requests = <Map<String, String>>[];
