@@ -52,6 +52,29 @@ String _error(Object e) => e is AccountError
     ? e.message
     : 'Could not load order updates. Please try again.';
 
+String _orderTime(BuildContext context, String value) {
+  final date = DateTime.parse(value).toLocal();
+  final locale = MaterialLocalizations.of(context);
+  return '${locale.formatMediumDate(date)} · ${locale.formatTimeOfDay(TimeOfDay.fromDateTime(date), alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context))}';
+}
+
+enum _OrderView {
+  all('All orders', '', Icons.receipt_long_outlined),
+  kitchen('Kitchen queue', '/kitchen', Icons.restaurant_menu),
+  deliveries('Deliveries', '/deliveries', Icons.local_shipping_outlined);
+
+  const _OrderView(this.label, this.path, this.icon);
+  final String label;
+  final String path;
+  final IconData icon;
+
+  bool includes(String status) => switch (this) {
+    _OrderView.all => true,
+    _OrderView.kitchen => status == 'CONFIRMED' || status == 'PREPARING',
+    _OrderView.deliveries => status == 'OUT_FOR_DELIVERY',
+  };
+}
+
 class FoodOrdersPage extends StatefulWidget {
   const FoodOrdersPage({super.key, required this.token, this.incoming = false});
   final bool incoming;
@@ -64,7 +87,7 @@ class FoodOrdersPage extends StatefulWidget {
 class _FoodOrdersPageState extends State<FoodOrdersPage> {
   final items = <Json>[];
   int? next;
-  bool kitchen = false;
+  var view = _OrderView.all;
   int requestId = 0;
   bool loading = false;
   bool retryMore = false;
@@ -76,10 +99,10 @@ class _FoodOrdersPageState extends State<FoodOrdersPage> {
     load();
   }
 
-  void showKitchen(bool value) {
-    if (kitchen == value) return;
+  void selectView(_OrderView value) {
+    if (view == value) return;
     setState(() {
-      kitchen = value;
+      view = value;
       items.clear();
       next = null;
       loading = false;
@@ -99,8 +122,10 @@ class _FoodOrdersPageState extends State<FoodOrdersPage> {
       final page = await _orders(
         widget.token,
         incoming: widget.incoming,
-        path: kitchen ? '/kitchen' : '',
-        query: more ? {(kitchen ? 'after' : 'before'): next!.toString()} : null,
+        path: view.path,
+        query: more
+            ? {(view == _OrderView.all ? 'before' : 'after'): next!.toString()}
+            : null,
       );
       if (!mounted || request != requestId) return;
       final rows = (page['items'] as List).cast<Json>();
@@ -128,13 +153,15 @@ class _FoodOrdersPageState extends State<FoodOrdersPage> {
         ),
       ),
     );
-    if (!mounted || latest == null) return;
+    final status = latest;
+    if (!mounted || status == null) return;
     setState(() {
-      for (final item in items.where((item) => item['id'] == order['id'])) {
-        item['status'] = latest;
-      }
-      if (kitchen && latest != 'CONFIRMED' && latest != 'PREPARING') {
+      if (!view.includes(status)) {
         items.removeWhere((item) => item['id'] == order['id']);
+        return;
+      }
+      for (final item in items.where((item) => item['id'] == order['id'])) {
+        item['status'] = status;
       }
     });
   }
@@ -160,29 +187,26 @@ class _FoodOrdersPageState extends State<FoodOrdersPage> {
               if (widget.incoming)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                  child: SegmentedButton<bool>(
-                    segments: const [
-                      ButtonSegment(value: false, label: Text('All orders')),
-                      ButtonSegment(value: true, label: Text('Kitchen queue')),
+                  child: SegmentedButton<_OrderView>(
+                    showSelectedIcon: false,
+                    segments: [
+                      for (final option in _OrderView.values)
+                        ButtonSegment(value: option, label: Text(option.label)),
                     ],
-                    selected: {kitchen},
+                    selected: {view},
                     onSelectionChanged: (selection) =>
-                        showKitchen(selection.single),
+                        selectView(selection.single),
                   ),
                 ),
               Expanded(
                 child: ListView(
-                  key: ValueKey(kitchen),
+                  key: ValueKey(view),
                   padding: const EdgeInsets.all(16),
                   children: [
                     for (final order in items)
                       Card(
                         child: ListTile(
-                          leading: Icon(
-                            kitchen
-                                ? Icons.restaurant_menu
-                                : Icons.receipt_long_outlined,
-                          ),
+                          leading: Icon(view.icon),
                           title: Text(order['restaurantName']),
                           subtitle: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -190,10 +214,15 @@ class _FoodOrdersPageState extends State<FoodOrdersPage> {
                               Text(
                                 "Order #${order['id']} · ${_statuses[order['status']] ?? order['status']}",
                               ),
-                              if (kitchen)
+                              if (view == _OrderView.kitchen)
                                 for (final item in order['items'] as List)
                                   Text("${item['quantity']} × ${item['name']}")
-                              else
+                              else if (view == _OrderView.deliveries) ...[
+                                Text(order['area']),
+                                Text(
+                                  "Dispatched ${_orderTime(context, order['dispatchedAt'])}",
+                                ),
+                              ] else
                                 Text(
                                   formatPrice(
                                     order['currency'],
@@ -203,7 +232,7 @@ class _FoodOrdersPageState extends State<FoodOrdersPage> {
                             ],
                           ),
                           trailing: const Icon(Icons.chevron_right),
-                          onTap: () => track(order),
+                          onTap: loading ? null : () => track(order),
                         ),
                       ),
                     if (loading)
@@ -215,13 +244,14 @@ class _FoodOrdersPageState extends State<FoodOrdersPage> {
                         child: const Text('Try again'),
                       ),
                     ] else if (items.isEmpty && next == null)
-                      Text(
-                        kitchen
-                            ? 'No orders to prepare.'
-                            : widget.incoming
-                            ? 'Your restaurants have no orders yet.'
-                            : 'You have no food orders yet.',
-                      )
+                      Text(switch (view) {
+                        _OrderView.deliveries => 'No orders out for delivery.',
+                        _OrderView.kitchen => 'No orders to prepare.',
+                        _OrderView.all =>
+                          widget.incoming
+                              ? 'Your restaurants have no orders yet.'
+                              : 'You have no food orders yet.',
+                      })
                     else if (next != null)
                       TextButton(
                         onPressed: () => load(more: true),
@@ -358,12 +388,6 @@ class _FoodTrackingPageState extends State<FoodTrackingPage> {
     }
   }
 
-  String time(String value) {
-    final date = DateTime.parse(value).toLocal();
-    final locale = MaterialLocalizations.of(context);
-    return '${locale.formatMediumDate(date)} · ${locale.formatTimeOfDay(TimeOfDay.fromDateTime(date), alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context))}';
-  }
-
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
@@ -462,7 +486,9 @@ class _FoodTrackingPageState extends State<FoodTrackingPage> {
                         title: Text(
                           _statuses[event['status']] ?? event['status'],
                         ),
-                        subtitle: Text(time(event['occurredAt'])),
+                        subtitle: Text(
+                          _orderTime(context, event['occurredAt']),
+                        ),
                       ),
                     ),
                 ],

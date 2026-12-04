@@ -210,4 +210,65 @@ void main() {
       );
     },
   );
+
+  testWidgets(
+    'deliveries use the dispatch cursor and preserve dispatch order',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(360, 720);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await http.runWithClient(
+        () async {
+          await tester.pumpWidget(
+            const MaterialApp(
+              home: FoodOrdersPage(token: 'seller', incoming: true),
+            ),
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Deliveries'));
+          await tester.pumpAndSettle();
+          expect(find.text('Harbour'), findsOneWidget);
+          expect(find.textContaining('Dispatched '), findsOneWidget);
+          await tester.tap(find.text('More orders'));
+          await tester.pumpAndSettle();
+          final first = find.textContaining('Order #25');
+          final second = find.textContaining('Order #2 ·');
+          expect(
+            tester.getTopLeft(first).dy,
+            lessThan(tester.getTopLeft(second).dy),
+          );
+          expect(find.text('More orders'), findsNothing);
+          expect(tester.takeException(), isNull);
+        },
+        () => MockClient((request) async {
+          const base = '/api/v1/me/food/incoming-orders';
+          expect(request.headers['Authorization'], 'Bearer seller');
+          if (request.url.path == base) {
+            return http.Response('{"items":[],"nextCursor":null}', 200);
+          }
+          expect(request.url.path, '$base/deliveries');
+          final first = request.url.queryParameters.isEmpty;
+          if (!first) expect(request.url.queryParameters, {'after': '81'});
+          return http.Response(
+            jsonEncode({
+              'items': [
+                {
+                  'id': first ? 25 : 2,
+                  'restaurantName': 'Kitchen',
+                  'area': first ? 'Harbour' : 'City centre',
+                  'status': 'OUT_FOR_DELIVERY',
+                  'dispatchedAt': first
+                      ? '2026-12-01T10:00:00Z'
+                      : '2026-12-01T11:00:00Z',
+                },
+              ],
+              'nextCursor': first ? 81 : null,
+            }),
+            200,
+          );
+        }),
+      );
+    },
+  );
 }

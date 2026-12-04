@@ -150,12 +150,19 @@ void main() {
       await tester.pageBack();
       await tester.pumpAndSettle();
       await waitFor(find.text('No orders to prepare.'));
-      await tap(find.text('All orders'));
+      await tap(find.text('Deliveries'));
+      await waitFor(find.text(area));
       await waitFor(find.text('Test kitchen'));
       await tap(find.text('Test kitchen'));
       await waitFor(find.text('Mark as delivered'));
+      expect(find.text('Deliver to Garden Road'), findsOneWidget);
       await tap(find.text('Mark as delivered'));
       await waitFor(find.text('Delivered'));
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await waitFor(find.text('No orders out for delivery.'));
+      await tap(find.text('All orders'));
+      await waitFor(find.textContaining('Order #$id · Delivered'));
       final tracked = await http.get(
         Uri.parse('$apiOrigin/api/v1/me/food/orders/$id/tracking'),
         headers: {'Authorization': 'Bearer $buyer'},
