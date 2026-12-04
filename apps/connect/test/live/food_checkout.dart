@@ -129,6 +129,30 @@ void main() {
       await tap(find.text('Test kitchen'));
       await waitFor(find.text('Order tracking'));
       expect(find.text('Confirmed by restaurant'), findsOneWidget);
+      await tester.pumpWidget(
+        MaterialApp(
+          key: UniqueKey(),
+          home: HomePage(name: 'Seller', token: seller),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tap(find.text('Restaurant orders'));
+      await waitFor(find.text('Test kitchen'));
+      await tap(find.text('Test kitchen'));
+      await waitFor(find.text('2 × Pilau'));
+      expect(find.text('Deliver to Garden Road'), findsOneWidget);
+      await tap(find.text('Start preparing'));
+      await waitFor(find.text('Mark out for delivery'));
+      await tap(find.text('Mark out for delivery'));
+      await waitFor(find.text('Mark as delivered'));
+      await tap(find.text('Mark as delivered'));
+      await waitFor(find.text('Delivered'));
+      final tracked = await http.get(
+        Uri.parse('$apiOrigin/api/v1/me/food/orders/$id/tracking'),
+        headers: {'Authorization': 'Bearer $buyer'},
+      );
+      expect(tracked.statusCode, 200);
+      expect(jsonDecode(tracked.body)['status'], 'DELIVERED');
     },
   );
 }

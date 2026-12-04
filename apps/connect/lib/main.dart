@@ -178,6 +178,19 @@ class HomePage extends StatelessWidget {
               ),
               Card(
                 child: ListTile(
+                  leading: const Icon(Icons.storefront_outlined),
+                  title: const Text('Restaurant orders'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) =>
+                          FoodOrdersPage(token: token, incoming: true),
+                    ),
+                  ),
+                ),
+              ),
+              Card(
+                child: ListTile(
                   leading: const Icon(Icons.public),
                   title: const Text('Browse assets'),
                   subtitle: const Text('Homes, rooms, land and cars'),
