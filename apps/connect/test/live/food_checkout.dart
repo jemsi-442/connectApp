@@ -146,6 +146,17 @@ void main() {
       final id = orders.single['id'];
       await tap(find.text('Track order'));
       await waitFor(find.text('Order placed'));
+      await tap(find.byTooltip('Order messages'));
+      await waitFor(find.text('No messages yet.'));
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Message'),
+        'Please ring the bell.',
+      );
+      await tester.pumpAndSettle();
+      await tap(find.byTooltip('Send message'));
+      await waitFor(find.text('Please ring the bell.'));
+      await tester.pageBack();
+      await tester.pumpAndSettle();
       await save('$apiOrigin/api/v1/me/food/incoming-orders/$id/status', {
         'status': 'CONFIRMED',
       });
@@ -169,6 +180,33 @@ void main() {
           home: HomePage(name: 'Seller', token: seller),
         ),
       );
+      await tester.pumpAndSettle();
+      Future<void> openMessageAlert(String body) async {
+        await tap(find.byTooltip('Notifications'));
+        final deadline = DateTime.now().add(const Duration(seconds: 20));
+        final alert = find.text('New food order message');
+        while (alert.evaluate().isEmpty && DateTime.now().isBefore(deadline)) {
+          await tester.pump(const Duration(milliseconds: 300));
+          await tap(find.byTooltip('Refresh notifications'));
+        }
+        await tap(alert);
+        await waitFor(find.text('Selected message'));
+        expect(find.text(body), findsOneWidget);
+      }
+
+      await openMessageAlert('Please ring the bell.');
+      await tap(find.text('Reply'));
+      await waitFor(find.text('Please ring the bell.'));
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Message'),
+        'We will ring on arrival.',
+      );
+      await tester.pumpAndSettle();
+      await tap(find.byTooltip('Send message'));
+      await waitFor(find.text('We will ring on arrival.'));
+      Navigator.of(
+        tester.element(find.text('We will ring on arrival.')),
+      ).popUntil((route) => route.isFirst);
       await tester.pumpAndSettle();
       await tap(find.text('Restaurant orders'));
       await tap(find.text('Kitchen queue'));
@@ -203,6 +241,11 @@ void main() {
           home: HomePage(name: 'Buyer', token: buyer),
         ),
       );
+      await tester.pumpAndSettle();
+      await openMessageAlert('We will ring on arrival.');
+      Navigator.of(
+        tester.element(find.text('Selected message')),
+      ).popUntil((route) => route.isFirst);
       await tester.pumpAndSettle();
       await tap(find.text('My food orders'));
       await tap(find.text('Active orders'));

@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 
 import 'account_api.dart';
 import 'food_checkout.dart';
+import 'service_requests_page.dart' show openFoodOrderMessages;
 import 'assets_api.dart' show Json, formatPrice;
 
 const _statuses = {
@@ -454,6 +455,17 @@ class _FoodTrackingPageState extends State<FoodTrackingPage> {
     appBar: AppBar(
       title: Text('Order #${widget.orderId}'),
       actions: [
+        IconButton(
+          tooltip: 'Order messages',
+          icon: const Icon(Icons.chat_bubble_outline),
+          onPressed: updating
+              ? null
+              : () => openFoodOrderMessages(
+                  context,
+                  token: widget.token,
+                  orderId: widget.orderId,
+                ),
+        ),
         IconButton(
           tooltip: 'Refresh tracking',
           onPressed: updating ? null : refresh,

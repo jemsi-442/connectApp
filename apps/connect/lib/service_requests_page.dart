@@ -399,9 +399,9 @@ class _VisitPageState extends State<_VisitPage> {
                           ? null
                           : () => Navigator.of(context).push(
                               MaterialPageRoute(
-                                builder: (_) => _ServiceConversation(
+                                builder: (_) => _ConversationPage(
                                   token: widget.token,
-                                  path: path,
+                                  path: 'services/$path',
                                   title: job['title'],
                                 ),
                               ),

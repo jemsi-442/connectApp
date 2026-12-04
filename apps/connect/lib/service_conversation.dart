@@ -1,7 +1,26 @@
 part of 'service_requests_page.dart';
 
-class _ServiceConversation extends StatefulWidget {
-  const _ServiceConversation({
+void openFoodOrderMessages(
+  BuildContext context, {
+  required String token,
+  required int orderId,
+}) {
+  Navigator.of(context).push(
+    MaterialPageRoute(
+      builder: (_) => _ConversationPage(
+        token: token,
+        path: 'food/conversations/$orderId',
+        title: 'Order #$orderId',
+      ),
+    ),
+  );
+}
+
+bool _sentByViewer(Json message, String viewerRole) =>
+    message['sentByMe'] as bool? ?? (message['senderRole'] == viewerRole);
+
+class _ConversationPage extends StatefulWidget {
+  const _ConversationPage({
     required this.token,
     required this.path,
     required this.title,
@@ -13,10 +32,10 @@ class _ServiceConversation extends StatefulWidget {
   final int? linkedRequestId;
 
   @override
-  State<_ServiceConversation> createState() => _ServiceConversationState();
+  State<_ConversationPage> createState() => _ConversationPageState();
 }
 
-class _ServiceConversationState extends State<_ServiceConversation> {
+class _ConversationPageState extends State<_ConversationPage> {
   final composer = TextEditingController();
   final scroll = ScrollController();
   final messages = <Json>[];
@@ -43,7 +62,7 @@ class _ServiceConversationState extends State<_ServiceConversation> {
 
   Future<void> acknowledge() async {
     final lastIncoming = messages
-        .where((m) => m['senderRole'] != role)
+        .where((m) => !_sentByViewer(m, role))
         .firstOrNull;
     final id = lastIncoming?['id'] as int?;
     if (id == null ||
@@ -52,7 +71,7 @@ class _ServiceConversationState extends State<_ServiceConversation> {
       return;
     }
     try {
-      await _service(widget.token, '${widget.path}/read/$id', body: {});
+      await _memberRequest(widget.token, '${widget.path}/read/$id', body: {});
       if (mounted) markedThrough = id;
     } catch (_) {
       if (mounted) {
@@ -73,7 +92,7 @@ class _ServiceConversationState extends State<_ServiceConversation> {
       retryOlder = older;
     });
     try {
-      final data = await _service(
+      final data = await _memberRequest(
         widget.token,
         widget.path,
         query: {
@@ -124,7 +143,7 @@ class _ServiceConversationState extends State<_ServiceConversation> {
       sendError = null;
     });
     try {
-      await _service(
+      await _memberRequest(
         widget.token,
         '${widget.path}/messages/${pending!.key}',
         body: {'text': text},
@@ -157,7 +176,7 @@ class _ServiceConversationState extends State<_ServiceConversation> {
   void openContext(int id) {
     Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => _ServiceMessageContext(
+        builder: (_) => _MessageContext(
           token: widget.token,
           path: widget.path,
           title: widget.title,
@@ -316,7 +335,7 @@ Widget _messageBubble(
   VoidCallback? onMarkRead,
   VoidCallback? onViewContext,
 }) {
-  final mine = m['senderRole'] == role;
+  final mine = _sentByViewer(m, role);
   final theme = Theme.of(context);
   final at = DateTime.parse(m['createdAt']).toLocal();
   final locale = MaterialLocalizations.of(context);
@@ -326,9 +345,11 @@ Widget _messageBubble(
   );
   final speaker = mine
       ? 'You'
-      : m['senderRole'] == 'PROVIDER'
-      ? 'Provider'
-      : 'Customer';
+      : switch (role) {
+          'BUYER' => 'Restaurant',
+          'CUSTOMER' => 'Provider',
+          _ => 'Customer',
+        };
   return Align(
     alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
     child: Card(

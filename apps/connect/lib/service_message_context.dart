@@ -2,26 +2,27 @@ part of 'service_requests_page.dart';
 
 enum _ContextPage { initial, earlier, later }
 
-class _ServiceMessageContext extends StatefulWidget {
-  const _ServiceMessageContext({
+class _MessageContext extends StatefulWidget {
+  const _MessageContext({
     required this.token,
     required this.path,
     required this.title,
     required this.anchor,
     this.resumeUnread = false,
     this.linkedRequestId,
+    this.foodOrderId,
   });
 
   final String token, path, title;
   final int anchor;
-  final int? linkedRequestId;
+  final int? linkedRequestId, foodOrderId;
   final bool resumeUnread;
 
   @override
-  State<_ServiceMessageContext> createState() => _ServiceMessageContextState();
+  State<_MessageContext> createState() => _MessageContextState();
 }
 
-class _ServiceMessageContextState extends State<_ServiceMessageContext> {
+class _MessageContextState extends State<_MessageContext> {
   final center = GlobalKey();
   // Both lists grow away from the selected message, so loading a page keeps it in place.
   final earlier = <Json>[], following = <Json>[];
@@ -38,8 +39,11 @@ class _ServiceMessageContextState extends State<_ServiceMessageContext> {
     load(_ContextPage.initial);
   }
 
-  Future<Json> page(String parameter, int id) =>
-      _service(widget.token, widget.path, query: {parameter: id.toString()});
+  Future<Json> page(String parameter, int id) => _memberRequest(
+    widget.token,
+    widget.path,
+    query: {parameter: id.toString()},
+  );
 
   Future<void> load(_ContextPage direction) async {
     if (busy || savingProgress) return;
@@ -93,7 +97,7 @@ class _ServiceMessageContextState extends State<_ServiceMessageContext> {
     if (busy || savingProgress) return;
     setState(() => savingProgress = true);
     try {
-      await _service(widget.token, '${widget.path}/read/$id', body: {});
+      await _memberRequest(widget.token, '${widget.path}/read/$id', body: {});
       if (mounted) setState(() => readThrough = id);
     } catch (e) {
       if (mounted) {
@@ -118,7 +122,7 @@ class _ServiceMessageContextState extends State<_ServiceMessageContext> {
           final canMark =
               widget.resumeUnread &&
               !older &&
-              message['senderRole'] != role &&
+              !_sentByViewer(message, role) &&
               (readThrough == null || id > readThrough!);
           String? marker;
           if (id == readThrough) {
@@ -155,6 +159,15 @@ class _ServiceMessageContextState extends State<_ServiceMessageContext> {
           widget.resumeUnread ? 'Unread messages' : 'Message context',
         ),
         actions: [
+          if (following.isNotEmpty && widget.foodOrderId != null)
+            TextButton(
+              onPressed: () => openFoodOrderMessages(
+                context,
+                token: widget.token,
+                orderId: widget.foodOrderId!,
+              ),
+              child: const Text('Reply'),
+            ),
           if (!savingProgress &&
               following.isNotEmpty &&
               widget.linkedRequestId != null)

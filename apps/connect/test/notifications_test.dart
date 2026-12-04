@@ -106,6 +106,108 @@ void main() {
       );
     },
   );
+  testWidgets('food alert opens its message and replies in the same order', (
+    tester,
+  ) async {
+    const conversation = '/api/v1/me/food/conversations/4';
+    final writes = <String>[];
+    final contextQueries = <Map<String, String>>[];
+    final messages = [
+      for (final (id, mine, text) in [
+        (7, false, 'Dinner is ready.'),
+        (9, true, 'On my way.'),
+      ])
+        {
+          'id': id,
+          'sentByMe': mine,
+          'text': text,
+          'createdAt': '2026-12-04T12:00:00Z',
+        },
+    ];
+    await http.runWithClient(
+      () async {
+        await tester.pumpWidget(
+          const MaterialApp(home: NotificationsPage(token: 'buyer')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('New food order message'));
+        await tester.pumpAndSettle();
+        expect(
+          contextQueries,
+          containsAll([
+            {'before': '7'},
+            {'from': '7'},
+          ]),
+        );
+        expect(find.text('Selected message'), findsOneWidget);
+        expect(find.text('Dinner is ready.'), findsOneWidget);
+        expect(find.textContaining('Restaurant ·'), findsOneWidget);
+        expect(find.textContaining('You ·'), findsOneWidget);
+        await tester.tap(find.text('Reply'));
+        await tester.pumpAndSettle();
+        expect(find.text('Order #4'), findsOneWidget);
+        await tester.enterText(
+          find.widgetWithText(TextField, 'Message'),
+          'Thanks.',
+        );
+        await tester.pump();
+        await tester.tap(find.byTooltip('Send message'));
+        await tester.pumpAndSettle();
+        expect(find.text('Thanks.'), findsOneWidget);
+        expect(writes, [
+          '/api/v1/me/notifications/19/read',
+          '$conversation/read/7',
+          startsWith('$conversation/messages/'),
+        ]);
+      },
+      () => MockClient((req) async {
+        expect(req.headers['Authorization'], 'Bearer buyer');
+        final path = req.url.path;
+        if (path == '/api/v1/me/notifications') {
+          return http.Response(
+            jsonEncode({
+              'items': [
+                {
+                  'id': 19,
+                  'type': 'FOOD_MESSAGE_RECEIVED',
+                  'orderId': 4,
+                  'messageId': 7,
+                  'readAt': null,
+                  'createdAt': '2026-12-04T12:00:00Z',
+                },
+              ],
+              'unreadCount': 1,
+            }),
+            200,
+          );
+        }
+        if (req.method == 'PUT') {
+          writes.add(path);
+          if (path.startsWith('$conversation/messages/')) {
+            expect(jsonDecode(req.body), {'text': 'Thanks.'});
+            messages.add({...messages.last, 'id': 10, 'text': 'Thanks.'});
+            return http.Response('{}', 200);
+          }
+          return http.Response('', 204);
+        }
+        expect(path, conversation);
+        final q = req.url.queryParameters;
+        if (q.isNotEmpty) contextQueries.add(q);
+        return http.Response(
+          jsonEncode({
+            'viewerRole': 'BUYER',
+            'items': q.containsKey('before')
+                ? []
+                : q.containsKey('from')
+                ? messages
+                : messages.reversed.toList(),
+          }),
+          200,
+        );
+      }),
+    );
+  });
+
   testWidgets(
     'the Home bell and inbox use the delivery snapshot even after paging and a failed bulk write',
     (tester) async {

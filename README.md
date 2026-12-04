@@ -32,7 +32,7 @@ From **My restaurants**, add a restaurant, choose its market, enter its delivery
 
 Restaurant owners can open **Restaurant orders** from Home. Select an order to review its dishes, quantities, total and delivery address. Accept or decline a new order, then update accepted orders through preparation, dispatch and delivery. Open **Kitchen queue** to see confirmed and preparing orders, oldest order first, with the dishes and quantities on each ticket. Dispatched orders move to **Deliveries**, which shows the delivery area and dispatch time, earliest dispatch first. Open an order for its street address and choose **Mark as delivered** after handoff. Completed deliveries remain in **All orders**. Customers see these changes when they refresh order tracking.
 
-The **Notifications** bell on Home shows the number of unread alerts when you open or return to Home. Select **Mark all as read** in the inbox to clear alerts delivered through the last refresh. Later deliveries stay unread. Filter by **Unread** or load older entries. A service update opens its request, a service message opens its place in the conversation, and a food order update opens tracking. Reading an alert updates the notification count independently of the conversation.
+The **Notifications** bell on Home shows the number of unread alerts when you open or return to Home. Select **Mark all as read** in the inbox to clear alerts delivered through the last refresh. Later deliveries stay unread. Filter by **Unread** or load older entries. A service update opens its request, a service message opens its place in the conversation, and a food order update opens tracking. Choose **Order messages** on a food tracking screen to contact the buyer or restaurant. A **New food order message** alert opens the selected message with its surrounding history. Choose **Reply** to open the full order conversation. Reading an alert updates the notification count independently of the conversation.
 
 Service providers can open **My provider profile** from Home to choose a market and category, list the areas they cover and set a starting price for each service. The first save sets the market and currency. To pause new requests, turn off **Accept new requests** and save. Existing jobs remain accessible under **Service requests**.
 
@@ -405,13 +405,13 @@ To exercise payment after checkout, set `FOOD_PAYMENT_SANDBOX=true` in the root 
 
 Each order has one sandbox reference. Repeating either PUT returns the existing result, including after a lost response. Starting or confirming a new payment requires an active order. A pending simulation becomes `VOID` when the order is rejected or delivered. A premature confirmation returns HTTP 404, and confirming a void payment returns HTTP 409. The simulation records `mode: "sandbox"` separately from order fulfilment. Actual collection and provider verification require a payment provider integration. To expose the simulator on the Flutter order receipt, run Flutter with `--dart-define=FOOD_PAYMENT_SANDBOX=true` against the enabled development API.
 
-With a disposable local API, seeded Tanzania market, Auth Emulator and the payment sandbox enabled, run the checkout UI test from `apps/connect`.
+With a disposable local API, seeded Tanzania market, Auth Emulator, Redis and the notification worker running, enable the payment sandbox and run the checkout UI test from `apps/connect`.
 
 ```sh
 flutter test --dart-define=FOOD_PAYMENT_SANDBOX=true test/live/food_checkout.dart
 ```
 
-The test creates a buyer, a seller and one sandbox order. Use `API_BASE_URL` and `AUTH_EMULATOR_URL` Dart defines when the services use different addresses.
+The test creates a buyer, a seller and one sandbox order. It checks that each participant can open the other's message from a delivered notification. Use `API_BASE_URL` and `AUTH_EMULATOR_URL` Dart defines when the services use different addresses.
 
 ## Food order conversations
 

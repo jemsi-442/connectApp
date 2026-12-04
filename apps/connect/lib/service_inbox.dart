@@ -84,12 +84,12 @@ class _ServiceInboxPageState extends State<ServiceInboxPage> {
   }
 
   Future<void> open(Json thread, {int? firstUnread}) async {
-    final path = "conversations/${thread['requestId']}";
+    final path = "services/conversations/${thread['requestId']}";
     final title = "${thread['serviceName']} · Request #${thread['requestId']}";
     await Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => firstUnread != null
-            ? _ServiceMessageContext(
+            ? _MessageContext(
                 token: widget.token,
                 path: path,
                 linkedRequestId: thread['requestId'],
@@ -97,7 +97,7 @@ class _ServiceInboxPageState extends State<ServiceInboxPage> {
                 anchor: firstUnread,
                 resumeUnread: true,
               )
-            : _ServiceConversation(
+            : _ConversationPage(
                 token: widget.token,
                 matchingText: thread['matchedMessageId'] == null ? null : query,
                 path: path,

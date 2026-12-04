@@ -198,15 +198,27 @@ class _NotificationsPageState extends State<NotificationsPage> {
     final id = n['requestId'];
     if (id is int) {
       if (n['type'] == 'SERVICE_MESSAGE_RECEIVED' && n['messageId'] is int) {
-        return _ServiceMessageContext(
+        return _MessageContext(
           token: widget.token,
-          path: 'conversations/$id',
+          path: 'services/conversations/$id',
           title: 'Request #$id',
           anchor: n['messageId'],
           linkedRequestId: id,
         );
       }
       return _VisitPage(token: widget.token, requestId: id);
+    }
+    if (n['type'] == 'FOOD_MESSAGE_RECEIVED' &&
+        n['orderId'] is int &&
+        n['messageId'] is int) {
+      final orderId = n['orderId'] as int;
+      return _MessageContext(
+        token: widget.token,
+        path: 'food/conversations/$orderId',
+        title: 'Order #$orderId',
+        anchor: n['messageId'],
+        foodOrderId: orderId,
+      );
     }
     if (n['type'] == 'FOOD_ORDER_PLACED' ||
         n['type'] == 'FOOD_ORDER_STATUS_CHANGED') {
