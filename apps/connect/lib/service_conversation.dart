@@ -177,7 +177,6 @@ class _ServiceConversationState extends State<_ServiceConversation> {
           _ViewRequestButton(
             token: widget.token,
             requestId: widget.linkedRequestId!,
-            role: role,
           ),
         IconButton(
           tooltip: 'Refresh messages',

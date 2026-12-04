@@ -136,6 +136,13 @@ class HomePage extends StatelessWidget {
       automaticallyImplyLeading: false,
       title: const Text('Home'),
       actions: [
+        IconButton(
+          tooltip: 'Notifications',
+          icon: const Icon(Icons.notifications_outlined),
+          onPressed: () => Navigator.of(context).push(
+            MaterialPageRoute(builder: (_) => NotificationsPage(token: token)),
+          ),
+        ),
         TextButton(
           onPressed: () =>
               Navigator.of(context).popUntil((route) => route.isFirst),

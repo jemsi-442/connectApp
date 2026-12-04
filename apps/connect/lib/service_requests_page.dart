@@ -7,11 +7,13 @@ import 'package:timezone/data/latest_all.dart' as zone_data;
 import 'package:timezone/timezone.dart' as tz;
 
 import 'account_api.dart';
+import 'food_orders_page.dart' show FoodTrackingPage;
 import 'assets_api.dart' show Json, formatPrice, newClientKey;
 
 part 'service_conversation.dart';
 part 'service_message_context.dart';
 part 'service_inbox.dart';
+part 'notifications_page.dart';
 
 const _statuses = {
   'RECEIVED': 'Received',
@@ -210,25 +212,15 @@ class _ServiceRequestsPageState extends State<ServiceRequestsPage> {
 }
 
 class _ViewRequestButton extends StatelessWidget {
-  const _ViewRequestButton({
-    required this.token,
-    required this.requestId,
-    required this.role,
-  });
-  final String token, role;
+  const _ViewRequestButton({required this.token, required this.requestId});
+  final String token;
   final int requestId;
 
   @override
   Widget build(BuildContext context) => TextButton(
     onPressed: () => Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => _VisitPage(
-          token: token,
-          requestId: requestId,
-          receiptPath: role == 'PROVIDER'
-              ? 'incoming-requests/$requestId'
-              : 'requests/$requestId',
-        ),
+        builder: (_) => _VisitPage(token: token, requestId: requestId),
       ),
     ),
     child: const Text('View request'),
@@ -240,10 +232,8 @@ class _VisitPage extends StatefulWidget {
     required this.token,
     required this.requestId,
     this.summary,
-    this.receiptPath,
-  }) : assert(summary != null || receiptPath != null);
+  });
   final int requestId;
-  final String? receiptPath;
   final String token;
   final Json? summary;
   @override
@@ -255,8 +245,14 @@ class _VisitPageState extends State<_VisitPage> {
   String get path => 'conversations/${widget.requestId}';
   late Future<Json> thread = fetch();
   Future<Json> fetch() async {
-    summary ??= await _service(widget.token, widget.receiptPath!);
-    return _service(widget.token, path, query: {'limit': '1'});
+    final data = await _service(widget.token, path, query: {'limit': '1'});
+    if (summary == null && mounted) {
+      final collection = data['viewerRole'] == 'PROVIDER'
+          ? 'incoming-requests'
+          : 'requests';
+      summary = await _service(widget.token, '$collection/${widget.requestId}');
+    }
+    return data;
   }
 
   bool writing = false;

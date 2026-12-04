@@ -293,7 +293,24 @@ void main() {
       expect(find.text('No archived service conversations.'), findsOneWidget);
       await tap('All conversations');
       expect(find.text('The kitchen tap.'), findsOneWidget);
-      await openRequests(owner, provider: true);
+      await tester.pumpWidget(
+        MaterialApp(
+          key: UniqueKey(),
+          home: HomePage(name: 'Provider', token: owner),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Notifications'));
+      await tester.pumpAndSettle();
+      final deadline = DateTime.now().add(const Duration(seconds: 20));
+      while (find.text('Visit confirmed').evaluate().isEmpty &&
+          DateTime.now().isBefore(deadline)) {
+        await tester.pump(const Duration(milliseconds: 300));
+        await tester.tap(find.byTooltip('Refresh notifications'));
+        await tester.pumpAndSettle();
+      }
+      await tap('Visit confirmed');
+      expect(find.text('Leaking tap'), findsOneWidget);
       expect(find.text('Visit confirmed'), findsOneWidget);
       expect(find.text('Suggest another time'), findsNothing);
 

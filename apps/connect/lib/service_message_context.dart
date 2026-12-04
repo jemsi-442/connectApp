@@ -161,7 +161,6 @@ class _ServiceMessageContextState extends State<_ServiceMessageContext> {
             _ViewRequestButton(
               token: widget.token,
               requestId: widget.linkedRequestId!,
-              role: role,
             ),
         ],
       ),
