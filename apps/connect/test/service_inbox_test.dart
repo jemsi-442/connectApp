@@ -600,6 +600,115 @@ void main() {
       );
     },
   );
+  for (final restore in [false, true]) {
+    final action = restore ? 'Restore conversation' : 'Archive conversation';
+    testWidgets(
+      '$action keeps the reading position and an in-flight older page',
+      (tester) async {
+        final write = Completer<http.Response>();
+        final lastPage = Completer<http.Response>();
+        final writes = <String>[];
+        final reads = <Map<String, String>>[];
+        http.Response page(
+          List<int> ids, {
+          String? cursor,
+          bool newReply = false,
+        }) => http.Response(
+          jsonEncode({
+            'items': [
+              for (final id in ids)
+                {
+                  'kind': 'SERVICE',
+                  'requestId': id,
+                  'serviceName': 'Tap repair',
+                  'member': {'displayName': 'Provider $id'},
+                  'unreadCount': 0,
+                  'latestMessage': {
+                    'id': newReply ? 24 : id,
+                    'text': newReply ? 'New reply' : 'Repair $id',
+                    'sentByMe': false,
+                  },
+                },
+            ],
+            'nextCursor': cursor,
+          }),
+          200,
+        );
+        await http.runWithClient(
+          () async {
+            await tester.pumpWidget(
+              const MaterialApp(
+                home: ConversationInboxPage.services(token: 'member'),
+              ),
+            );
+            await tester.pumpAndSettle();
+            if (restore) await tester.tap(find.text('Archived'));
+            await tester.enterText(find.byType(TextField), 'repair');
+            await tester.pump(const Duration(milliseconds: 400));
+            await tester.pumpAndSettle();
+            await tester.tap(find.text('More conversations'));
+            await tester.pumpAndSettle();
+            final scroll = tester
+                .widget<ListView>(find.byType(ListView))
+                .controller!;
+            final tile = find.widgetWithText(ListTile, 'Provider 4');
+            await tester.ensureVisible(tile);
+            final position = scroll.offset;
+            expect(position, greaterThan(0));
+            await tester.tap(
+              find.descendant(of: tile, matching: find.byTooltip(action)),
+            );
+            await tester.pump();
+            scroll.jumpTo(scroll.position.maxScrollExtent);
+            await tester.pump();
+            await tester.tap(find.text('More conversations'));
+            await tester.pump();
+            scroll.jumpTo(position);
+            await tester.pump();
+            write.complete(http.Response('', 204));
+            await tester.pump();
+            final expectedQuery = {
+              'kind': 'SERVICE',
+              'folder': restore ? 'archive' : 'all',
+              'q': 'repair',
+            };
+            expect(reads.last, {...expectedQuery, 'requestId': '4'});
+            lastPage.complete(page([11]));
+            await tester.pumpAndSettle();
+            expect(scroll.offset, position);
+            expect(find.text('Repair 4'), findsNothing);
+            expect(
+              find.text('New reply'),
+              restore ? findsNothing : findsOneWidget,
+            );
+            expect(find.text('Provider 5'), findsOneWidget);
+            expect(writes, ['/api/v1/me/messages/service/4/archive']);
+            scroll.jumpTo(scroll.position.maxScrollExtent);
+            await tester.pumpAndSettle();
+            expect(find.text('Repair 11'), findsOneWidget);
+          },
+          () => MockClient((req) async {
+            if (req.method == 'PUT') {
+              writes.add(req.url.path);
+              expect(jsonDecode(req.body), {'archived': !restore});
+              return write.future;
+            }
+            final q = req.url.queryParameters;
+            reads.add(q);
+            if (q.containsKey('requestId')) {
+              return page(restore ? [] : [4], newReply: true);
+            }
+            return switch (q['before']) {
+              'older' => page(List.generate(9, (i) => i + 2), cursor: 'last'),
+              'last' => lastPage.future,
+              _ => page([1], cursor: 'older'),
+            };
+          }),
+        );
+      },
+    );
+  }
+
   testWidgets(
     'archive retries target the displayed message and keep a newer reply in the inbox',
     (tester) async {

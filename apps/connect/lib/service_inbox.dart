@@ -44,7 +44,7 @@ class _ConversationInboxPageState extends State<ConversationInboxPage> {
   String? cursor, error;
   int firstPageLength = 0;
   String? firstPageCursor;
-  int? refreshingThread;
+  final threadRefreshes = <Json, Object>{};
   Json? pendingPage;
   String folder = 'all';
   late String selectedKind = widget.kind;
@@ -148,7 +148,7 @@ class _ConversationInboxPageState extends State<ConversationInboxPage> {
   bool get canUpdate {
     final state = WidgetsBinding.instance.lifecycleState;
     return !loading &&
-        refreshingThread != revision &&
+        threadRefreshes.isEmpty &&
         error == null &&
         updatingMessage == null &&
         (state == null || state == AppLifecycleState.resumed) &&
@@ -227,12 +227,15 @@ class _ConversationInboxPageState extends State<ConversationInboxPage> {
     _ => "${thread['serviceName']} · Request #${thread['requestId']}",
   };
 
+  String conversationPath(Json thread) =>
+      switch (thread['kind'] ?? widget.kind) {
+        'ASSET' => "assets/conversations/${thread['conversationId']}",
+        'FOOD' => "food/conversations/${thread['orderId']}",
+        _ => "services/conversations/${thread['requestId']}",
+      };
+
   Future<void> open(Json thread, {int? firstUnread}) async {
-    final path = switch (thread['kind'] ?? widget.kind) {
-      'ASSET' => "assets/conversations/${thread['conversationId']}",
-      'FOOD' => "food/conversations/${thread['orderId']}",
-      _ => "services/conversations/${thread['requestId']}",
-    };
+    final path = conversationPath(thread);
     final title = threadTitle(thread);
     await Navigator.of(context).push(
       MaterialPageRoute(
@@ -256,22 +259,32 @@ class _ConversationInboxPageState extends State<ConversationInboxPage> {
               ),
       ),
     );
+    await refreshAfterAction(thread);
+  }
+
+  Future<void> refreshAfterAction(Json thread) async {
     if (!mounted) return;
-    if (atLatest) {
+    if (atLatest && !(loading && retryMore)) {
       await load();
     } else {
-      await refreshThread(thread);
+      final path = conversationPath(thread);
+      final current = threads
+          .where((row) => conversationPath(row) == path)
+          .firstOrNull;
+      if (current != null) await refreshThread(current);
     }
   }
 
   Future<void> refreshThread(Json thread) async {
-    if (!mounted || loading || !threads.contains(thread)) return;
-    final request = ++revision;
-    refreshingThread = request;
+    if (!mounted || !threads.contains(thread)) return;
+    // An active page load already invalidated earlier polls and may still append rows.
+    if (!loading) revision++;
+    final request = Object();
+    threadRefreshes[thread] = request;
     if (pendingPage != null) setState(() => pendingPage = null);
     try {
       final data = await fetchPage(thread: thread);
-      if (!mounted || request != revision) return;
+      if (!mounted || threadRefreshes[thread] != request) return;
       final index = threads.indexOf(thread);
       if (index < 0) return;
       final updated = (data['items'] as List).cast<Json>().firstOrNull;
@@ -284,7 +297,11 @@ class _ConversationInboxPageState extends State<ConversationInboxPage> {
         }
       });
     } catch (_) {
-      if (!mounted || request != revision) return;
+      if (!mounted ||
+          threadRefreshes[thread] != request ||
+          !threads.contains(thread)) {
+        return;
+      }
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: const Text('Could not refresh this conversation.'),
@@ -295,12 +312,15 @@ class _ConversationInboxPageState extends State<ConversationInboxPage> {
         ),
       );
     } finally {
-      if (refreshingThread == request) refreshingThread = null;
+      if (threadRefreshes[thread] == request) threadRefreshes.remove(thread);
     }
   }
 
-  Future<void> setArchived(String kind, int messageId, bool archived) async {
+  Future<void> setArchived(Json thread) async {
     if (updatingMessage != null) return;
+    final String kind = thread['kind'] ?? widget.kind;
+    final int messageId = thread['latestMessage']['id'];
+    final archived = folder != 'archive';
     setState(() => updatingMessage = (kind, messageId));
     try {
       await _memberRequest(
@@ -309,7 +329,7 @@ class _ConversationInboxPageState extends State<ConversationInboxPage> {
         body: {'archived': archived},
       );
       // A newer message can put this conversation back in the active inbox.
-      if (mounted) await load();
+      await refreshAfterAction(thread);
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(
@@ -383,8 +403,7 @@ class _ConversationInboxPageState extends State<ConversationInboxPage> {
                 ),
                 onPressed: loading || updatingMessage != null
                     ? null
-                    : () =>
-                          setArchived(kind, latest['id'], folder != 'archive'),
+                    : () => setArchived(thread),
               ),
         onTap: () => open(thread),
       ),

@@ -203,6 +203,15 @@ void main() {
     await tester.pumpAndSettle();
     await wait(find.text('No unread conversations.'));
     expect(find.text('Listings'), findsOneWidget);
+    await tap(find.text('All conversations'));
+    await tap(find.byTooltip('Archive conversation'));
+    await wait(find.text('No conversations yet.'));
+    await tap(find.text('Archived'));
+    await wait(find.text(title));
+    await tap(find.byTooltip('Restore conversation'));
+    await wait(find.text('No archived conversations.'));
+    await tap(find.text('All conversations'));
+    await wait(find.text('One space is included.'));
     await tester.pageBack();
     await tester.pumpAndSettle();
     await wait(messageTile);
