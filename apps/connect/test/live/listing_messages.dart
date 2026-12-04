@@ -137,8 +137,10 @@ void main() {
     await tap(find.text('All conversations'));
     await wait(find.text('You: One space is included.'));
     await home(secondBuyer);
-    await openListing();
-    await tap(find.text('Message owner'));
+    await tap(find.text('Messages'));
+    await tap(find.text('Unread'));
+    await wait(find.text(title));
+    await tap(find.text('Seller'));
     await wait(find.text('One space is included.'));
     expect(find.text(reply), findsNothing);
   });

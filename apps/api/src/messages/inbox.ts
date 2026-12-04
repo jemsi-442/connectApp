@@ -29,7 +29,8 @@ export class MessageInboxController {
     const folder = query.folder ?? 'all';
     if (!['all', 'unread', 'archive'].some(value => value === folder)) throw new BadRequestException('Unknown inbox folder.');
     const kind = threadKinds.find(value => value === query.kind);
-    if (query.kind !== undefined && !kind) throw new BadRequestException('Unknown conversation kind.');
+    const marketplace = query.kind === 'MARKETPLACE';
+    if (query.kind !== undefined && !kind && !marketplace) throw new BadRequestException('Unknown conversation kind.');
     const before = cursor(query.before);
     const limit = query.limit === undefined ? 20 : positiveInt(query.limit, 'limit', 50);
     const q = query.q === undefined ? undefined : text(query.q, 'conversation search', 120);
@@ -52,6 +53,7 @@ export class MessageInboxController {
         SELECT * FROM threads
         WHERE archived = ${folder === 'archive'}
           ${kind ? Prisma.sql`AND kind = ${kind}` : Prisma.empty}
+          ${marketplace ? Prisma.sql`AND kind IN ('SERVICE', 'ASSET', 'FOOD')` : Prisma.empty}
           ${memberId ? Prisma.sql`AND member_id = ${memberId}::uuid` : Prisma.empty}
           ${orderId ? Prisma.sql`AND order_id = ${orderId}` : Prisma.empty}
           ${requestId ? Prisma.sql`AND request_id = ${requestId}` : Prisma.empty}

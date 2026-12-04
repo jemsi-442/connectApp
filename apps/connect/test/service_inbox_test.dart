@@ -9,6 +9,129 @@ import 'package:jaytrix_connect/service_requests_page.dart';
 
 void main() {
   testWidgets(
+    'marketplace inbox searches and opens mixed conversations with overlapping message IDs',
+    (tester) async {
+      const rows = [
+        {'kind': 'FOOD', 'orderId': 4, 'restaurantName': 'Lake Cafe'},
+        {'kind': 'ASSET', 'conversationId': 6, 'listingTitle': 'Garden room'},
+        {'kind': 'SERVICE', 'requestId': 7, 'serviceName': 'Tap repair'},
+      ];
+      final histories = <String>[];
+      final archives = <String>[];
+      final queries = <Map<String, String>>[];
+      await http.runWithClient(
+        () async {
+          await tester.pumpWidget(
+            const MaterialApp(
+              home: ConversationInboxPage.marketplace(token: 'member'),
+            ),
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Unread'));
+          await tester.pumpAndSettle();
+          final search = find.widgetWithText(TextField, 'Search conversations');
+          await tester.enterText(search, 'Friday');
+          await tester.pump(const Duration(milliseconds: 400));
+          await tester.pumpAndSettle();
+          for (final title in [
+            'Lake Cafe · Order #4',
+            'Garden room',
+            'Tap repair · Request #7',
+          ]) {
+            await tester.ensureVisible(find.text(title));
+            await tester.tap(find.text(title));
+            await tester.pumpAndSettle();
+            expect(find.text('Matching messages'), findsOneWidget);
+            expect(find.text('Friday works'), findsOneWidget);
+            if (title.contains('Order')) {
+              expect(find.byTooltip('View order'), findsOneWidget);
+            }
+            await tester.pageBack();
+            await tester.pumpAndSettle();
+            final tile = find.ancestor(
+              of: find.text(title),
+              matching: find.byType(ListTile),
+            );
+            final archive = find.descendant(
+              of: tile,
+              matching: find.byTooltip('Archive conversation'),
+            );
+            await tester.ensureVisible(archive);
+            await tester.tap(archive);
+            await tester.pumpAndSettle();
+          }
+          expect(queries.last, {
+            'kind': 'MARKETPLACE',
+            'folder': 'unread',
+            'q': 'Friday',
+          });
+          expect(histories, [
+            '/api/v1/me/food/conversations/4',
+            '/api/v1/me/assets/conversations/6',
+            '/api/v1/me/services/conversations/7',
+          ]);
+          expect(archives, [
+            for (final kind in ['food', 'asset', 'service'])
+              '/api/v1/me/messages/$kind/10/archive',
+          ]);
+        },
+        () => MockClient((req) async {
+          final path = req.url.path;
+          final q = req.url.queryParameters;
+          if (path == '/api/v1/me/messages') {
+            queries.add(q);
+            expect(q['kind'], 'MARKETPLACE');
+            return http.Response(
+              jsonEncode({
+                'items': [
+                  for (final row in rows)
+                    {
+                      ...row,
+                      'member': {'displayName': 'Pat'},
+                      'unreadCount': 1,
+                      if (q.containsKey('q')) 'matchedMessageId': 10,
+                      'latestMessage': {
+                        'id': 10,
+                        'text': 'Friday works',
+                        'sentByMe': false,
+                      },
+                    },
+                ],
+              }),
+              200,
+            );
+          }
+          if (req.method == 'PUT') {
+            archives.add(path);
+            expect(jsonDecode(req.body), {'archived': true});
+            return http.Response('', 204);
+          }
+          histories.add(path);
+          expect(q, {'q': 'Friday'});
+          return http.Response(
+            jsonEncode({
+              if (path.contains('/assets/')) ...{
+                'listingTitle': 'Garden room',
+                'member': {'displayName': 'Pat'},
+              } else
+                'viewerRole': path.contains('/food/') ? 'BUYER' : 'CUSTOMER',
+              'items': [
+                {
+                  'id': 10,
+                  'text': 'Friday works',
+                  'sentByMe': false,
+                  'createdAt': '2026-12-04T12:00:00Z',
+                },
+              ],
+            }),
+            200,
+          );
+        }),
+      );
+    },
+  );
+
+  testWidgets(
     'listing folders keep the listing filter and archive the displayed asset message',
     (tester) async {
       var archived = false;

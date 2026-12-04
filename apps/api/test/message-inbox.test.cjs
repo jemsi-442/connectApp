@@ -49,6 +49,10 @@ test('one inbox keeps Friends and separate jobs distinct, with participant-only 
   assert.deepEqual(friends.latestMessage, { ...dm, sentByMe: false });
   assert.deepEqual(await list(withProvider + '&kind=FRIENDS&q=Jamie'), { items: [friends], nextCursor: null, unreadThreads: 2 });
   const serviceHead = await list('?kind=SERVICE&limit=1');
+  const marketHead = await list('?kind=MARKETPLACE&limit=1');
+  const marketTail = await list('?kind=MARKETPLACE&limit=1&before=' + encodeURIComponent(marketHead.nextCursor));
+  assert.deepEqual([...marketHead.items, ...marketTail.items], all.items.filter(row => row.kind !== 'FRIENDS'));
+  assert.deepEqual((await list('?kind=MARKETPLACE&q=FROM%20friends')).items, []);
   assert.ok(serviceHead.nextCursor);
   const serviceTail = await list('?kind=SERVICE&limit=1&before=' + encodeURIComponent(serviceHead.nextCursor));
   assert.deepEqual([...serviceHead.items, ...serviceTail.items], all.items.filter(row => row.kind === 'SERVICE'));

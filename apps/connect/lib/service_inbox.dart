@@ -1,15 +1,21 @@
 part of 'service_requests_page.dart';
 
 class ConversationInboxPage extends StatefulWidget {
+  const ConversationInboxPage.marketplace({super.key, required this.token})
+    : kind = 'MARKETPLACE',
+      listingId = null,
+      listingTitle = null;
   const ConversationInboxPage.services({super.key, required this.token})
-    : listingId = null,
+    : kind = 'SERVICE',
+      listingId = null,
       listingTitle = null;
   const ConversationInboxPage.listing({
     super.key,
     required this.token,
     required int this.listingId,
     required String this.listingTitle,
-  });
+  }) : kind = 'ASSET';
+  final String kind;
   final int? listingId;
   final String? listingTitle;
   final String token;
@@ -20,7 +26,7 @@ class ConversationInboxPage extends StatefulWidget {
 
 class _ConversationInboxPageState extends State<ConversationInboxPage> {
   bool get listing => widget.listingId != null;
-  String get kind => listing ? 'ASSET' : 'SERVICE';
+  bool get marketplace => widget.kind == 'MARKETPLACE';
 
   final threads = <Json>[];
   final search = TextEditingController();
@@ -28,7 +34,7 @@ class _ConversationInboxPageState extends State<ConversationInboxPage> {
   String query = '';
   String? cursor, error;
   String folder = 'all';
-  int? updatingMessage;
+  (String, int)? updatingMessage;
   bool loading = false, retryMore = false;
   int revision = 0;
 
@@ -77,7 +83,7 @@ class _ConversationInboxPageState extends State<ConversationInboxPage> {
         widget.token,
         'messages',
         query: {
-          'kind': kind,
+          'kind': widget.kind,
           if (listing) 'listingId': widget.listingId.toString(),
           'folder': folder,
           if (query.isNotEmpty) 'q': query,
@@ -97,13 +103,19 @@ class _ConversationInboxPageState extends State<ConversationInboxPage> {
     }
   }
 
+  String threadTitle(Json thread) => switch (thread['kind'] ?? widget.kind) {
+    'ASSET' => thread['listingTitle'] as String,
+    'FOOD' => "${thread['restaurantName']} · Order #${thread['orderId']}",
+    _ => "${thread['serviceName']} · Request #${thread['requestId']}",
+  };
+
   Future<void> open(Json thread, {int? firstUnread}) async {
-    final path = listing
-        ? "assets/conversations/${thread['conversationId']}"
-        : "services/conversations/${thread['requestId']}";
-    final String title = listing
-        ? thread['listingTitle']
-        : "${thread['serviceName']} · Request #${thread['requestId']}";
+    final path = switch (thread['kind'] ?? widget.kind) {
+      'ASSET' => "assets/conversations/${thread['conversationId']}",
+      'FOOD' => "food/conversations/${thread['orderId']}",
+      _ => "services/conversations/${thread['requestId']}",
+    };
+    final title = threadTitle(thread);
     await Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => firstUnread != null
@@ -111,6 +123,7 @@ class _ConversationInboxPageState extends State<ConversationInboxPage> {
                 token: widget.token,
                 path: path,
                 linkedRequestId: thread['requestId'],
+                foodOrderId: thread['orderId'],
                 title: title,
                 anchor: firstUnread,
                 resumeUnread: true,
@@ -120,6 +133,7 @@ class _ConversationInboxPageState extends State<ConversationInboxPage> {
                 matchingText: thread['matchedMessageId'] == null ? null : query,
                 path: path,
                 linkedRequestId: thread['requestId'],
+                linkedOrderId: thread['orderId'],
                 title: title,
               ),
       ),
@@ -127,9 +141,9 @@ class _ConversationInboxPageState extends State<ConversationInboxPage> {
     if (mounted) await load();
   }
 
-  Future<void> setArchived(int messageId, bool archived) async {
+  Future<void> setArchived(String kind, int messageId, bool archived) async {
     if (updatingMessage != null) return;
-    setState(() => updatingMessage = messageId);
+    setState(() => updatingMessage = (kind, messageId));
     try {
       await _memberRequest(
         widget.token,
@@ -151,18 +165,23 @@ class _ConversationInboxPageState extends State<ConversationInboxPage> {
 
   Widget tile(Json thread) {
     final latest = thread['latestMessage'] as Json;
+    final String kind = thread['kind'] ?? widget.kind;
     final count = thread['unreadCount'] as int;
     final theme = Theme.of(context);
     return Card(
       child: ListTile(
+        leading: marketplace
+            ? Icon(switch (kind) {
+                'ASSET' => Icons.sell_outlined,
+                'FOOD' => Icons.restaurant_outlined,
+                _ => Icons.home_repair_service_outlined,
+              })
+            : null,
         title: Text(thread['member']['displayName']),
         subtitle: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (!listing)
-              Text(
-                "${thread['serviceName']} · Request #${thread['requestId']}",
-              ),
+            if (!listing) Text(threadTitle(thread)),
             Text(
               "${latest['sentByMe'] ? 'You: ' : ''}${latest['text']}",
               maxLines: 2,
@@ -190,7 +209,7 @@ class _ConversationInboxPageState extends State<ConversationInboxPage> {
               ),
           ],
         ),
-        trailing: updatingMessage != null && updatingMessage == latest['id']
+        trailing: updatingMessage == (kind, latest['id'])
             ? const SizedBox.square(
                 dimension: 24,
                 child: CircularProgressIndicator(strokeWidth: 2),
@@ -206,17 +225,40 @@ class _ConversationInboxPageState extends State<ConversationInboxPage> {
                 ),
                 onPressed: loading || updatingMessage != null
                     ? null
-                    : () => setArchived(latest['id'], folder != 'archive'),
+                    : () =>
+                          setArchived(kind, latest['id'], folder != 'archive'),
               ),
         onTap: () => open(thread),
       ),
     );
   }
 
+  String get emptyMessage {
+    if (query.isNotEmpty) return 'No matching conversations in this folder.';
+    return switch ((widget.kind, folder)) {
+      ('ASSET', 'unread') => 'No unread inquiries.',
+      ('ASSET', 'archive') => 'No archived inquiries.',
+      ('ASSET', _) => 'No inquiries for this listing yet.',
+      ('SERVICE', 'unread') => 'No unread service messages.',
+      ('SERVICE', 'archive') => 'No archived service conversations.',
+      ('SERVICE', _) =>
+        'No service conversations yet. Open a service request to send a message.',
+      (_, 'unread') => 'No unread conversations.',
+      (_, 'archive') => 'No archived conversations.',
+      _ => 'No conversations yet.',
+    };
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: Text(listing ? 'Buyer inquiries' : 'Service inbox'),
+      title: Text(
+        marketplace
+            ? 'Messages'
+            : listing
+            ? 'Buyer inquiries'
+            : 'Service inbox',
+      ),
       actions: [
         IconButton(
           tooltip: 'Refresh inbox',
@@ -308,24 +350,7 @@ class _ConversationInboxPageState extends State<ConversationInboxPage> {
                     ] else if (threads.isEmpty)
                       Padding(
                         padding: const EdgeInsets.all(16),
-                        child: Text(
-                          query.isNotEmpty
-                              ? 'No matching conversations in this folder.'
-                              : switch (folder) {
-                                  'unread' =>
-                                    listing
-                                        ? 'No unread inquiries.'
-                                        : 'No unread service messages.',
-                                  'archive' =>
-                                    listing
-                                        ? 'No archived inquiries.'
-                                        : 'No archived service conversations.',
-                                  _ =>
-                                    listing
-                                        ? 'No inquiries for this listing yet.'
-                                        : 'No service conversations yet. Open a service request to send a message.',
-                                },
-                        ),
+                        child: Text(emptyMessage),
                       )
                     else if (cursor != null)
                       TextButton(

@@ -168,6 +168,20 @@ class HomePage extends StatelessWidget {
               const SizedBox(height: 24),
               Card(
                 child: ListTile(
+                  leading: const Icon(Icons.chat_bubble_outline),
+                  title: const Text('Messages'),
+                  subtitle: const Text('Listings, food orders and services'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) =>
+                          ConversationInboxPage.marketplace(token: token),
+                    ),
+                  ),
+                ),
+              ),
+              Card(
+                child: ListTile(
                   leading: const Icon(Icons.restaurant_outlined),
                   title: const Text('Food'),
                   subtitle: const Text('Browse restaurants and menus'),

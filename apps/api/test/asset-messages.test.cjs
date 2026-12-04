@@ -42,6 +42,7 @@ test('listing inquiries isolate buyers and preserve participant history after wi
   assert.deepEqual(await reply(buyer, 'Available?', key), first);
   await reply(buyer, 'Different', key, 409);
   const unread = await inbox(seller, '?kind=ASSET&q=gArDeN&folder=unread');
+  assert.deepEqual(await inbox(seller, '?kind=MARKETPLACE&q=gArDeN&folder=unread'), unread);
   assert.equal(unread.items.length, 2);
   assert.equal(unread.unreadThreads, 3);
   const preview = unread.items.find(m => m.conversationId === first.conversationId);

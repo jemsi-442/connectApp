@@ -213,6 +213,7 @@ class _ConversationPageState extends State<_ConversationPage> {
           title: widget.title,
           anchor: id,
           linkedRequestId: widget.linkedRequestId,
+          foodOrderId: widget.linkedOrderId,
         ),
       ),
     );
