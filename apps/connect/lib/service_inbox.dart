@@ -7,6 +7,13 @@ const _conversationTypes = {
   'SERVICE': 'Services',
 };
 
+typedef _ArchiveChange = ({
+  Json thread,
+  bool archived,
+  int index,
+  bool firstPage,
+});
+
 class ConversationInboxPage extends StatefulWidget {
   const ConversationInboxPage.marketplace({super.key, required this.token})
     : kind = 'MARKETPLACE',
@@ -49,6 +56,8 @@ class _ConversationInboxPageState extends State<ConversationInboxPage> {
   String folder = 'all';
   late String selectedKind = widget.kind;
   (String, int)? updatingMessage;
+  _ArchiveChange? undoable;
+  int viewRevision = 0;
   bool loading = false, retryMore = false;
   bool checking = false, hasOlderPages = false, updateFailed = false;
   int revision = 0;
@@ -78,6 +87,8 @@ class _ConversationInboxPageState extends State<ConversationInboxPage> {
     debounce?.cancel();
     setState(() {
       revision++;
+      viewRevision++;
+      undoable = null;
       query = next;
       cursor = null;
       threads.clear();
@@ -98,6 +109,8 @@ class _ConversationInboxPageState extends State<ConversationInboxPage> {
     if (nextKind == selectedKind && nextFolder == folder) return;
     setState(() {
       selectedKind = nextKind;
+      viewRevision++;
+      undoable = null;
       folder = nextFolder;
       threads.clear();
       pendingPage = null;
@@ -129,10 +142,12 @@ class _ConversationInboxPageState extends State<ConversationInboxPage> {
     );
   }
 
-  void applyPage(Json data, {bool more = false}) {
+  void applyPage(Json data, {bool more = false, bool keepUndo = false}) {
     final rows = (data['items'] as List).cast<Json>();
     setState(() {
       if (!more) {
+        viewRevision++;
+        if (!keepUndo) undoable = null;
         threads.clear();
         firstPageLength = rows.length;
         firstPageCursor = data['nextCursor'] as String?;
@@ -181,7 +196,7 @@ class _ConversationInboxPageState extends State<ConversationInboxPage> {
           jsonEncode(data['items']) !=
               jsonEncode(threads.take(firstPageLength).toList());
       if (changed && atLatest) {
-        applyPage(data);
+        applyPage(data, keepUndo: true);
       } else if (changed || pendingPage != null || updateFailed) {
         setState(() {
           pendingPage = changed ? data : null;
@@ -262,7 +277,10 @@ class _ConversationInboxPageState extends State<ConversationInboxPage> {
     await refreshAfterAction(thread);
   }
 
-  Future<void> refreshAfterAction(Json thread) async {
+  Future<void> refreshAfterAction(
+    Json thread, {
+    _ArchiveChange? reinsert,
+  }) async {
     if (!mounted) return;
     if (atLatest && !(loading && retryMore)) {
       await load();
@@ -271,12 +289,15 @@ class _ConversationInboxPageState extends State<ConversationInboxPage> {
       final current = threads
           .where((row) => conversationPath(row) == path)
           .firstOrNull;
-      if (current != null) await refreshThread(current);
+      if (current != null || reinsert != null) {
+        await refreshThread(current ?? thread, reinsert: reinsert);
+      }
     }
   }
 
-  Future<void> refreshThread(Json thread) async {
-    if (!mounted || !threads.contains(thread)) return;
+  Future<void> refreshThread(Json thread, {_ArchiveChange? reinsert}) async {
+    if (!mounted || (!threads.contains(thread) && reinsert == null)) return;
+    final view = viewRevision;
     // An active page load already invalidated earlier polls and may still append rows.
     if (!loading) revision++;
     final request = Object();
@@ -284,10 +305,26 @@ class _ConversationInboxPageState extends State<ConversationInboxPage> {
     if (pendingPage != null) setState(() => pendingPage = null);
     try {
       final data = await fetchPage(thread: thread);
-      if (!mounted || threadRefreshes[thread] != request) return;
+      if (!mounted ||
+          threadRefreshes[thread] != request ||
+          view != viewRevision) {
+        return;
+      }
       final index = threads.indexOf(thread);
-      if (index < 0) return;
       final updated = (data['items'] as List).cast<Json>().firstOrNull;
+      if (index < 0) {
+        if (reinsert != null &&
+            updated != null &&
+            !threads.any(
+              (row) => conversationPath(row) == conversationPath(thread),
+            )) {
+          setState(() {
+            threads.insert(reinsert.index.clamp(0, threads.length), updated);
+            if (reinsert.firstPage) firstPageLength++;
+          });
+        }
+        return;
+      }
       setState(() {
         if (updated == null) {
           threads.removeAt(index);
@@ -299,7 +336,8 @@ class _ConversationInboxPageState extends State<ConversationInboxPage> {
     } catch (_) {
       if (!mounted ||
           threadRefreshes[thread] != request ||
-          !threads.contains(thread)) {
+          view != viewRevision ||
+          (reinsert == null && !threads.contains(thread))) {
         return;
       }
       ScaffoldMessenger.of(context).showSnackBar(
@@ -307,7 +345,11 @@ class _ConversationInboxPageState extends State<ConversationInboxPage> {
           content: const Text('Could not refresh this conversation.'),
           action: SnackBarAction(
             label: 'Retry',
-            onPressed: () => refreshThread(thread),
+            onPressed: () {
+              if (view == viewRevision) {
+                refreshThread(thread, reinsert: reinsert);
+              }
+            },
           ),
         ),
       );
@@ -316,11 +358,19 @@ class _ConversationInboxPageState extends State<ConversationInboxPage> {
     }
   }
 
-  Future<void> setArchived(Json thread) async {
+  Future<void> setArchived(Json thread, {_ArchiveChange? undo}) async {
     if (updatingMessage != null) return;
     final String kind = thread['kind'] ?? widget.kind;
     final int messageId = thread['latestMessage']['id'];
-    final archived = folder != 'archive';
+    final archived = undo == null ? folder != 'archive' : !undo.archived;
+    final scope = (selectedKind, folder, query);
+    final index = threads.indexOf(thread);
+    final change = (
+      thread: thread,
+      archived: archived,
+      index: index,
+      firstPage: index >= 0 && index < firstPageLength,
+    );
     setState(() => updatingMessage = (kind, messageId));
     try {
       await _memberRequest(
@@ -329,7 +379,14 @@ class _ConversationInboxPageState extends State<ConversationInboxPage> {
         body: {'archived': archived},
       );
       // A newer message can put this conversation back in the active inbox.
-      await refreshAfterAction(thread);
+      if (!mounted) return;
+      await refreshAfterAction(
+        thread,
+        reinsert: undoable == undo ? undo : null,
+      );
+      if (mounted && scope == (selectedKind, folder, query)) {
+        setState(() => undoable = undo == null ? change : null);
+      }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(
@@ -577,6 +634,28 @@ class _ConversationInboxPageState extends State<ConversationInboxPage> {
                   ],
                 ),
               ),
+              if (undoable case final change?)
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    TextButton.icon(
+                      onPressed: updatingMessage != null || loading
+                          ? null
+                          : () => setArchived(change.thread, undo: change),
+                      icon: const Icon(Icons.undo),
+                      label: Text(
+                        change.archived ? 'Undo archive' : 'Undo restore',
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Dismiss undo',
+                      icon: const Icon(Icons.close),
+                      onPressed: updatingMessage != null
+                          ? null
+                          : () => setState(() => undoable = null),
+                    ),
+                  ],
+                ),
             ],
           ),
         ),

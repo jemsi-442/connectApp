@@ -492,20 +492,37 @@ void main() {
             find.text('No inquiries for this listing yet.'),
             findsOneWidget,
           );
+          await tester.tap(find.text('Undo archive'));
+          await tester.pumpAndSettle();
+          expect(find.text('Try again shortly.'), findsOneWidget);
+          await tester.pump(const Duration(seconds: 5));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Undo archive'));
+          await tester.pumpAndSettle();
+          expect(find.text('Kai'), findsOneWidget);
+          await tester.tap(find.byTooltip('Archive conversation'));
+          await tester.pumpAndSettle();
           await tester.tap(find.text('Archived'));
           await tester.pumpAndSettle();
+          expect(find.text('Undo archive'), findsNothing);
           expect(find.text('Kai'), findsOneWidget);
           await tester.tap(find.byTooltip('Restore conversation'));
           await tester.pumpAndSettle();
           expect(find.text('No archived inquiries.'), findsOneWidget);
-          expect(writes, [true, false]);
+          await tester.tap(find.byTooltip('Dismiss undo'));
+          await tester.pumpAndSettle();
+          expect(find.text('Undo restore'), findsNothing);
+          expect(writes, [true, false, false, true, false]);
         },
         () => MockClient((req) async {
           expect(req.headers['Authorization'], 'Bearer owner');
           if (req.method == 'PUT') {
             expect(req.url.path, '/api/v1/me/messages/asset/12/archive');
-            archived = jsonDecode(req.body)['archived'] as bool;
-            writes.add(archived);
+            writes.add(jsonDecode(req.body)['archived'] as bool);
+            if (writes.length == 2) {
+              return http.Response('{"message":"Try again shortly."}', 503);
+            }
+            archived = writes.last;
             return http.Response('', 204);
           }
           expect(req.url.path, '/api/v1/me/messages');
@@ -683,6 +700,20 @@ void main() {
             );
             expect(find.text('Provider 5'), findsOneWidget);
             expect(writes, ['/api/v1/me/messages/service/4/archive']);
+            final undo = find.text(restore ? 'Undo restore' : 'Undo archive');
+            await tester.tap(undo);
+            await tester.pumpAndSettle();
+            expect(undo, findsNothing);
+            expect(
+              writes,
+              List.filled(2, '/api/v1/me/messages/service/4/archive'),
+            );
+            expect(
+              find.text(restore ? 'Repair 4' : 'New reply'),
+              findsOneWidget,
+            );
+            expect(scroll.offset, position);
+            expect(reads.last, {...expectedQuery, 'requestId': '4'});
             scroll.jumpTo(scroll.position.maxScrollExtent);
             await tester.pumpAndSettle();
             expect(find.text('Repair 11'), findsOneWidget);
@@ -690,13 +721,18 @@ void main() {
           () => MockClient((req) async {
             if (req.method == 'PUT') {
               writes.add(req.url.path);
-              expect(jsonDecode(req.body), {'archived': !restore});
+              expect(jsonDecode(req.body), {
+                'archived': writes.length == 1 ? !restore : restore,
+              });
               return write.future;
             }
             final q = req.url.queryParameters;
             reads.add(q);
             if (q.containsKey('requestId')) {
-              return page(restore ? [] : [4], newReply: true);
+              return page(
+                restore && writes.length == 1 ? [] : [4],
+                newReply: !restore,
+              );
             }
             return switch (q['before']) {
               'older' => page(List.generate(9, (i) => i + 2), cursor: 'last'),
@@ -734,16 +770,28 @@ void main() {
           );
           expect(find.text('Message 22'), findsOneWidget);
           expect(find.text('1 unread'), findsOneWidget);
+          latest = 23;
+          await tester.pump(const Duration(seconds: 10));
+          await tester.pumpAndSettle();
+          expect(find.text('Message 23'), findsOneWidget);
+          await tester.tap(find.text('Undo archive'));
+          await tester.pumpAndSettle();
+          expect(
+            writes,
+            List.filled(3, '/api/v1/me/messages/service/21/archive'),
+          );
+          expect(find.text('Message 23'), findsOneWidget);
+          expect(find.text('Undo archive'), findsNothing);
         },
         () => MockClient((req) async {
           expect(req.headers['Authorization'], 'Bearer member');
           if (req.method == 'PUT') {
             writes.add(req.url.path);
-            expect(jsonDecode(req.body), {'archived': true});
+            expect(jsonDecode(req.body), {'archived': writes.length < 3});
             if (writes.length == 1) {
               return http.Response('{"message":"Try archiving again."}', 503);
             }
-            latest = 22;
+            if (writes.length == 2) latest = 22;
             return http.Response('', 204);
           }
           expect(req.url.queryParameters, {'kind': 'SERVICE', 'folder': 'all'});

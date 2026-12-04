@@ -206,6 +206,10 @@ void main() {
     await tap(find.text('All conversations'));
     await tap(find.byTooltip('Archive conversation'));
     await wait(find.text('No conversations yet.'));
+    await tap(find.text('Undo archive'));
+    await wait(find.text('One space is included.'));
+    await tap(find.byTooltip('Archive conversation'));
+    await wait(find.text('No conversations yet.'));
     await tap(find.text('Archived'));
     await wait(find.text(title));
     await tap(find.byTooltip('Restore conversation'));
