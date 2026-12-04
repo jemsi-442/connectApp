@@ -142,4 +142,127 @@ void main() {
       );
     },
   );
+
+  testWidgets(
+    'public reviews keep overall counts and retry the filtered page',
+    (tester) async {
+      final pages = <Map<String, String>>[];
+      const summary = {
+        'average': 4.3,
+        'count': 3,
+        'distribution': [0, 0, 0, 2, 1],
+      };
+      const provider = {
+        'id': 7,
+        'name': 'River Plumbing',
+        'category': 'PLUMBER',
+        'marketCode': 'TZ',
+        'currency': 'TZS',
+        'ratings': summary,
+      };
+      Future<void> tap(Finder target) async {
+        await tester.ensureVisible(target);
+        await tester.pumpAndSettle();
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+      }
+
+      await http.runWithClient(
+        () async {
+          await tester.pumpWidget(
+            const MaterialApp(
+              home: ServicesPage(
+                market: (code: 'TZ', name: 'Tanzania', currency: 'TZS'),
+                token: 'customer',
+              ),
+            ),
+          );
+          await tester.enterText(
+            find.widgetWithText(TextFormField, 'Service area'),
+            'Central',
+          );
+          await tap(find.text('Find providers'));
+          expect(find.text('4.3 / 5 · 3 reviews'), findsOneWidget);
+          await tap(find.text('River Plumbing'));
+          await tap(find.text('Customer reviews'));
+          expect(find.text('First reviewer'), findsOneWidget);
+          await tap(find.byTooltip('1 star'));
+          expect(find.text('No reviews with this rating.'), findsOneWidget);
+          await tap(find.byTooltip('4 stars'));
+          expect(find.text('Second reviewer'), findsOneWidget);
+          expect(find.text('First reviewer'), findsNothing);
+          expect(find.text('4.3 / 5 · 3 reviews'), findsOneWidget);
+          await tap(find.text('More reviews'));
+          expect(find.text('Second reviewer'), findsOneWidget);
+          await tap(find.text('Try again'));
+          expect(find.text('Third reviewer'), findsOneWidget);
+          expect(find.text('More reviews'), findsNothing);
+          expect(pages, [
+            {},
+            {'rating': '1'},
+            {'rating': '4'},
+            {'rating': '4', 'before': '31'},
+            {'rating': '4', 'before': '31'},
+          ]);
+        },
+        () => MockClient((req) async {
+          expect(req.headers.containsKey('Authorization'), false);
+          final query = Map.of(req.url.queryParameters);
+          expect(query.remove('area'), 'Central');
+          expect(query.remove('market'), 'TZ');
+          const root = '/api/v1/services/providers';
+          if (req.url.path == root) {
+            return http.Response(
+              jsonEncode({
+                'items': [
+                  {...provider, 'startingPrice': '4000'},
+                ],
+                'nextCursor': null,
+              }),
+              200,
+            );
+          }
+          if (req.url.path == '$root/7') {
+            return http.Response(
+              jsonEncode({
+                ...provider,
+                'description': 'Pipe repairs',
+                'services': [],
+                'areas': [
+                  {'name': 'Central'},
+                ],
+              }),
+              200,
+            );
+          }
+          expect(req.url.path, '$root/7/reviews');
+          pages.add(query);
+          final older = query.containsKey('before');
+          if (older && pages.length == 4) return http.Response('{}', 503);
+          final four = query['rating'] == '4';
+          return http.Response(
+            jsonEncode({
+              'ratings': summary,
+              'nextCursor': four && !older ? 31 : null,
+              'items': [
+                if (query['rating'] != '1')
+                  {
+                    'authorName': older
+                        ? 'Third reviewer'
+                        : four
+                        ? 'Second reviewer'
+                        : 'First reviewer',
+                    'rating': four ? 4 : 5,
+                    'serviceName': 'Tap repair',
+                    'createdAt': '2026-12-02T12:00:00Z',
+                    'comment': older ? 'Great work' : null,
+                  },
+              ],
+            }),
+            200,
+          );
+        }),
+      );
+    },
+  );
 }

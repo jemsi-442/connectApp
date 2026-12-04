@@ -67,22 +67,30 @@ void main() {
         await tester.pumpAndSettle();
       }
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: HomePage(name: 'Customer', token: customer),
-        ),
-      );
-      await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(find.text('Services').hitTestable(), 160);
-      await tester.pumpAndSettle();
-      await tap('Services');
-      await tap('Tanzania');
-      await tester.enterText(
-        find.widgetWithText(TextFormField, 'Service area'),
-        area,
-      );
-      await tap('Find providers');
-      await tap('City Repairs');
+      Future<void> openProvider(String token) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            key: UniqueKey(),
+            home: HomePage(name: 'Customer', token: token),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(
+          find.text('Services').hitTestable(),
+          160,
+        );
+        await tester.pumpAndSettle();
+        await tap('Services');
+        await tap('Tanzania');
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'Service area'),
+          area,
+        );
+        await tap('Find providers');
+        await tap('City Repairs');
+      }
+
+      await openProvider(customer);
       await tap('Tap repair');
       await tester.enterText(
         find.widgetWithText(TextFormField, 'Job title'),
@@ -233,6 +241,14 @@ void main() {
       expect(review['rating'], 4);
       expect(review['comment'], 'The tap works well.');
       expect(review.containsKey('workSummary'), false);
+      await openProvider(await member('reader'));
+      await tap('Customer reviews');
+      expect(find.text('The tap works well.'), findsOneWidget);
+      expect(find.text('customer'), findsOneWidget);
+      expect(
+        find.text('Replaced the washer and checked for leaks.'),
+        findsNothing,
+      );
     },
   );
 }
