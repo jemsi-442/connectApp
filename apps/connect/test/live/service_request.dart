@@ -108,6 +108,46 @@ void main() {
       expect(incoming['title'], 'Leaking tap');
       expect(incoming['preferredTime'], 'Saturday morning');
       expect(incoming['status'], 'RECEIVED');
+
+      Future<void> openRequests(String token, {required bool provider}) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            key: UniqueKey(),
+            home: HomePage(
+              name: provider ? 'Provider' : 'Customer',
+              token: token,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(
+          find.text('Service requests').hitTestable(),
+          160,
+        );
+        await tester.pumpAndSettle();
+        await tap('Service requests');
+        if (provider) await tap('Incoming');
+        await tap('Leaking tap');
+      }
+
+      await openRequests(owner, provider: true);
+      expect(find.text('Preferred time · Saturday morning'), findsOneWidget);
+      await tap('Propose a visit');
+      expect(find.text('Africa/Dar_es_Salaam'), findsOneWidget);
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Visit note (optional)'),
+        'Please clear the sink.',
+      );
+      await tap('Send proposal');
+      expect(find.text('Awaiting customer'), findsOneWidget);
+      expect(find.text('Confirm visit'), findsNothing);
+      await openRequests(customer, provider: false);
+      expect(find.textContaining('Please clear the sink.'), findsOneWidget);
+      await tap('Confirm visit');
+      expect(find.text('Visit confirmed'), findsOneWidget);
+      await openRequests(owner, provider: true);
+      expect(find.text('Visit confirmed'), findsOneWidget);
+      expect(find.text('Suggest another time'), findsNothing);
     },
   );
 }

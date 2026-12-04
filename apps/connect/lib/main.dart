@@ -1,6 +1,7 @@
 import 'assets_page.dart';
 import 'food_page.dart';
 import 'services_page.dart';
+import 'service_requests_page.dart';
 import 'food_orders_page.dart';
 import 'restaurant_catalog.dart';
 import 'assets_api.dart';
@@ -241,6 +242,18 @@ class HomePage extends StatelessWidget {
                         openMarket: (market) =>
                             ServicesPage(market: market, token: token),
                       ),
+                    ),
+                  ),
+                ),
+              ),
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.event_note_outlined),
+                  title: const Text('Service requests'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => ServiceRequestsPage(token: token),
                     ),
                   ),
                 ),
