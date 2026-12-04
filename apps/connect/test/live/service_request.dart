@@ -34,26 +34,6 @@ void main() {
         'Authorization': 'Bearer $owner',
         'Content-Type': 'application/json',
       };
-      final profile = await http.put(
-        Uri.parse('$apiOrigin/api/v1/me/services/provider'),
-        headers: headers,
-        body: jsonEncode({
-          'market': 'TZ',
-          'name': 'City Repairs',
-          'description': 'Tap and pipe repairs',
-          'category': 'PLUMBER',
-          'available': true,
-          'areas': [area],
-          'services': [
-            {
-              'key': newClientKey(),
-              'name': 'Tap repair',
-              'startingPrice': '4500',
-            },
-          ],
-        }),
-      );
-      expect(profile.statusCode, 200);
       Future<void> tap(String label) async {
         final target = find.text(label);
         final deadline = DateTime.now().add(const Duration(seconds: 15));
@@ -90,6 +70,36 @@ void main() {
         await tap('City Repairs');
       }
 
+      await tester.pumpWidget(
+        MaterialApp(
+          home: HomePage(name: 'Provider', token: owner),
+        ),
+      );
+      await tester.scrollUntilVisible(
+        find.text('My provider profile').hitTestable(),
+        160,
+      );
+      await tap('My provider profile');
+      await tap('Category');
+      await tap('Plumber');
+      Future<void> enter(String label, String value) async {
+        final field = find.widgetWithText(TextFormField, label);
+        await tester.ensureVisible(field);
+        await tester.enterText(field, value);
+        await tester.pumpAndSettle();
+      }
+
+      await enter('Business name', 'City Repairs');
+      await enter('Description', 'Tap and pipe repairs');
+      await enter('Area name', area);
+      await enter('Service name', 'Tap repair');
+      await enter('Starting price', '4500');
+      await tap('Save profile');
+      final profile = await http.get(
+        Uri.parse('$apiOrigin/api/v1/me/services/provider'),
+        headers: headers,
+      );
+      expect(profile.statusCode, 200);
       await openProvider(customer);
       await tap('Tap repair');
       await tester.enterText(

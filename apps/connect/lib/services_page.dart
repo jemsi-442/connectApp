@@ -5,16 +5,7 @@ import 'package:http/http.dart' as http;
 import 'account_api.dart';
 import 'assets_api.dart' show Json, Market, formatPrice, newClientKey;
 
-const _categories = {
-  'PLUMBER': ('Plumber', Icons.plumbing),
-  'ELECTRICIAN': ('Electrician', Icons.electrical_services),
-  'CARPENTER': ('Carpenter', Icons.carpenter),
-  'CLEANING': ('Cleaning', Icons.cleaning_services),
-  'TECHNICIAN': ('Technician', Icons.build_outlined),
-  'PAINTER': ('Painter', Icons.format_paint),
-  'MOVING': ('Moving', Icons.local_shipping_outlined),
-  'OTHER': ('Other', Icons.more_horiz),
-};
+import 'service_categories.dart';
 
 String _message(Object e) => e is AccountError
     ? e.message
@@ -159,7 +150,7 @@ class _ServicesPageState extends State<ServicesPage> {
                     value: '',
                     child: Text('All categories'),
                   ),
-                  for (final entry in _categories.entries)
+                  for (final entry in serviceCategories.entries)
                     DropdownMenuItem(
                       value: entry.key,
                       child: Row(
@@ -190,14 +181,15 @@ class _ServicesPageState extends State<ServicesPage> {
                 Card(
                   child: ListTile(
                     leading: Icon(
-                      _categories[row['category']]?.$2 ?? Icons.build_outlined,
+                      serviceCategories[row['category']]?.$2 ??
+                          Icons.build_outlined,
                     ),
                     title: Text(row['name']),
                     subtitle: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          "${_categories[row['category']]?.$1 ?? 'Other'} · From ${formatPrice(row['currency'], row['startingPrice'])}",
+                          "${serviceCategories[row['category']]?.$1 ?? 'Other'} · From ${formatPrice(row['currency'], row['startingPrice'])}",
                         ),
                         if (row['ratings'] case final Json ratings)
                           Text(_ratingSummary(ratings)),
@@ -313,7 +305,7 @@ class _ProviderPageState extends State<_ProviderPage> {
                 padding: const EdgeInsets.all(16),
                 children: [
                   Text(
-                    _categories[p['category']]?.$1 ?? 'Other',
+                    serviceCategories[p['category']]?.$1 ?? 'Other',
                     style: Theme.of(context).textTheme.titleLarge,
                   ),
                   Text(p['description']),

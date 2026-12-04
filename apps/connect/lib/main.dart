@@ -2,6 +2,7 @@ import 'assets_page.dart';
 import 'food_page.dart';
 import 'services_page.dart';
 import 'service_requests_page.dart';
+import 'provider_profile_page.dart';
 import 'food_orders_page.dart';
 import 'restaurant_catalog.dart';
 import 'assets_api.dart';
@@ -254,6 +255,21 @@ class HomePage extends StatelessWidget {
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute(
                       builder: (_) => ServiceRequestsPage(token: token),
+                    ),
+                  ),
+                ),
+              ),
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.badge_outlined),
+                  title: const Text('My provider profile'),
+                  subtitle: const Text(
+                    'Manage coverage, prices and availability',
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => ProviderProfilePage(token: token),
                     ),
                   ),
                 ),
