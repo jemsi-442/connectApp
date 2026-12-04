@@ -1,0 +1,286 @@
+part of 'service_requests_page.dart';
+
+class _ServiceConversation extends StatefulWidget {
+  const _ServiceConversation({
+    required this.token,
+    required this.path,
+    required this.title,
+    required this.role,
+  });
+  final String token, path, title, role;
+
+  @override
+  State<_ServiceConversation> createState() => _ServiceConversationState();
+}
+
+class _ServiceConversationState extends State<_ServiceConversation> {
+  final composer = TextEditingController();
+  final scroll = ScrollController();
+  final messages = <Json>[];
+  int? olderCursor;
+  int markedThrough = 0;
+  bool ready = false, busy = false, retryOlder = false;
+  String? loadError, sendError, readError;
+  ({String key, String text})? pending;
+
+  @override
+  void initState() {
+    super.initState();
+    load();
+  }
+
+  @override
+  void dispose() {
+    composer.dispose();
+    scroll.dispose();
+    super.dispose();
+  }
+
+  Future<void> acknowledge() async {
+    final lastIncoming = messages
+        .where((m) => m['senderRole'] != widget.role)
+        .firstOrNull;
+    final id = lastIncoming?['id'] as int?;
+    if (id == null ||
+        id <= markedThrough ||
+        ModalRoute.of(context)?.isCurrent != true) {
+      return;
+    }
+    try {
+      await _service(widget.token, '${widget.path}/read/$id', body: {});
+      if (mounted) markedThrough = id;
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () =>
+              readError = 'Could not mark messages as read. Refresh to retry.',
+        );
+      }
+    }
+  }
+
+  Future<void> load({bool older = false}) async {
+    if (busy) return;
+    setState(() {
+      busy = true;
+      loadError = null;
+      readError = null;
+      retryOlder = older;
+    });
+    try {
+      final data = await _service(
+        widget.token,
+        widget.path,
+        query: {if (older) 'before': olderCursor.toString()},
+      );
+      if (!mounted) return;
+      final page = (data['items'] as List).cast<Json>();
+      setState(() {
+        if (older) {
+          messages.addAll(page);
+          olderCursor = data['nextCursor'];
+        } else {
+          // Keep previously loaded history only when the newest page joins it.
+          final overlap = page.isEmpty
+              ? -1
+              : messages.indexWhere((m) => m['id'] == page.last['id']);
+          if (overlap < 0) {
+            messages.clear();
+            olderCursor = data['nextCursor'];
+          } else {
+            messages.removeRange(0, overlap + 1);
+          }
+          messages.insertAll(0, page);
+        }
+        ready = true;
+      });
+      await acknowledge();
+    } catch (error) {
+      if (mounted) setState(() => loadError = _message(error));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> send() async {
+    final text = composer.text.trim();
+    if (busy || text.isEmpty) return;
+    if (text.length > 2000) {
+      setState(() => sendError = 'Use up to 2,000 characters.');
+      return;
+    }
+    if (pending?.text != text) pending = (key: newClientKey(), text: text);
+    setState(() {
+      busy = true;
+      sendError = null;
+    });
+    try {
+      await _service(
+        widget.token,
+        '${widget.path}/messages/${pending!.key}',
+        body: {'text': text},
+      );
+      if (!mounted) return;
+      setState(() {
+        composer.clear();
+        pending = null;
+        busy = false;
+      });
+      if (scroll.hasClients) scroll.jumpTo(0);
+      await load();
+      if (mounted && loadError != null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Message sent. Refresh to update the conversation.'),
+          ),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          sendError = _message(error);
+          busy = false;
+        });
+      }
+    }
+  }
+
+  Widget bubble(Json m) {
+    final mine = m['senderRole'] == widget.role;
+    final theme = Theme.of(context);
+    final at = DateTime.parse(m['createdAt']).toLocal();
+    final locale = MaterialLocalizations.of(context);
+    final time = locale.formatTimeOfDay(
+      TimeOfDay.fromDateTime(at),
+      alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
+    );
+    final speaker = mine
+        ? 'You'
+        : m['senderRole'] == 'PROVIDER'
+        ? 'Provider'
+        : 'Customer';
+    return Align(
+      alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
+      child: Card(
+        color: mine
+            ? theme.colorScheme.primaryContainer
+            : theme.colorScheme.surfaceContainerHigh,
+        elevation: 0,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 14),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '$speaker · ${locale.formatMediumDate(at)} · $time',
+                style: theme.textTheme.labelSmall,
+              ),
+              Text(m['text']),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: const Text('Messages'),
+      actions: [
+        IconButton(
+          tooltip: 'Refresh messages',
+          onPressed: busy ? null : () => load(),
+          icon: const Icon(Icons.refresh),
+        ),
+      ],
+    ),
+    body: SafeArea(
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 640),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(12),
+                child: Text(
+                  widget.title,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+              if (busy) const LinearProgressIndicator(),
+              if (loadError != null)
+                Column(
+                  children: [
+                    Text(loadError!),
+                    TextButton(
+                      onPressed: busy ? null : () => load(older: retryOlder),
+                      child: const Text('Try again'),
+                    ),
+                  ],
+                ),
+              if (readError != null) Text(readError!),
+              Expanded(
+                child: messages.isEmpty
+                    ? Center(child: Text(ready ? 'No messages yet.' : ''))
+                    : ListView.builder(
+                        reverse: true,
+                        controller: scroll,
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        itemCount:
+                            messages.length + (olderCursor == null ? 0 : 1),
+                        itemBuilder: (_, i) => i < messages.length
+                            ? bubble(messages[i])
+                            : TextButton(
+                                onPressed: busy
+                                    ? null
+                                    : () => load(older: true),
+                                child: const Text('Older messages'),
+                              ),
+                      ),
+              ),
+              if (sendError != null)
+                Text(
+                  sendError!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              Padding(
+                padding: const EdgeInsets.all(12),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: composer,
+                        enabled: ready,
+                        readOnly: busy,
+                        minLines: 1,
+                        maxLines: 3,
+                        decoration: const InputDecoration(
+                          labelText: 'Message',
+                          border: OutlineInputBorder(),
+                        ),
+                      ),
+                    ),
+                    ValueListenableBuilder(
+                      valueListenable: composer,
+                      builder: (_, value, _) => IconButton.filled(
+                        tooltip: 'Send message',
+                        onPressed: !ready || busy || value.text.trim().isEmpty
+                            ? null
+                            : send,
+                        icon: const Icon(Icons.send),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}

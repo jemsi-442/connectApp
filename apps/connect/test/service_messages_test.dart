@@ -1,0 +1,126 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:jaytrix_connect/service_requests_page.dart';
+
+void main() {
+  testWidgets(
+    'message history survives retry and a lost send response reuses its key',
+    (tester) async {
+      const job = {
+        'id': 7,
+        'title': 'Kitchen tap',
+        'description': 'Please inspect it.',
+        'serviceName': 'Repairs',
+        'providerName': 'Pipe Shop',
+        'area': 'Central',
+        'currency': 'TZS',
+        'startingPrice': '4000',
+        'status': 'RECEIVED',
+        'visitProposals': [],
+      };
+      final writes = <String>[];
+      final reads = <String>[];
+      var olderCalls = 0;
+      var delivered = false;
+      Map<String, dynamic> msg(int id, String text, String role) => {
+        'id': id,
+        'text': text,
+        'senderRole': role,
+        'createdAt': '2026-12-04T08:15:00Z',
+      };
+      Future<void> tap(Finder target) async {
+        await tester.ensureVisible(target);
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+      }
+
+      http.Response ok(Object data) => http.Response(jsonEncode(data), 200);
+
+      await http.runWithClient(
+        () async {
+          await tester.pumpWidget(
+            const MaterialApp(home: ServiceRequestsPage(token: 'customer')),
+          );
+          await tester.pumpAndSettle();
+          await tap(find.text('Kitchen tap'));
+          await tap(find.text('Messages'));
+          expect(find.text('Bring a wrench.'), findsOneWidget);
+          expect(reads, ['9']);
+          await tap(find.text('Older messages'));
+          expect(find.text('Bring a wrench.'), findsOneWidget);
+          await tap(find.text('Try again'));
+          expect(find.text('First contact'), findsOneWidget);
+          await tester.enterText(
+            find.widgetWithText(TextField, 'Message'),
+            'Understood',
+          );
+          await tester.pumpAndSettle();
+          await tap(find.byTooltip('Send message'));
+          expect(
+            find.text('Could not reach the service. Please try again.'),
+            findsOneWidget,
+          );
+          expect(find.text('Understood'), findsOneWidget);
+          await tap(find.byTooltip('Send message'));
+          expect(writes, hasLength(2));
+          expect(writes.last, writes.first);
+          expect(reads, ['9']);
+          expect(find.text('Understood'), findsOneWidget);
+          expect(find.text('First contact'), findsOneWidget);
+          expect(
+            tester
+                .widget<TextField>(find.widgetWithText(TextField, 'Message'))
+                .controller!
+                .text,
+            isEmpty,
+          );
+        },
+        () => MockClient((req) async {
+          expect(req.headers['Authorization'], 'Bearer customer');
+          if (req.url.path.endsWith('/requests')) {
+            return ok({
+              'items': [job],
+              'nextCursor': null,
+            });
+          }
+          if (req.url.queryParameters['limit'] == '1') {
+            return ok({'request': job, 'viewerRole': 'CUSTOMER'});
+          }
+          if (req.url.path.contains('/read/')) {
+            reads.add(req.url.pathSegments.last);
+            return http.Response('', 204);
+          }
+          if (req.method == 'PUT') {
+            expect(jsonDecode(req.body), {'text': 'Understood'});
+            writes.add(req.url.path);
+            delivered = true;
+            if (writes.length == 1) {
+              throw http.ClientException('Connection lost');
+            }
+            return ok(msg(10, 'Understood', 'CUSTOMER'));
+          }
+          if (req.url.queryParameters['before'] == '9') {
+            if (++olderCalls == 1) {
+              return http.Response('{"message":"Try later."}', 503);
+            }
+            return ok({
+              'items': [msg(8, 'First contact', 'CUSTOMER')],
+              'nextCursor': null,
+            });
+          }
+          return ok({
+            'items': [
+              if (delivered) msg(10, 'Understood', 'CUSTOMER'),
+              msg(9, 'Bring a wrench.', 'PROVIDER'),
+            ],
+            'nextCursor': 9,
+          });
+        }),
+      );
+    },
+  );
+}

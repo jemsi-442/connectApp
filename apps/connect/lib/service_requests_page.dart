@@ -7,7 +7,9 @@ import 'package:timezone/data/latest_all.dart' as zone_data;
 import 'package:timezone/timezone.dart' as tz;
 
 import 'account_api.dart';
-import 'assets_api.dart' show Json, formatPrice;
+import 'assets_api.dart' show Json, formatPrice, newClientKey;
+
+part 'service_conversation.dart';
 
 const _statuses = {
   'RECEIVED': 'Received',
@@ -46,6 +48,7 @@ Future<Json> _service(
                   body: jsonEncode(body),
                 ))
           .timeout(const Duration(seconds: 15));
+  if (response.statusCode == 204) return {};
   final data = jsonDecode(utf8.decode(response.bodyBytes)) as Json;
   if (response.statusCode != 200) {
     throw _ServiceError(
@@ -345,6 +348,25 @@ class _VisitPageState extends State<_VisitPage> {
                   ),
                   if (job['preferredTime'] != null)
                     Text("Preferred time · ${job['preferredTime']}"),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      icon: const Icon(Icons.chat_bubble_outline),
+                      label: const Text('Messages'),
+                      onPressed: writing
+                          ? null
+                          : () => Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => _ServiceConversation(
+                                  token: widget.token,
+                                  path: path,
+                                  title: job['title'],
+                                  role: role,
+                                ),
+                              ),
+                            ),
+                    ),
+                  ),
                   const Divider(),
                   Text(
                     _statuses[job['status']] ?? job['status'],

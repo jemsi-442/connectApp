@@ -152,8 +152,31 @@ void main() {
         await tap(title);
       }
 
+      await openRequests(customer, provider: false);
+      await tap('Messages');
+      expect(find.text('No messages yet.'), findsOneWidget);
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Message'),
+        'Which tap needs clearing?',
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Send message'));
+      await tester.pumpAndSettle();
+      expect(find.text('Which tap needs clearing?'), findsOneWidget);
       await openRequests(owner, provider: true);
       expect(find.text('Preferred time · Saturday morning'), findsOneWidget);
+      await tap('Messages');
+      expect(find.text('Which tap needs clearing?'), findsOneWidget);
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Message'),
+        'The kitchen tap.',
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Send message'));
+      await tester.pumpAndSettle();
+      expect(find.text('The kitchen tap.'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
       await tap('Propose a visit');
       expect(find.text('Africa/Dar_es_Salaam'), findsOneWidget);
       await tester.enterText(
@@ -165,6 +188,10 @@ void main() {
       expect(find.text('Confirm visit'), findsNothing);
       await openRequests(customer, provider: false);
       expect(find.textContaining('Please clear the sink.'), findsOneWidget);
+      await tap('Messages');
+      expect(find.text('The kitchen tap.'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
       await tap('Confirm visit');
       expect(find.text('Visit confirmed'), findsOneWidget);
       await openRequests(owner, provider: true);
