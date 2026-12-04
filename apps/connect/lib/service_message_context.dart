@@ -159,15 +159,22 @@ class _MessageContextState extends State<_MessageContext> {
           widget.resumeUnread ? 'Unread messages' : 'Message context',
         ),
         actions: [
-          if (following.isNotEmpty && widget.foodOrderId != null)
+          if (following.isNotEmpty && widget.foodOrderId != null) ...[
+            _ViewOrderButton(
+              token: widget.token,
+              orderId: widget.foodOrderId!,
+              role: role,
+            ),
             TextButton(
               onPressed: () => openFoodOrderMessages(
                 context,
                 token: widget.token,
                 orderId: widget.foodOrderId!,
+                fromNotification: true,
               ),
               child: const Text('Reply'),
             ),
+          ],
           if (!savingProgress &&
               following.isNotEmpty &&
               widget.linkedRequestId != null)

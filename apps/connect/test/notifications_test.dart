@@ -143,6 +143,13 @@ void main() {
         expect(find.text('Dinner is ready.'), findsOneWidget);
         expect(find.textContaining('Restaurant ·'), findsOneWidget);
         expect(find.textContaining('You ·'), findsOneWidget);
+        await tester.tap(find.byTooltip('View order'));
+        await tester.pumpAndSettle();
+        expect(find.text('Order tracking'), findsOneWidget);
+        expect(find.byTooltip('Order messages'), findsNothing);
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+        expect(find.text('Selected message'), findsOneWidget);
         await tester.tap(find.text('Reply'));
         await tester.pumpAndSettle();
         expect(find.text('Order #4'), findsOneWidget);
@@ -163,6 +170,9 @@ void main() {
       () => MockClient((req) async {
         expect(req.headers['Authorization'], 'Bearer buyer');
         final path = req.url.path;
+        if (path == '/api/v1/me/food/orders/4/tracking') {
+          return http.Response('{"status":"PLACED","history":[]}', 200);
+        }
         if (path == '/api/v1/me/notifications') {
           return http.Response(
             jsonEncode({

@@ -335,11 +335,13 @@ class FoodTrackingPage extends StatefulWidget {
     super.key,
     required this.orderId,
     this.incoming = false,
+    this.fromMessages = false,
     this.onUpdate,
     required this.token,
   });
   final int orderId;
   final bool incoming;
+  final bool fromMessages;
   final ValueChanged<Json>? onUpdate;
   final String token;
 
@@ -455,17 +457,18 @@ class _FoodTrackingPageState extends State<FoodTrackingPage> {
     appBar: AppBar(
       title: Text('Order #${widget.orderId}'),
       actions: [
-        IconButton(
-          tooltip: 'Order messages',
-          icon: const Icon(Icons.chat_bubble_outline),
-          onPressed: updating
-              ? null
-              : () => openFoodOrderMessages(
-                  context,
-                  token: widget.token,
-                  orderId: widget.orderId,
-                ),
-        ),
+        if (!widget.fromMessages)
+          IconButton(
+            tooltip: 'Order messages',
+            icon: const Icon(Icons.chat_bubble_outline),
+            onPressed: updating
+                ? null
+                : () => openFoodOrderMessages(
+                    context,
+                    token: widget.token,
+                    orderId: widget.orderId,
+                  ),
+          ),
         IconButton(
           tooltip: 'Refresh tracking',
           onPressed: updating ? null : refresh,

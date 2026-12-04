@@ -4,6 +4,7 @@ void openFoodOrderMessages(
   BuildContext context, {
   required String token,
   required int orderId,
+  bool fromNotification = false,
 }) {
   Navigator.of(context).push(
     MaterialPageRoute(
@@ -11,6 +12,34 @@ void openFoodOrderMessages(
         token: token,
         path: 'food/conversations/$orderId',
         title: 'Order #$orderId',
+        linkedOrderId: fromNotification ? orderId : null,
+      ),
+    ),
+  );
+}
+
+class _ViewOrderButton extends StatelessWidget {
+  const _ViewOrderButton({
+    required this.token,
+    required this.orderId,
+    required this.role,
+  });
+
+  final String token, role;
+  final int orderId;
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+    tooltip: 'View order',
+    icon: const Icon(Icons.receipt_long_outlined),
+    onPressed: () => Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => FoodTrackingPage(
+          token: token,
+          orderId: orderId,
+          incoming: role == 'MERCHANT',
+          fromMessages: true,
+        ),
       ),
     ),
   );
@@ -26,10 +55,11 @@ class _ConversationPage extends StatefulWidget {
     required this.title,
     this.matchingText,
     this.linkedRequestId,
+    this.linkedOrderId,
   });
   final String token, path, title;
   final String? matchingText;
-  final int? linkedRequestId;
+  final int? linkedRequestId, linkedOrderId;
 
   @override
   State<_ConversationPage> createState() => _ConversationPageState();
@@ -192,6 +222,12 @@ class _ConversationPageState extends State<_ConversationPage> {
     appBar: AppBar(
       title: Text(matchingText == null ? 'Messages' : 'Matching messages'),
       actions: [
+        if (ready && widget.linkedOrderId != null)
+          _ViewOrderButton(
+            token: widget.token,
+            orderId: widget.linkedOrderId!,
+            role: role,
+          ),
         if (ready && widget.linkedRequestId != null)
           _ViewRequestButton(
             token: widget.token,

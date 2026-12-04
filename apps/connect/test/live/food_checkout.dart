@@ -202,6 +202,12 @@ void main() {
         'We will ring on arrival.',
       );
       await tester.pumpAndSettle();
+      await tap(find.byTooltip('View order'));
+      await waitFor(find.text('Start preparing'));
+      expect(find.text('Deliver to Garden Road'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.text('We will ring on arrival.'), findsOneWidget);
       await tap(find.byTooltip('Send message'));
       await waitFor(find.text('We will ring on arrival.'));
       Navigator.of(
@@ -243,6 +249,10 @@ void main() {
       );
       await tester.pumpAndSettle();
       await openMessageAlert('We will ring on arrival.');
+      await tap(find.byTooltip('View order'));
+      await waitFor(find.text('Delivered'));
+      await tester.pageBack();
+      await tester.pumpAndSettle();
       Navigator.of(
         tester.element(find.text('Selected message')),
       ).popUntil((route) => route.isFirst);
