@@ -184,6 +184,15 @@ void main() {
     await wait(find.text('No unread inquiries.'));
     await tap(find.text('All conversations'));
     await wait(find.text('You: One space is included.'));
+    await tap(find.text('Sam'));
+    const draftReply = 'I can show you the parking space.';
+    await wait(field);
+    await tester.enterText(field, draftReply);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tap(find.text('Sam'));
+    await wait(field);
+    expect(tester.widget<TextField>(field).controller!.text, draftReply);
     await home(secondBuyer);
     final messageTile = find.widgetWithText(ListTile, 'Messages');
     final badge = find.descendant(of: messageTile, matching: find.text('1'));

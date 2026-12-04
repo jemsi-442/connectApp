@@ -96,10 +96,20 @@ class WelcomePage extends StatelessWidget {
                                 builder: (_) => AccountPage(
                                   register: register,
                                   homeBuilder: (name, token, memberId) =>
-                                      HomePage(
-                                        name: name,
-                                        token: token,
-                                        memberId: memberId,
+                                      PopScope(
+                                        onPopInvokedWithResult: (didPop, _) {
+                                          if (didPop) {
+                                            clearConversationDrafts(
+                                              Navigator.of(context),
+                                              token,
+                                            );
+                                          }
+                                        },
+                                        child: HomePage(
+                                          name: name,
+                                          token: token,
+                                          memberId: memberId,
+                                        ),
                                       ),
                                 ),
                               ),

@@ -9,6 +9,97 @@ import 'package:jaytrix_connect/service_requests_page.dart';
 
 void main() {
   testWidgets(
+    'reply drafts belong to one session and conversation and survive a late send response',
+    (tester) async {
+      final delivery = Completer<http.Response>();
+      final sent = <String>[];
+      final field = find.widgetWithText(TextField, 'Message');
+      String draft() => tester.widget<TextField>(field).controller!.text;
+      Future<void> open(String label) async {
+        await tester.tap(find.text(label));
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> back() async {
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+      }
+
+      await http.runWithClient(
+        () async {
+          await tester.pumpWidget(
+            MaterialApp(
+              home: Builder(
+                builder: (context) => Scaffold(
+                  body: Column(
+                    children: [
+                      for (final (token, order) in [
+                        ('buyer', 1),
+                        ('buyer', 2),
+                        ('seller', 1),
+                      ])
+                        TextButton(
+                          onPressed: () => openFoodOrderMessages(
+                            context,
+                            token: token,
+                            orderId: order,
+                          ),
+                          child: Text('$token $order'),
+                        ),
+                      TextButton(
+                        onPressed: () => clearConversationDrafts(
+                          Navigator.of(context),
+                          'buyer',
+                        ),
+                        child: const Text('End session'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+          await open('buyer 1');
+          await tester.enterText(field, '  My first reply  ');
+          await back();
+          await open('buyer 2');
+          expect(draft(), isEmpty);
+          await back();
+          await open('seller 1');
+          expect(draft(), isEmpty);
+          await tester.enterText(field, 'Seller reply');
+          await back();
+          await open('buyer 1');
+          expect(draft(), '  My first reply  ');
+          await tester.tap(find.byTooltip('Send message'));
+          await tester.pump();
+          await back();
+          await open('buyer 1');
+          await tester.enterText(field, 'Next reply');
+          delivery.complete(http.Response('{}', 200));
+          await tester.pumpAndSettle();
+          expect(draft(), 'Next reply');
+          expect(sent, ['My first reply']);
+          await back();
+          await open('End session');
+          await open('buyer 1');
+          expect(draft(), isEmpty);
+          await back();
+          await open('seller 1');
+          expect(draft(), 'Seller reply');
+        },
+        () => MockClient((req) async {
+          if (req.method == 'PUT') {
+            sent.add(jsonDecode(req.body)['text'] as String);
+            return delivery.future;
+          }
+          return http.Response('{"items":[],"viewerRole":"BUYER"}', 200);
+        }),
+      );
+    },
+  );
+
+  testWidgets(
     'visible chat polls after its newest message without replacing the draft or a manual refresh',
     (tester) async {
       final latePage = Completer<http.Response>();
@@ -157,10 +248,21 @@ void main() {
             findsOneWidget,
           );
           expect(find.text('Understood'), findsOneWidget);
+          await tester.pageBack();
+          await tester.pumpAndSettle();
+          await tap(find.text('Messages'));
+          expect(
+            tester
+                .widget<TextField>(find.widgetWithText(TextField, 'Message'))
+                .controller!
+                .text,
+            'Understood',
+          );
+          await tap(find.text('Older messages'));
           await tap(find.byTooltip('Send message'));
           expect(writes, hasLength(2));
           expect(writes.last, writes.first);
-          expect(reads, ['9']);
+          expect(reads, ['9', '9']);
           expect(find.text('Understood'), findsOneWidget);
           expect(find.text('First contact'), findsOneWidget);
           expect(

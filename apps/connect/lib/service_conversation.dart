@@ -46,6 +46,58 @@ class _ViewOrderButton extends StatelessWidget {
 bool _sentByViewer(Json message, String viewerRole) =>
     message['sentByMe'] as bool? ?? (message['senderRole'] == viewerRole);
 
+typedef _DraftKey = ({String token, String path});
+typedef _SendAttempt = ({String key, String text});
+
+final _conversationDrafts = Expando<Map<_DraftKey, _ReplyDraft>>();
+
+void clearConversationDrafts(NavigatorState navigator, String token) {
+  _conversationDrafts[navigator]?.removeWhere((key, _) => key.token == token);
+}
+
+class _ReplyDraft extends TextEditingController {
+  _ReplyDraft(this.drafts, this.id);
+
+  final Map<_DraftKey, _ReplyDraft> drafts;
+  final _DraftKey id;
+  int editors = 0;
+  _SendAttempt? pending;
+
+  static _ReplyDraft open(NavigatorState navigator, String token, String path) {
+    final drafts = _conversationDrafts[navigator] ??= {};
+    final id = (token: token, path: path);
+    final draft = drafts.putIfAbsent(id, () => _ReplyDraft(drafts, id));
+    draft.editors++;
+    return draft;
+  }
+
+  _SendAttempt prepare(String message) {
+    if (pending?.text != message) {
+      pending = (key: newClientKey(), text: message);
+    }
+    return pending!;
+  }
+
+  void sent(_SendAttempt attempt) {
+    if (pending != attempt) return;
+    pending = null;
+    if (text.trim() == attempt.text) clear();
+    releaseIfEmpty();
+  }
+
+  void closeEditor() {
+    editors--;
+    releaseIfEmpty();
+  }
+
+  void releaseIfEmpty() {
+    if (editors == 0 && text.isEmpty && drafts[id] == this) {
+      drafts.remove(id);
+      dispose();
+    }
+  }
+}
+
 class _ConversationPage extends StatefulWidget {
   const _ConversationPage({
     required this.token,
@@ -64,7 +116,7 @@ class _ConversationPage extends StatefulWidget {
 }
 
 class _ConversationPageState extends State<_ConversationPage> {
-  final composer = TextEditingController();
+  late final _ReplyDraft composer;
   final scroll = ScrollController();
   final messages = <Json>[];
   late String role;
@@ -74,7 +126,6 @@ class _ConversationPageState extends State<_ConversationPage> {
   int markedThrough = 0;
   bool ready = false, busy = false, retryOlder = false;
   String? loadError, sendError, readError;
-  ({String key, String text})? pending;
   Timer? updates;
   late final AppLifecycleListener lifecycle;
   bool currentRoute = false, checking = false, updateFailed = false;
@@ -83,6 +134,11 @@ class _ConversationPageState extends State<_ConversationPage> {
   @override
   void initState() {
     super.initState();
+    composer = _ReplyDraft.open(
+      Navigator.of(context),
+      widget.token,
+      widget.path,
+    );
     lifecycle = AppLifecycleListener(onStateChange: (_) => scheduleUpdates());
     load();
   }
@@ -150,7 +206,7 @@ class _ConversationPageState extends State<_ConversationPage> {
   void dispose() {
     updates?.cancel();
     lifecycle.dispose();
-    composer.dispose();
+    composer.closeEditor();
     scroll.dispose();
     super.dispose();
   }
@@ -240,7 +296,7 @@ class _ConversationPageState extends State<_ConversationPage> {
       setState(() => sendError = 'Use up to 2,000 characters.');
       return;
     }
-    if (pending?.text != text) pending = (key: newClientKey(), text: text);
+    final attempt = composer.prepare(text);
     revision++;
     setState(() {
       busy = true;
@@ -249,13 +305,12 @@ class _ConversationPageState extends State<_ConversationPage> {
     try {
       await _memberRequest(
         widget.token,
-        '${widget.path}/messages/${pending!.key}',
+        '${widget.path}/messages/${attempt.key}',
         body: {'text': text},
       );
+      composer.sent(attempt);
       if (!mounted) return;
       setState(() {
-        composer.clear();
-        pending = null;
         busy = false;
       });
       if (scroll.hasClients) scroll.jumpTo(0);
