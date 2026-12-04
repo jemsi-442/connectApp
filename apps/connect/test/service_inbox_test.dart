@@ -136,6 +136,123 @@ void main() {
   );
 
   testWidgets(
+    'returning to an older inquiry refreshes that buyer and preserves pagination',
+    (tester) async {
+      final scopedQueries = <Map<String, String>>[];
+      var read = false;
+      const buyer = '0ebf41fd-035a-4372-9497-bae0ef36efb8';
+      Map<String, dynamic> inquiry(int id) => {
+        'kind': 'ASSET',
+        'listingId': 3,
+        'conversationId': id,
+        'listingTitle': 'Garden room',
+        'member': {
+          'memberId': id == 4 ? buyer : 'member-$id',
+          'displayName': 'Buyer $id',
+        },
+        'unreadCount': 1,
+        'latestMessage': {
+          'id': id,
+          'text': 'Garden inquiry $id',
+          'sentByMe': false,
+        },
+      };
+      http.Response page(List<int> ids, [String? cursor]) => http.Response(
+        jsonEncode({'items': ids.map(inquiry).toList(), 'nextCursor': cursor}),
+        200,
+      );
+      await http.runWithClient(
+        () async {
+          await tester.pumpWidget(
+            const MaterialApp(
+              home: ConversationInboxPage.marketplace(token: 'owner'),
+            ),
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Unread'));
+          await tester.enterText(find.byType(TextField), 'Garden');
+          await tester.pump(const Duration(milliseconds: 400));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('More conversations'));
+          await tester.pumpAndSettle();
+          final scroll = tester
+              .widget<ListView>(find.byType(ListView))
+              .controller!;
+          await tester.scrollUntilVisible(
+            find.text('Buyer 4'),
+            120,
+            scrollable: find.descendant(
+              of: find.byType(ListView),
+              matching: find.byType(Scrollable),
+            ),
+          );
+          final position = scroll.offset;
+          expect(position, greaterThan(0));
+          await tester.tap(find.text('Buyer 4'));
+          await tester.pumpAndSettle();
+          expect(read, isTrue);
+          await tester.pageBack();
+          await tester.pumpAndSettle();
+          expect(scroll.offset, position);
+          await tester.tap(find.text('Retry'));
+          await tester.pumpAndSettle();
+          expect(scroll.offset, position);
+          expect(find.text('Buyer 4'), findsNothing);
+          expect(find.text('Buyer 5'), findsOneWidget);
+          expect(
+            scopedQueries,
+            List.filled(2, {
+              'kind': 'ASSET',
+              'listingId': '3',
+              'memberId': buyer,
+              'folder': 'unread',
+              'q': 'Garden',
+            }),
+          );
+          scroll.jumpTo(scroll.position.maxScrollExtent);
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('More conversations'));
+          await tester.pumpAndSettle();
+          expect(find.text('Buyer 11'), findsOneWidget);
+        },
+        () => MockClient((req) async {
+          if (req.url.path.endsWith('/assets/conversations/4')) {
+            return http.Response(
+              jsonEncode({
+                'items': [
+                  {
+                    ...inquiry(4)['latestMessage'],
+                    'createdAt': '2026-12-04T12:00:00Z',
+                  },
+                ],
+              }),
+              200,
+            );
+          }
+          if (req.url.path.endsWith('/assets/conversations/4/read/4')) {
+            expect(req.method, 'PUT');
+            read = true;
+            return http.Response('', 204);
+          }
+          expect(req.url.path, '/api/v1/me/messages');
+          final q = req.url.queryParameters;
+          if (q.containsKey('memberId')) {
+            scopedQueries.add(q);
+            return scopedQueries.length == 1
+                ? http.Response('{}', 503)
+                : page(read ? [] : [4]);
+          }
+          return switch (q['before']) {
+            'older' => page(List.generate(9, (i) => i + 2), 'last'),
+            'last' => page([11]),
+            _ => page([1], 'older'),
+          };
+        }),
+      );
+    },
+  );
+
+  testWidgets(
     'switching conversation type preserves search and folder and discards the previous page cursor',
     (tester) async {
       final requests = <Map<String, String>>[];

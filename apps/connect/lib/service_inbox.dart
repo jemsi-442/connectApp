@@ -42,7 +42,9 @@ class _ConversationInboxPageState extends State<ConversationInboxPage> {
   Timer? debounce;
   String query = '';
   String? cursor, error;
-  String? firstPageSnapshot;
+  int firstPageLength = 0;
+  String? firstPageCursor;
+  int? refreshingThread;
   Json? pendingPage;
   String folder = 'all';
   late String selectedKind = widget.kind;
@@ -104,26 +106,36 @@ class _ConversationInboxPageState extends State<ConversationInboxPage> {
     load();
   }
 
-  Future<Json> fetchPage({String? before}) => _memberRequest(
-    widget.token,
-    'messages',
-    query: {
-      'kind': selectedKind,
-      if (listing) 'listingId': widget.listingId.toString(),
-      'folder': folder,
-      if (query.isNotEmpty) 'q': query,
-      if (before != null) 'before': before,
-    },
-  );
-
-  String snapshot(Json data) => jsonEncode([data['items'], data['nextCursor']]);
+  Future<Json> fetchPage({String? before, Json? thread}) {
+    final kind = thread?['kind'] ?? selectedKind;
+    return _memberRequest(
+      widget.token,
+      'messages',
+      query: {
+        'kind': kind,
+        if (thread != null && kind == 'ASSET') ...{
+          'listingId': thread['listingId'].toString(),
+          'memberId': thread['member']['memberId'],
+        } else if (listing)
+          'listingId': widget.listingId.toString(),
+        if (thread != null && kind == 'FOOD')
+          'orderId': thread['orderId'].toString(),
+        if (thread != null && kind == 'SERVICE')
+          'requestId': thread['requestId'].toString(),
+        'folder': folder,
+        if (query.isNotEmpty) 'q': query,
+        if (before != null) 'before': before,
+      },
+    );
+  }
 
   void applyPage(Json data, {bool more = false}) {
     final rows = (data['items'] as List).cast<Json>();
     setState(() {
       if (!more) {
         threads.clear();
-        firstPageSnapshot = snapshot(data);
+        firstPageLength = rows.length;
+        firstPageCursor = data['nextCursor'] as String?;
         pendingPage = null;
       }
       threads.addAll(rows);
@@ -136,6 +148,7 @@ class _ConversationInboxPageState extends State<ConversationInboxPage> {
   bool get canUpdate {
     final state = WidgetsBinding.instance.lifecycleState;
     return !loading &&
+        refreshingThread != revision &&
         error == null &&
         updatingMessage == null &&
         (state == null || state == AppLifecycleState.resumed) &&
@@ -163,7 +176,10 @@ class _ConversationInboxPageState extends State<ConversationInboxPage> {
     try {
       final data = await fetchPage();
       if (!mounted || request != revision || !canUpdate) return;
-      final changed = snapshot(data) != firstPageSnapshot;
+      final changed =
+          data['nextCursor'] != firstPageCursor ||
+          jsonEncode(data['items']) !=
+              jsonEncode(threads.take(firstPageLength).toList());
       if (changed && atLatest) {
         applyPage(data);
       } else if (changed || pendingPage != null || updateFailed) {
@@ -240,7 +256,47 @@ class _ConversationInboxPageState extends State<ConversationInboxPage> {
               ),
       ),
     );
-    if (mounted) await load();
+    if (!mounted) return;
+    if (atLatest) {
+      await load();
+    } else {
+      await refreshThread(thread);
+    }
+  }
+
+  Future<void> refreshThread(Json thread) async {
+    if (!mounted || loading || !threads.contains(thread)) return;
+    final request = ++revision;
+    refreshingThread = request;
+    if (pendingPage != null) setState(() => pendingPage = null);
+    try {
+      final data = await fetchPage(thread: thread);
+      if (!mounted || request != revision) return;
+      final index = threads.indexOf(thread);
+      if (index < 0) return;
+      final updated = (data['items'] as List).cast<Json>().firstOrNull;
+      setState(() {
+        if (updated == null) {
+          threads.removeAt(index);
+          if (index < firstPageLength) firstPageLength--;
+        } else {
+          threads[index] = updated;
+        }
+      });
+    } catch (_) {
+      if (!mounted || request != revision) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text('Could not refresh this conversation.'),
+          action: SnackBarAction(
+            label: 'Retry',
+            onPressed: () => refreshThread(thread),
+          ),
+        ),
+      );
+    } finally {
+      if (refreshingThread == request) refreshingThread = null;
+    }
   }
 
   Future<void> setArchived(String kind, int messageId, bool archived) async {
@@ -472,7 +528,7 @@ class _ConversationInboxPageState extends State<ConversationInboxPage> {
                             onPressed: () => load(more: retryMore),
                             child: const Text('Try again'),
                           ),
-                        ] else if (threads.isEmpty)
+                        ] else if (threads.isEmpty && cursor == null)
                           Padding(
                             padding: const EdgeInsets.all(16),
                             child: Text(emptyMessage),
