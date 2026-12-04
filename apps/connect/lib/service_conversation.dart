@@ -152,40 +152,14 @@ class _ServiceConversationState extends State<_ServiceConversation> {
     }
   }
 
-  Widget bubble(Json m) {
-    final mine = m['senderRole'] == role;
-    final theme = Theme.of(context);
-    final at = DateTime.parse(m['createdAt']).toLocal();
-    final locale = MaterialLocalizations.of(context);
-    final time = locale.formatTimeOfDay(
-      TimeOfDay.fromDateTime(at),
-      alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
-    );
-    final speaker = mine
-        ? 'You'
-        : m['senderRole'] == 'PROVIDER'
-        ? 'Provider'
-        : 'Customer';
-    return Align(
-      alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
-      child: Card(
-        color: mine
-            ? theme.colorScheme.primaryContainer
-            : theme.colorScheme.surfaceContainerHigh,
-        elevation: 0,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 14),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '$speaker · ${locale.formatMediumDate(at)} · $time',
-                style: theme.textTheme.labelSmall,
-              ),
-              Text(m['text']),
-            ],
-          ),
+  void openContext(int id) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => _ServiceMessageContext(
+          token: widget.token,
+          path: widget.path,
+          title: widget.title,
+          anchor: id,
         ),
       ),
     );
@@ -247,7 +221,14 @@ class _ServiceConversationState extends State<_ServiceConversation> {
                         itemCount:
                             messages.length + (olderCursor == null ? 0 : 1),
                         itemBuilder: (_, i) => i < messages.length
-                            ? bubble(messages[i])
+                            ? _messageBubble(
+                                context,
+                                messages[i],
+                                role,
+                                onViewContext: matchingText == null
+                                    ? null
+                                    : () => openContext(messages[i]['id']),
+                              )
                             : TextButton(
                                 onPressed: busy
                                     ? null
@@ -313,6 +294,58 @@ class _ServiceConversationState extends State<_ServiceConversation> {
                 ),
             ],
           ),
+        ),
+      ),
+    ),
+  );
+}
+
+Widget _messageBubble(
+  BuildContext context,
+  Json m,
+  String role, {
+  bool selected = false,
+  VoidCallback? onViewContext,
+}) {
+  final mine = m['senderRole'] == role;
+  final theme = Theme.of(context);
+  final at = DateTime.parse(m['createdAt']).toLocal();
+  final locale = MaterialLocalizations.of(context);
+  final time = locale.formatTimeOfDay(
+    TimeOfDay.fromDateTime(at),
+    alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
+  );
+  final speaker = mine
+      ? 'You'
+      : m['senderRole'] == 'PROVIDER'
+      ? 'Provider'
+      : 'Customer';
+  return Align(
+    alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
+    child: Card(
+      color: mine
+          ? theme.colorScheme.primaryContainer
+          : theme.colorScheme.surfaceContainerHigh,
+      elevation: 0,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 14),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '$speaker · ${locale.formatMediumDate(at)} · $time',
+              style: theme.textTheme.labelSmall,
+            ),
+            if (selected)
+              Text('Selected message', style: theme.textTheme.labelMedium),
+            Text(m['text']),
+            if (onViewContext != null)
+              TextButton(
+                onPressed: onViewContext,
+                child: const Text('View in conversation'),
+              ),
+          ],
         ),
       ),
     ),

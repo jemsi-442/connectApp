@@ -223,6 +223,13 @@ void main() {
       expect(find.text('Matching messages'), findsOneWidget);
       expect(find.text('Which tap needs clearing?'), findsOneWidget);
       expect(find.text('The kitchen tap.'), findsNothing);
+      await tap('View in conversation');
+      expect(find.text('Selected message'), findsOneWidget);
+      expect(find.text('Which tap needs clearing?'), findsOneWidget);
+      expect(find.text('The kitchen tap.'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.text('Matching messages'), findsOneWidget);
       await tap('Open full conversation');
       expect(find.text('The kitchen tap.'), findsOneWidget);
       await tester.pageBack();

@@ -10,6 +10,7 @@ import 'account_api.dart';
 import 'assets_api.dart' show Json, formatPrice, newClientKey;
 
 part 'service_conversation.dart';
+part 'service_message_context.dart';
 part 'service_inbox.dart';
 
 const _statuses = {

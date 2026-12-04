@@ -1,0 +1,154 @@
+part of 'service_requests_page.dart';
+
+enum _ContextPage { initial, earlier, later }
+
+class _ServiceMessageContext extends StatefulWidget {
+  const _ServiceMessageContext({
+    required this.token,
+    required this.path,
+    required this.title,
+    required this.anchor,
+  });
+
+  final String token, path, title;
+  final int anchor;
+
+  @override
+  State<_ServiceMessageContext> createState() => _ServiceMessageContextState();
+}
+
+class _ServiceMessageContextState extends State<_ServiceMessageContext> {
+  final center = GlobalKey();
+  // Both lists grow away from the selected message, so loading a page keeps it in place.
+  final earlier = <Json>[], following = <Json>[];
+  int? before, after;
+  String role = '';
+  bool busy = false;
+  String? error;
+  _ContextPage lastPage = _ContextPage.initial;
+
+  @override
+  void initState() {
+    super.initState();
+    load(_ContextPage.initial);
+  }
+
+  Future<Json> page(String parameter, int id) =>
+      _service(widget.token, widget.path, query: {parameter: id.toString()});
+
+  Future<void> load(_ContextPage direction) async {
+    if (busy) return;
+    setState(() {
+      lastPage = direction;
+      busy = true;
+      error = null;
+    });
+    try {
+      if (direction == _ContextPage.initial) {
+        final pages = await Future.wait([
+          page('before', widget.anchor),
+          page('from', widget.anchor),
+        ]);
+        if (!mounted) return;
+        final selectedPage = (pages.last['items'] as List).cast<Json>();
+        if (selectedPage.isEmpty || selectedPage.first['id'] != widget.anchor) {
+          throw const _ServiceError(
+            404,
+            'This message is no longer available.',
+          );
+        }
+        role = pages.last['viewerRole'];
+        earlier.addAll((pages.first['items'] as List).cast<Json>());
+        following.addAll(selectedPage);
+        before = pages.first['nextCursor'];
+        after = pages.last['nextCursor'];
+      } else {
+        final older = direction == _ContextPage.earlier;
+        final data = older
+            ? await page('before', before!)
+            : await page('after', after!);
+        if (!mounted) return;
+        (older ? earlier : following).addAll(
+          (data['items'] as List).cast<Json>(),
+        );
+        if (older) {
+          before = data['nextCursor'];
+        } else {
+          after = data['nextCursor'];
+        }
+      }
+    } catch (e) {
+      if (mounted) error = _message(e);
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Widget history(List<Json> rows, {required bool older}) {
+    final cursor = older ? before : after;
+    return SliverList.builder(
+      key: older ? null : center,
+      itemCount: rows.length + (cursor == null ? 0 : 1),
+      itemBuilder: (context, index) {
+        if (index < rows.length) {
+          final message = rows[index];
+          return _messageBubble(
+            context,
+            message,
+            role,
+            selected: message['id'] == widget.anchor,
+          );
+        }
+        return TextButton(
+          onPressed: busy
+              ? null
+              : () => load(older ? _ContextPage.earlier : _ContextPage.later),
+          child: Text(older ? 'Earlier messages' : 'Later messages'),
+        );
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Message context')),
+    body: SafeArea(
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 640),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(12),
+                child: Text(
+                  widget.title,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+              if (busy) const LinearProgressIndicator(),
+              if (error != null) ...[
+                Text(error!),
+                TextButton(
+                  onPressed: () => load(lastPage),
+                  child: const Text('Try again'),
+                ),
+              ],
+              if (following.isNotEmpty)
+                Expanded(
+                  child: CustomScrollView(
+                    center: center,
+                    anchor: earlier.isEmpty ? 0 : 0.2,
+                    slivers: [
+                      history(earlier, older: true),
+                      history(following, older: false),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
