@@ -208,6 +208,16 @@ void main() {
       await tap('All conversations');
       expect(find.text('The kitchen tap.'), findsOneWidget);
       expect(find.text('1 unread'), findsNothing);
+      await tester.tap(find.byTooltip('Archive conversation'));
+      await tester.pumpAndSettle();
+      expect(find.text('The kitchen tap.'), findsNothing);
+      await tap('Archived');
+      expect(find.text('The kitchen tap.'), findsOneWidget);
+      await tester.tap(find.byTooltip('Restore conversation'));
+      await tester.pumpAndSettle();
+      expect(find.text('No archived service conversations.'), findsOneWidget);
+      await tap('All conversations');
+      expect(find.text('The kitchen tap.'), findsOneWidget);
       await openRequests(customer, provider: false);
       expect(find.textContaining('Please clear the sink.'), findsOneWidget);
       await tap('Confirm visit');

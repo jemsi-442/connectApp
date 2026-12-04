@@ -11,7 +11,9 @@ class ServiceInboxPage extends StatefulWidget {
 class _ServiceInboxPageState extends State<ServiceInboxPage> {
   final threads = <Json>[];
   String? cursor, error;
-  bool unread = false, loading = false, retryMore = false;
+  String folder = 'all';
+  int? updatingMessage;
+  bool loading = false, retryMore = false;
   int revision = 0;
 
   @override
@@ -33,7 +35,7 @@ class _ServiceInboxPageState extends State<ServiceInboxPage> {
         'messages',
         query: {
           'kind': 'SERVICE',
-          'folder': unread ? 'unread' : 'all',
+          'folder': folder,
           if (more) 'before': cursor!,
         },
       );
@@ -63,6 +65,28 @@ class _ServiceInboxPageState extends State<ServiceInboxPage> {
     if (mounted) await load();
   }
 
+  Future<void> setArchived(int messageId, bool archived) async {
+    if (updatingMessage != null) return;
+    setState(() => updatingMessage = messageId);
+    try {
+      await _memberRequest(
+        widget.token,
+        'messages/service/$messageId/archive',
+        body: {'archived': archived},
+      );
+      // A newer message can put this conversation back in the active inbox.
+      if (mounted) await load();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(_message(e))));
+      }
+    } finally {
+      if (mounted) setState(() => updatingMessage = null);
+    }
+  }
+
   Widget tile(Json thread) {
     final latest = thread['latestMessage'] as Json;
     final count = thread['unreadCount'] as int;
@@ -88,7 +112,24 @@ class _ServiceInboxPageState extends State<ServiceInboxPage> {
               ),
           ],
         ),
-        trailing: const Icon(Icons.chevron_right),
+        trailing: updatingMessage != null && updatingMessage == latest['id']
+            ? const SizedBox.square(
+                dimension: 24,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : IconButton(
+                tooltip: folder == 'archive'
+                    ? 'Restore conversation'
+                    : 'Archive conversation',
+                icon: Icon(
+                  folder == 'archive'
+                      ? Icons.unarchive_outlined
+                      : Icons.archive_outlined,
+                ),
+                onPressed: loading || updatingMessage != null
+                    ? null
+                    : () => setArchived(latest['id'], folder != 'archive'),
+              ),
         onTap: () => open(thread),
       ),
     );
@@ -112,21 +153,29 @@ class _ServiceInboxPageState extends State<ServiceInboxPage> {
           constraints: const BoxConstraints(maxWidth: 640),
           child: Column(
             children: [
-              SegmentedButton<bool>(
-                segments: const [
-                  ButtonSegment(value: false, label: Text('All conversations')),
-                  ButtonSegment(value: true, label: Text('Unread')),
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 6,
+                children: [
+                  for (final option in const {
+                    'all': 'All conversations',
+                    'unread': 'Unread',
+                    'archive': 'Archived',
+                  }.entries)
+                    ChoiceChip(
+                      label: Text(option.value),
+                      selected: folder == option.key,
+                      onSelected: (_) {
+                        if (folder == option.key) return;
+                        setState(() {
+                          folder = option.key;
+                          threads.clear();
+                          cursor = null;
+                        });
+                        load();
+                      },
+                    ),
                 ],
-                selected: {unread},
-                onSelectionChanged: (selected) {
-                  if (unread == selected.single) return;
-                  setState(() {
-                    unread = selected.single;
-                    threads.clear();
-                    cursor = null;
-                  });
-                  load();
-                },
               ),
               Expanded(
                 child: ListView(
@@ -144,11 +193,12 @@ class _ServiceInboxPageState extends State<ServiceInboxPage> {
                     ] else if (threads.isEmpty)
                       Padding(
                         padding: const EdgeInsets.all(16),
-                        child: Text(
-                          unread
-                              ? 'No unread service messages.'
-                              : 'No service conversations yet. Open a service request to send a message.',
-                        ),
+                        child: Text(switch (folder) {
+                          'unread' => 'No unread service messages.',
+                          'archive' => 'No archived service conversations.',
+                          _ =>
+                            'No service conversations yet. Open a service request to send a message.',
+                        }),
                       )
                     else if (cursor != null)
                       TextButton(

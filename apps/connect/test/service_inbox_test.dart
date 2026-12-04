@@ -18,7 +18,11 @@ void main() {
         'requestId': id,
         'serviceName': 'Plumbing',
         'member': {'displayName': 'Provider $id'},
-        'latestMessage': {'sentByMe': false, 'text': 'Repair $id'},
+        'latestMessage': {
+          'id': id + 10,
+          'sentByMe': false,
+          'text': 'Repair $id',
+        },
         'unreadCount': count,
       };
       http.Response page(List items, [String? next]) => http.Response(
@@ -61,6 +65,65 @@ void main() {
             return page([thread(4, count: 1)]);
           }
           return page([thread(8, count: 2)], cursor);
+        }),
+      );
+    },
+  );
+  testWidgets(
+    'archive retries target the displayed message and keep a newer reply in the inbox',
+    (tester) async {
+      var latest = 21;
+      final writes = <String>[];
+      await http.runWithClient(
+        () async {
+          await tester.pumpWidget(
+            const MaterialApp(home: ServiceInboxPage(token: 'member')),
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(find.byTooltip('Archive conversation'));
+          await tester.pumpAndSettle();
+          expect(find.text('Try archiving again.'), findsOneWidget);
+          expect(find.text('Message 21'), findsOneWidget);
+          await tester.tap(find.byTooltip('Archive conversation'));
+          await tester.pumpAndSettle();
+          expect(
+            writes,
+            List.filled(2, '/api/v1/me/messages/service/21/archive'),
+          );
+          expect(find.text('Message 22'), findsOneWidget);
+          expect(find.text('1 unread'), findsOneWidget);
+        },
+        () => MockClient((req) async {
+          expect(req.headers['Authorization'], 'Bearer member');
+          if (req.method == 'PUT') {
+            writes.add(req.url.path);
+            expect(jsonDecode(req.body), {'archived': true});
+            if (writes.length == 1) {
+              return http.Response('{"message":"Try archiving again."}', 503);
+            }
+            latest = 22;
+            return http.Response('', 204);
+          }
+          expect(req.url.queryParameters, {'kind': 'SERVICE', 'folder': 'all'});
+          return http.Response(
+            jsonEncode({
+              'items': [
+                {
+                  'requestId': 7,
+                  'serviceName': 'Tap repair',
+                  'member': {'displayName': 'Sam'},
+                  'latestMessage': {
+                    'id': latest,
+                    'sentByMe': false,
+                    'text': 'Message $latest',
+                  },
+                  'unreadCount': 1,
+                },
+              ],
+              'nextCursor': null,
+            }),
+            200,
+          );
         }),
       );
     },
