@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:jaytrix_connect/main.dart';
 import 'package:jaytrix_connect/food_checkout.dart';
+import 'package:jaytrix_connect/food_orders_page.dart';
 
 void main() {
   testWidgets(
@@ -163,6 +164,126 @@ void main() {
             _ => throw StateError(request.url.toString()),
           };
           return http.Response(jsonEncode(result), 200);
+        }),
+      );
+    },
+  );
+
+  testWidgets(
+    'reordering reviews available dishes and resumes an unconfirmed submission',
+    (tester) async {
+      final paths = <String>[];
+      final bodies = <String>[];
+      var quotes = 0;
+      final available = {
+        'items': [
+          {
+            'itemId': 42,
+            'name': 'Pilau',
+            'quantity': 1,
+            'unitPrice': '3500',
+            'lineTotal': '3500',
+          },
+        ],
+        'currency': 'TZS',
+        'subtotal': '3500',
+        'deliveryFee': '1000',
+        'total': '4500',
+      };
+      Future<void> tap(String text) async {
+        final button = find.text(text);
+        await tester.ensureVisible(button);
+        await tester.tap(button);
+        await tester.pumpAndSettle();
+      }
+
+      await http.runWithClient(
+        () async {
+          await tester.pumpWidget(
+            const MaterialApp(home: FoodOrdersPage(token: 'buyer')),
+          );
+          await tester.pumpAndSettle();
+          await tap('Order again');
+          expect(
+            find.textContaining('Some dishes are unavailable'),
+            findsOneWidget,
+          );
+          expect(find.text('TZS 4,500'), findsOneWidget);
+          expect(paths, isEmpty);
+          await tester.enterText(find.byType(TextFormField), 'New address');
+          await tap('Place order');
+          expect(find.text('Retry order'), findsOneWidget);
+          await tester.pageBack();
+          await tester.pumpAndSettle();
+          await tap('Order again');
+          await tap('Retry order');
+          expect(find.text('Order #12 placed'), findsOneWidget);
+          expect(quotes, 1);
+          expect(paths, hasLength(2));
+          expect(paths.toSet(), hasLength(1));
+          expect(bodies.first, bodies.last);
+        },
+        () => MockClient((request) async {
+          const base = '/api/v1/me/food/orders';
+          expect(request.headers['Authorization'], 'Bearer buyer');
+          if (request.url.path == base) {
+            return http.Response(
+              jsonEncode({
+                'items': [
+                  {
+                    'id': 8,
+                    'status': 'DELIVERED',
+                    'restaurantId': 4,
+                    'marketCode': 'TZ',
+                    'area': 'Central',
+                    'restaurantName': 'Kitchen',
+                    'currency': 'TZS',
+                    'total': '8000',
+                  },
+                ],
+                'nextCursor': null,
+              }),
+              200,
+            );
+          }
+          if (request.url.path == '$base/8/reorder-quote') {
+            quotes++;
+            expect(request.method, 'POST');
+            expect(jsonDecode(request.body), {
+              'market': 'TZ',
+              'area': 'Central',
+            });
+            return http.Response(
+              jsonEncode({
+                'code': 'DISHES_UNAVAILABLE',
+                'availableItemsQuote': available,
+              }),
+              409,
+            );
+          }
+          expect(request.method, 'PUT');
+          paths.add(request.url.path);
+          bodies.add(request.body);
+          expect(jsonDecode(request.body), {
+            'market': 'TZ',
+            'area': 'Central',
+            'restaurantId': 4,
+            'deliveryAddress': 'New address',
+            'currency': 'TZS',
+            'expectedTotal': '4500',
+            'items': [
+              {'itemId': 42, 'quantity': 1},
+            ],
+          });
+          if (paths.length == 1) throw http.ClientException('Connection lost');
+          return http.Response(
+            jsonEncode({
+              ...available,
+              'id': 12,
+              'deliveryAddress': 'New address',
+            }),
+            200,
+          );
         }),
       );
     },

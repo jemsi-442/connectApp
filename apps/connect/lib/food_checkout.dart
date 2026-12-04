@@ -25,7 +25,21 @@ class FoodCheckout extends StatefulWidget {
     required this.quantities,
     required this.attempt,
     required this.onPlaced,
-  });
+  }) : previousOrderId = null;
+
+  const FoodCheckout.reorder({
+    super.key,
+    required int orderId,
+    required this.restaurantId,
+    required this.market,
+    required this.area,
+    required this.token,
+    required this.attempt,
+    required this.onPlaced,
+  }) : previousOrderId = orderId,
+       quantities = const {};
+
+  final int? previousOrderId;
   final int restaurantId;
   final String market, area, token;
   final Map<int, int> quantities;
@@ -109,7 +123,7 @@ class _FoodCheckoutState extends State<FoodCheckout> {
     } else if (data['code'] == 'DISHES_UNAVAILABLE') {
       quote = data['availableItemsQuote'] as Json?;
       message = quote == null
-          ? 'These dishes are unavailable. Return to the menu to change your basket.'
+          ? 'These dishes are unavailable. Choose other dishes from the menu.'
           : 'Some dishes are unavailable. Review the remaining items before placing your order.';
     } else {
       message = response.statusCode == 401
@@ -121,13 +135,22 @@ class _FoodCheckoutState extends State<FoodCheckout> {
   }
 
   Future<void> loadQuote() async {
+    final source = widget.previousOrderId;
+    final path = source == null
+        ? '/food/restaurants/${widget.restaurantId}/quote'
+        : '/me/food/orders/$source/reorder-quote';
     final response = await http
         .post(
-          Uri.parse(
-            '$apiOrigin/api/v1/food/restaurants/${widget.restaurantId}/quote',
+          Uri.parse('$apiOrigin/api/v1$path'),
+          headers: {
+            'Content-Type': 'application/json',
+            if (source != null) 'Authorization': 'Bearer ${widget.token}',
+          },
+          body: jsonEncode(
+            source == null
+                ? basket
+                : {'market': widget.market, 'area': widget.area},
           ),
-          headers: {'Content-Type': 'application/json'},
-          body: jsonEncode(basket),
         )
         .timeout(const Duration(seconds: 15));
     if (!mounted) return;
@@ -211,6 +234,12 @@ class _FoodCheckoutState extends State<FoodCheckout> {
               child: ListView(
                 padding: const EdgeInsets.all(20),
                 children: [
+                  if (widget.previousOrderId != null && order == null)
+                    ListTile(
+                      leading: const Icon(Icons.place_outlined),
+                      title: Text(widget.area),
+                      subtitle: const Text('Delivery area'),
+                    ),
                   if (order != null)
                     Text(
                       "Order #${order!['id']} placed",

@@ -54,7 +54,8 @@ void main() {
       addTearDown(() async {
         await http.delete(Uri.parse(store), headers: headers);
       });
-      await save('$store/menu/${newClientKey()}', {
+      final dish = '$store/menu/${newClientKey()}';
+      await save(dish, {
         'name': 'Pilau',
         'section': 'Lunch',
         'description': 'Rice',
@@ -176,6 +177,26 @@ void main() {
       await waitFor(find.text('No active orders.'));
       await tap(find.text('All orders'));
       await waitFor(find.textContaining('Order #$id · Delivered'));
+      await save(dish, {
+        'name': 'Pilau',
+        'section': 'Lunch',
+        'description': 'Rice',
+        'price': '3500',
+        'available': true,
+      });
+      await tap(find.text('Order again'));
+      await waitFor(find.text('TZS 8,250'));
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Delivery address'),
+        'Market Street',
+      );
+      await tap(find.text('Place order'));
+      await waitFor(find.text('Market Street'));
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tap(find.text('Active orders'));
+      await waitFor(find.text('TZS 8,250'));
+      expect(find.textContaining('Order placed'), findsOneWidget);
       final tracked = await http.get(
         Uri.parse('$apiOrigin/api/v1/me/food/orders/$id/tracking'),
         headers: {'Authorization': 'Bearer $buyer'},

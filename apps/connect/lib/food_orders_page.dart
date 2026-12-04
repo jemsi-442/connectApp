@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
 import 'account_api.dart';
+import 'food_checkout.dart';
 import 'assets_api.dart' show Json, formatPrice;
 
 const _statuses = {
@@ -97,6 +98,7 @@ class FoodOrdersPage extends StatefulWidget {
 
 class _FoodOrdersPageState extends State<FoodOrdersPage> {
   final items = <Json>[];
+  final reorderAttempts = <int, FoodCheckoutAttempt>{};
   int? next;
   var view = _OrderView.all;
   int requestId = 0;
@@ -148,6 +150,28 @@ class _FoodOrdersPageState extends State<FoodOrdersPage> {
     } finally {
       if (mounted && request == requestId) setState(() => loading = false);
     }
+  }
+
+  Future<void> reorder(Json order) async {
+    final id = order['id'] as int;
+    final attempt = reorderAttempts.putIfAbsent(id, FoodCheckoutAttempt.new);
+    var placed = false;
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => FoodCheckout.reorder(
+          orderId: id,
+          restaurantId: order['restaurantId'],
+          market: order['marketCode'],
+          area: order['area'],
+          token: widget.token,
+          attempt: attempt,
+          onPlaced: () => placed = true,
+        ),
+      ),
+    );
+    if (!mounted) return;
+    if (attempt.pendingBody == null) reorderAttempts.remove(id);
+    if (placed) await load();
   }
 
   Future<void> track(Json order) async {
@@ -254,6 +278,17 @@ class _FoodOrdersPageState extends State<FoodOrdersPage> {
                                     "Updated ${_orderTime(context, order['statusChangedAt'])}",
                                   ),
                               ],
+                              if (!widget.incoming &&
+                                  view == _OrderView.all &&
+                                  (order['status'] == 'DELIVERED' ||
+                                      order['status'] == 'REJECTED'))
+                                TextButton.icon(
+                                  onPressed: loading
+                                      ? null
+                                      : () => reorder(order),
+                                  icon: const Icon(Icons.replay),
+                                  label: const Text('Order again'),
+                                ),
                             ],
                           ),
                           trailing: const Icon(Icons.chevron_right),
