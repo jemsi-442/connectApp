@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -5,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:jaytrix_connect/service_requests_page.dart';
+import 'package:jaytrix_connect/main.dart' show HomePage;
 
 void main() {
   testWidgets(
@@ -97,6 +99,100 @@ void main() {
                         'text': 'Call at the gate.',
                       },
                     ],
+            }),
+            200,
+          );
+        }),
+      );
+    },
+  );
+  testWidgets(
+    'the Home bell and inbox use the delivery snapshot even after paging and a failed bulk write',
+    (tester) async {
+      final writes = <String>[];
+      var homeReads = 0;
+      final initialCount = Completer<http.Response>();
+      var applied = false;
+      Map<String, dynamic> alert(int id) => {
+        'id': id,
+        'type': 'FRIENDS_MESSAGE_RECEIVED',
+        'readAt': null,
+        'createdAt': '2026-12-04T12:00:00Z',
+      };
+      await http.runWithClient(
+        () async {
+          await tester.pumpWidget(
+            const MaterialApp(
+              home: HomePage(name: 'Sam', token: 'member'),
+            ),
+          );
+          await tester.tap(find.byTooltip('Notifications'));
+          await tester.pumpAndSettle();
+          expect(find.text('Unread (2)'), findsOneWidget);
+          // The initial bell request returns after the inbox has shown its own count.
+          initialCount.complete(http.Response('{"unreadCount":8}', 200));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Unread (2)'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Older notifications'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Mark all as read'));
+          await tester.pumpAndSettle();
+          expect(find.text('Retry this update.'), findsOneWidget);
+          await tester.tap(find.text('Mark all as read'));
+          await tester.pumpAndSettle();
+          expect(
+            writes,
+            List.filled(2, '/api/v1/me/notifications/6/read-through'),
+          );
+          expect(find.text('Unread (1)'), findsOneWidget);
+          expect(find.text('New friend message'), findsOneWidget);
+          await tester.pageBack();
+          await tester.pumpAndSettle();
+          expect(
+            find.descendant(
+              of: find.byTooltip('Notifications'),
+              matching: find.text('1'),
+            ),
+            findsOneWidget,
+          );
+          expect(homeReads, 2);
+        },
+        () => MockClient((req) async {
+          expect(req.headers['Authorization'], 'Bearer member');
+          if (req.method == 'PUT') {
+            writes.add(req.url.path);
+            if (writes.length == 1) {
+              return http.Response('{"message":"Retry this update."}', 503);
+            }
+            applied = true;
+            return http.Response('', 204);
+          }
+          final q = req.url.queryParameters;
+          if (q['limit'] == '1') {
+            if (++homeReads == 1) return initialCount.future;
+            // An offline badge refresh keeps the latest count reported by the open inbox.
+            return http.Response('{}', 503);
+          }
+          final more = q.containsKey('before');
+          return http.Response(
+            jsonEncode({
+              'unreadCount': applied
+                  ? 1
+                  : more
+                  ? 3
+                  : 2,
+              'readThroughId': applied || more ? 4 : 6,
+              'items': [
+                alert(
+                  applied
+                      ? 4
+                      : more
+                      ? 6
+                      : 12,
+                ),
+              ],
+              'nextCursor': more || applied ? null : 12,
             }),
             200,
           );

@@ -91,8 +91,14 @@ void main() {
           }
         },
         () => MockClient((request) async {
-          visits.add(request.url);
           final path = request.url.path;
+          if (path == '/api/v1/me/notifications') {
+            return http.Response(
+              '{"unreadCount":0,"items":[],"nextCursor":null,"readThroughId":null}',
+              200,
+            );
+          }
+          visits.add(request.url);
           if (path.endsWith('/quote')) {
             expect(jsonDecode(request.body)['items'], [
               {'itemId': 42, 'quantity': 2},

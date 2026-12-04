@@ -315,6 +315,23 @@ void main() {
       expect(find.text('Suggest another time'), findsNothing);
 
       expect(find.text('Complete visit'), findsNothing);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tap('Mark all as read');
+      expect(find.text('Unread (0)'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<Badge>(
+              find.descendant(
+                of: find.byTooltip('Notifications'),
+                matching: find.byType(Badge),
+              ),
+            )
+            .isLabelVisible,
+        isFalse,
+      );
       // Use a second near-term appointment so the UI can exercise completion on a real server clock.
       final catalog = jsonDecode(profile.body);
       final jobTitle = 'Replace washer';

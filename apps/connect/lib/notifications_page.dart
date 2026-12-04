@@ -14,8 +14,111 @@ const _notificationTitles = {
   'FOOD_MESSAGE_RECEIVED': 'New food order message',
 };
 
+class NotificationBell extends StatefulWidget {
+  const NotificationBell({super.key, required this.token});
+  final String token;
+
+  @override
+  State<NotificationBell> createState() => _NotificationBellState();
+}
+
+class _NotificationBellState extends State<NotificationBell> {
+  int? count;
+  int revision = 0;
+  bool visible = false;
+  late final AppLifecycleListener lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    lifecycle = AppLifecycleListener(onResume: refresh);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final current = ModalRoute.isCurrentOf(context) ?? true;
+    if (visible == current) return;
+    visible = current;
+    if (current) {
+      refresh();
+    } else {
+      revision++;
+    }
+  }
+
+  @override
+  void didUpdateWidget(NotificationBell oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.token != widget.token) {
+      revision++;
+      count = null;
+      refresh();
+    }
+  }
+
+  @override
+  void dispose() {
+    lifecycle.dispose();
+    super.dispose();
+  }
+
+  Future<void> refresh() async {
+    if (!visible) return;
+    final request = ++revision;
+    try {
+      final data = await _memberRequest(
+        widget.token,
+        'notifications',
+        query: {'limit': '1', 'unread': 'true'},
+      );
+      if (mounted && request == revision) {
+        setState(() => count = data['unreadCount'] as int);
+      }
+    } catch (_) {
+      // Keep the last known count and let the inbox handle connection errors.
+    }
+  }
+
+  void open() {
+    final token = widget.token;
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => NotificationsPage(
+          token: token,
+          onUnreadChanged: (value) {
+            if (mounted && widget.token == token && value != count) {
+              setState(() => count = value);
+            }
+          },
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+    tooltip: 'Notifications',
+    icon: Semantics(
+      label: count == null ? null : '$count unread notifications',
+      excludeSemantics: true,
+      child: Badge.count(
+        count: count ?? 0,
+        isLabelVisible: (count ?? 0) > 0,
+        child: const Icon(Icons.notifications_outlined),
+      ),
+    ),
+    onPressed: open,
+  );
+}
+
 class NotificationsPage extends StatefulWidget {
-  const NotificationsPage({super.key, required this.token});
+  const NotificationsPage({
+    super.key,
+    required this.token,
+    this.onUnreadChanged,
+  });
+  final ValueChanged<int>? onUnreadChanged;
   final String token;
 
   @override
@@ -25,7 +128,7 @@ class NotificationsPage extends StatefulWidget {
 class _NotificationsPageState extends State<NotificationsPage> {
   final items = <Json>[];
   bool unreadOnly = false, loading = false, retryMore = false, writing = false;
-  int? cursor, unreadCount;
+  int? cursor, unreadCount, readThroughId;
   int revision = 0;
   String? error;
 
@@ -53,15 +156,41 @@ class _NotificationsPageState extends State<NotificationsPage> {
       );
       if (!mounted || revision != request) return;
       setState(() {
-        if (!more) items.clear();
+        if (!more) {
+          items.clear();
+          readThroughId = result['readThroughId'] as int?;
+        }
         items.addAll((result['items'] as List).cast<Json>());
         cursor = result['nextCursor'];
         unreadCount = result['unreadCount'];
       });
+      widget.onUnreadChanged?.call(unreadCount!);
     } catch (e) {
       if (mounted && revision == request) setState(() => error = _message(e));
     } finally {
       if (mounted && revision == request) setState(() => loading = false);
+    }
+  }
+
+  Future<void> markAllRead() async {
+    final boundary = readThroughId;
+    if (boundary == null || writing || loading) return;
+    setState(() => writing = true);
+    try {
+      await _memberRequest(
+        widget.token,
+        'notifications/$boundary/read-through',
+        body: {},
+      );
+      if (mounted) await load();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(_message(e))));
+      }
+    } finally {
+      if (mounted) setState(() => writing = false);
     }
   }
 
@@ -106,6 +235,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
           if (unreadOnly) items.remove(n);
           if ((unreadCount ?? 0) > 0) unreadCount = unreadCount! - 1;
         });
+        widget.onUnreadChanged?.call(unreadCount!);
       } catch (e) {
         if (mounted) {
           ScaffoldMessenger.of(
@@ -169,73 +299,88 @@ class _NotificationsPageState extends State<NotificationsPage> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: const Text('Notifications'),
-      actions: [
-        IconButton(
-          tooltip: 'Refresh notifications',
-          icon: const Icon(Icons.refresh),
-          onPressed: loading || writing ? null : () => load(),
-        ),
-      ],
-    ),
-    body: SafeArea(
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 640),
-          child: Column(
-            children: [
-              SegmentedButton<bool>(
-                segments: [
-                  const ButtonSegment(value: false, label: Text('All')),
-                  ButtonSegment(
-                    value: true,
-                    label: Text(
-                      unreadCount == null ? 'Unread' : 'Unread ($unreadCount)',
+  Widget build(BuildContext context) => PopScope(
+    canPop: !writing,
+    child: Scaffold(
+      appBar: AppBar(
+        title: const Text('Notifications'),
+        actions: [
+          IconButton(
+            tooltip: 'Refresh notifications',
+            icon: const Icon(Icons.refresh),
+            onPressed: loading || writing ? null : () => load(),
+          ),
+        ],
+      ),
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 640),
+            child: Column(
+              children: [
+                SegmentedButton<bool>(
+                  segments: [
+                    const ButtonSegment(value: false, label: Text('All')),
+                    ButtonSegment(
+                      value: true,
+                      label: Text(
+                        unreadCount == null
+                            ? 'Unread'
+                            : 'Unread ($unreadCount)',
+                      ),
                     ),
-                  ),
-                ],
-                selected: {unreadOnly},
-                onSelectionChanged: writing
-                    ? null
-                    : (selection) {
-                        if (selection.single == unreadOnly) return;
-                        setState(() {
-                          unreadOnly = selection.single;
-                          items.clear();
-                          cursor = null;
-                        });
-                        load();
-                      },
-              ),
-              if (loading || writing) const LinearProgressIndicator(),
-              Expanded(
-                child: ListView(
-                  padding: const EdgeInsets.all(16),
-                  children: [
-                    for (final n in items) tile(n),
-                    if (error != null) ...[
-                      Text(error!),
-                      TextButton(
-                        onPressed: writing ? null : () => load(more: retryMore),
-                        child: const Text('Try again'),
-                      ),
-                    ] else if (!loading && cursor != null)
-                      TextButton(
-                        onPressed: writing ? null : () => load(more: true),
-                        child: const Text('Older notifications'),
-                      )
-                    else if (!loading && items.isEmpty)
-                      Text(
-                        unreadOnly
-                            ? 'No unread notifications.'
-                            : 'No notifications yet.',
-                      ),
                   ],
+                  selected: {unreadOnly},
+                  onSelectionChanged: writing
+                      ? null
+                      : (selection) {
+                          if (selection.single == unreadOnly) return;
+                          setState(() {
+                            unreadOnly = selection.single;
+                            items.clear();
+                            cursor = null;
+                          });
+                          load();
+                        },
                 ),
-              ),
-            ],
+                if ((unreadCount ?? 0) > 0 && readThroughId != null)
+                  TextButton.icon(
+                    onPressed: loading || writing || error != null
+                        ? null
+                        : markAllRead,
+                    icon: const Icon(Icons.done_all),
+                    label: const Text('Mark all as read'),
+                  ),
+                if (loading || writing) const LinearProgressIndicator(),
+                Expanded(
+                  child: ListView(
+                    padding: const EdgeInsets.all(16),
+                    children: [
+                      for (final n in items) tile(n),
+                      if (error != null) ...[
+                        Text(error!),
+                        TextButton(
+                          onPressed: writing
+                              ? null
+                              : () => load(more: retryMore),
+                          child: const Text('Try again'),
+                        ),
+                      ] else if (!loading && cursor != null)
+                        TextButton(
+                          onPressed: writing ? null : () => load(more: true),
+                          child: const Text('Older notifications'),
+                        )
+                      else if (!loading && items.isEmpty)
+                        Text(
+                          unreadOnly
+                              ? 'No unread notifications.'
+                              : 'No notifications yet.',
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
