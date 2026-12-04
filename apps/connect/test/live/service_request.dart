@@ -109,7 +109,11 @@ void main() {
       expect(incoming['preferredTime'], 'Saturday morning');
       expect(incoming['status'], 'RECEIVED');
 
-      Future<void> openRequests(String token, {required bool provider}) async {
+      Future<void> openRequests(
+        String token, {
+        required bool provider,
+        String title = 'Leaking tap',
+      }) async {
         await tester.pumpWidget(
           MaterialApp(
             key: UniqueKey(),
@@ -127,7 +131,7 @@ void main() {
         await tester.pumpAndSettle();
         await tap('Service requests');
         if (provider) await tap('Incoming');
-        await tap('Leaking tap');
+        await tap(title);
       }
 
       await openRequests(owner, provider: true);
@@ -148,6 +152,87 @@ void main() {
       await openRequests(owner, provider: true);
       expect(find.text('Visit confirmed'), findsOneWidget);
       expect(find.text('Suggest another time'), findsNothing);
+
+      expect(find.text('Complete visit'), findsNothing);
+      // Use a second near-term appointment so the UI can exercise completion on a real server clock.
+      final catalog = jsonDecode(profile.body);
+      final jobTitle = 'Replace washer';
+      final buyerHeaders = {
+        'Authorization': 'Bearer $customer',
+        'Content-Type': 'application/json',
+      };
+      final created = await http.put(
+        Uri.parse('$apiOrigin/api/v1/me/services/requests/${newClientKey()}'),
+        headers: buyerHeaders,
+        body: jsonEncode({
+          'providerId': catalog['id'],
+          'serviceKey': catalog['services'].single['key'],
+          'market': 'TZ',
+          'area': area,
+          'currency': 'TZS',
+          'expectedStartingPrice': '4500',
+          'title': jobTitle,
+          'description': 'Repair the sink.',
+        }),
+      );
+      expect(created.statusCode, 200);
+      final id = jsonDecode(created.body)['id'];
+      final visit =
+          '$apiOrigin/api/v1/me/services/conversations/$id/visit-proposals/1';
+      final start = DateTime.fromMillisecondsSinceEpoch(
+        DateTime.now().millisecondsSinceEpoch + 8000,
+        isUtc: true,
+      );
+      final proposed = await http.put(
+        Uri.parse(visit),
+        headers: headers,
+        body: jsonEncode({
+          'startsAt': start.toIso8601String(),
+          'timeZone': 'Africa/Dar_es_Salaam',
+        }),
+      );
+      expect(proposed.statusCode, 200);
+      final approved = await http.put(
+        Uri.parse('$visit/confirmation'),
+        headers: buyerHeaders,
+        body: '{}',
+      );
+      expect(approved.statusCode, 200);
+      await openRequests(owner, provider: true, title: jobTitle);
+      await tap('Complete visit');
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Work summary'),
+        'Replaced the washer and checked for leaks.',
+      );
+      await tap('Save completion');
+      expect(find.text('Completed'), findsOneWidget);
+      expect(find.text('Review service'), findsNothing);
+      await openRequests(customer, provider: false, title: jobTitle);
+      expect(
+        find.text('Replaced the washer and checked for leaks.'),
+        findsOneWidget,
+      );
+      await tap('Review service');
+      await tester.tap(find.byTooltip('4 stars'));
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Comment (optional)'),
+        'The tap works well.',
+      );
+      await tap('Publish review');
+      expect(find.text('Customer rating · 4/5'), findsOneWidget);
+      expect(find.text('Review service'), findsNothing);
+      await openRequests(owner, provider: true, title: jobTitle);
+      expect(find.text('The tap works well.'), findsOneWidget);
+      final published = await http.get(
+        Uri.parse(
+          "$apiOrigin/api/v1/services/providers/${catalog['id']}/reviews",
+        ).replace(queryParameters: {'market': 'TZ', 'area': area}),
+      );
+      expect(published.statusCode, 200);
+      final review = jsonDecode(published.body)['items'].single;
+      expect(review['rating'], 4);
+      expect(review['comment'], 'The tap works well.');
+      expect(review.containsKey('workSummary'), false);
     },
   );
 }

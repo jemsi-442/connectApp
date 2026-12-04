@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -209,20 +210,21 @@ class _VisitPageState extends State<_VisitPage> {
   Future<Json> fetch() => _service(widget.token, path, query: {'limit': '1'});
   bool writing = false;
   String? notice;
+  Json? reportDraft;
   void refresh() {
     setState(() {
       thread = fetch();
     });
   }
 
-  Future<void> write(String suffix, Json body) async {
+  Future<void> write(String endpoint, Json body) async {
     if (writing) return;
     setState(() {
       writing = true;
       notice = null;
     });
     try {
-      await _service(widget.token, '$path/visit-proposals/$suffix', body: body);
+      await _service(widget.token, endpoint, body: body);
     } catch (e) {
       if (mounted) {
         notice = e is _ServiceError
@@ -253,8 +255,26 @@ class _VisitPageState extends State<_VisitPage> {
       ),
     );
     if (mounted && body != null) {
-      await write("${(latest?['revision'] as int? ?? 0) + 1}", body);
+      await write(
+        "$path/visit-proposals/${(latest?['revision'] as int? ?? 0) + 1}",
+        body,
+      );
     }
+  }
+
+  Future<void> report({required bool review}) async {
+    final body = await Navigator.of(context).push<Json>(
+      MaterialPageRoute(
+        builder: (_) => _VisitReportForm(review: review, draft: reportDraft),
+      ),
+    );
+    if (!mounted || body == null) return;
+    reportDraft = body;
+    final id = widget.summary['id'];
+    await write(
+      review ? 'requests/$id/review' : 'incoming-requests/$id/completion',
+      body,
+    );
   }
 
   @override
@@ -345,16 +365,48 @@ class _VisitPageState extends State<_VisitPage> {
                         ),
                       ),
                     ),
+                  if (job['workSummary'] != null) ...[
+                    Text(
+                      'Work summary',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    Text(job['workSummary']),
+                  ],
+                  if (job['review'] case final Json review)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.star),
+                      title: Text("Customer rating · ${review['rating']}/5"),
+                      subtitle: review['comment'] == null
+                          ? null
+                          : Text(review['comment']),
+                    ),
                   if (notice != null) Text(notice!),
                   if (writing)
                     const LinearProgressIndicator()
+                  else if (role == 'PROVIDER' &&
+                      job['status'] == 'VISIT_CONFIRMED' &&
+                      start != null)
+                    _CompletionAction(
+                      start: start,
+                      onPressed: () => report(review: false),
+                    )
+                  else if (role == 'CUSTOMER' &&
+                      job['status'] == 'COMPLETED' &&
+                      job['review'] == null)
+                    FilledButton(
+                      onPressed: () => report(review: true),
+                      child: const Text('Review service'),
+                    )
                   else if (!closed) ...[
                     if (latest != null &&
                         latest['proposedBy'] != role &&
                         start!.isAfter(DateTime.now()))
                       FilledButton(
-                        onPressed: () =>
-                            write("${latest['revision']}/confirmation", {}),
+                        onPressed: () => write(
+                          "$path/visit-proposals/${latest['revision']}/confirmation",
+                          {},
+                        ),
                         child: const Text('Confirm visit'),
                       ),
                     if (role == 'PROVIDER' || latest != null)
@@ -557,4 +609,177 @@ class _ZoneSearch extends SearchDelegate<String?> {
       ),
     );
   }
+}
+
+class _CompletionAction extends StatefulWidget {
+  const _CompletionAction({required this.start, required this.onPressed});
+  final DateTime start;
+  final VoidCallback onPressed;
+  @override
+  State<_CompletionAction> createState() => _CompletionActionState();
+}
+
+class _CompletionActionState extends State<_CompletionAction> {
+  Timer? timer;
+  @override
+  void initState() {
+    super.initState();
+    schedule();
+  }
+
+  @override
+  void didUpdateWidget(_CompletionAction old) {
+    super.didUpdateWidget(old);
+    if (old.start != widget.start) schedule();
+  }
+
+  void schedule() {
+    timer?.cancel();
+    final delay = widget.start.difference(DateTime.now());
+    if (delay <= Duration.zero) return;
+    // Browser timers have a limited maximum delay.
+    timer = Timer(
+      delay > const Duration(days: 1) ? const Duration(days: 1) : delay,
+      () {
+        setState(() {});
+        schedule();
+      },
+    );
+  }
+
+  @override
+  void dispose() {
+    timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.start.isAfter(DateTime.now())) {
+      return const Text(
+        'You can record completed work after the visit starts.',
+      );
+    }
+    return FilledButton(
+      onPressed: widget.onPressed,
+      child: const Text('Complete visit'),
+    );
+  }
+}
+
+class _VisitReportForm extends StatefulWidget {
+  const _VisitReportForm({required this.review, this.draft});
+  final bool review;
+  final Json? draft;
+  @override
+  State<_VisitReportForm> createState() => _VisitReportFormState();
+}
+
+class _VisitReportFormState extends State<_VisitReportForm> {
+  final form = GlobalKey<FormState>();
+  late int? rating = widget.draft?['rating'];
+  late final details = TextEditingController(
+    text: widget.draft?[widget.review ? 'comment' : 'workSummary'],
+  );
+  @override
+  void dispose() {
+    details.dispose();
+    super.dispose();
+  }
+
+  void submit() {
+    if (!form.currentState!.validate()) return;
+    final text = details.text.trim();
+    Navigator.pop(
+      context,
+      widget.review
+          ? {'rating': rating, if (text.isNotEmpty) 'comment': text}
+          : {'workSummary': text},
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: Text(widget.review ? 'Review service' : 'Complete visit'),
+    ),
+    body: SafeArea(
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 600),
+          child: Form(
+            key: form,
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (widget.review) ...[
+                    const Text(
+                      'Your rating and comment will appear publicly with your name.',
+                    ),
+                    FormField<int>(
+                      initialValue: rating,
+                      validator: (v) => v == null ? 'Choose a rating.' : null,
+                      builder: (field) => Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Wrap(
+                            children: [
+                              for (int n = 1; n <= 5; n++)
+                                IconButton(
+                                  isSelected: n == field.value,
+                                  tooltip: n == 1 ? '1 star' : '$n stars',
+                                  icon: Icon(
+                                    n <= (field.value ?? 0)
+                                        ? Icons.star
+                                        : Icons.star_outline,
+                                  ),
+                                  onPressed: () {
+                                    rating = n;
+                                    field.didChange(n);
+                                  },
+                                ),
+                            ],
+                          ),
+                          if (field.errorText != null)
+                            Text(
+                              field.errorText!,
+                              style: TextStyle(
+                                color: Theme.of(context).colorScheme.error,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                  TextFormField(
+                    controller: details,
+                    maxLines: 4,
+                    maxLength: widget.review ? 1000 : 2000,
+                    decoration: InputDecoration(
+                      labelText: widget.review
+                          ? 'Comment (optional)'
+                          : 'Work summary',
+                      border: const OutlineInputBorder(),
+                    ),
+                    validator: (value) =>
+                        !widget.review && (value ?? '').trim().isEmpty
+                        ? 'Describe the work you completed.'
+                        : null,
+                  ),
+                  FilledButton(
+                    onPressed: submit,
+                    child: Text(
+                      widget.review ? 'Publish review' : 'Save completion',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
 }
