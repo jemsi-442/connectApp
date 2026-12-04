@@ -142,6 +142,11 @@ void main() {
     await wait(badge);
     await tap(find.text('Messages'));
     await tap(find.text('Unread'));
+    await tap(find.byTooltip('Conversation type'));
+    await tap(find.widgetWithText(CheckedPopupMenuItem<String>, 'Food orders'));
+    await wait(find.text('No unread conversations.'));
+    await tap(find.byTooltip('Conversation type'));
+    await tap(find.widgetWithText(CheckedPopupMenuItem<String>, 'Listings'));
     await wait(find.text(title));
     await tap(find.text('Seller'));
     await wait(find.text('One space is included.'));
@@ -149,6 +154,7 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
     await wait(find.text('No unread conversations.'));
+    expect(find.text('Listings'), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
     await wait(messageTile);

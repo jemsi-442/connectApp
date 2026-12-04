@@ -9,6 +9,98 @@ import 'package:jaytrix_connect/service_requests_page.dart';
 
 void main() {
   testWidgets(
+    'switching conversation type preserves search and folder and discards the previous page cursor',
+    (tester) async {
+      final requests = <Map<String, String>>[];
+      final olderListings = Completer<http.Response>();
+      http.Response page({String? name, String? cursor}) => http.Response(
+        jsonEncode({
+          'items': [
+            if (name != null)
+              {
+                'kind': 'ASSET',
+                'listingTitle': name,
+                'conversationId': 7,
+                'member': {'displayName': 'Sam'},
+                'unreadCount': 1,
+                'latestMessage': {
+                  'id': 8,
+                  'text': 'Available Friday',
+                  'sentByMe': false,
+                },
+              },
+          ],
+          'nextCursor': cursor,
+        }),
+        200,
+      );
+      Future<void> choose(String label) async {
+        await tester.tap(find.byTooltip('Conversation type'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+        await tester.tap(
+          find.widgetWithText(CheckedPopupMenuItem<String>, label),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+      }
+
+      await http.runWithClient(
+        () async {
+          await tester.pumpWidget(
+            const MaterialApp(
+              home: ConversationInboxPage.marketplace(token: 'member'),
+            ),
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Unread'));
+          await tester.pumpAndSettle();
+          await tester.enterText(find.byType(TextField), 'Friday');
+          await tester.pump(const Duration(milliseconds: 400));
+          await choose('Listings');
+          await tester.pumpAndSettle();
+          expect(find.text('Balcony room'), findsOneWidget);
+          await tester.tap(find.text('More conversations'));
+          await tester.pump();
+          expect(requests.last, {
+            'kind': 'ASSET',
+            'folder': 'unread',
+            'q': 'Friday',
+            'before': 'listing-cursor',
+          });
+          await choose('Food orders');
+          olderListings.complete(page(name: 'Older room'));
+          await tester.pumpAndSettle();
+          expect(find.text('Older room'), findsNothing);
+          expect(find.text('Balcony room'), findsNothing);
+          expect(find.text('More conversations'), findsNothing);
+          for (final (label, kind) in [
+            ('Food orders', 'FOOD'),
+            ('Services', 'SERVICE'),
+            ('All types', 'MARKETPLACE'),
+          ]) {
+            if (kind != 'FOOD') await choose(label);
+            expect(requests.last, {
+              'kind': kind,
+              'folder': 'unread',
+              'q': 'Friday',
+            });
+          }
+        },
+        () => MockClient((req) async {
+          final q = req.url.queryParameters;
+          requests.add(q);
+          if (q.containsKey('before')) return olderListings.future;
+          if (q['kind'] == 'ASSET') {
+            return page(name: 'Balcony room', cursor: 'listing-cursor');
+          }
+          return page();
+        }),
+      );
+    },
+  );
+
+  testWidgets(
     'marketplace inbox searches and opens mixed conversations with overlapping message IDs',
     (tester) async {
       const rows = [

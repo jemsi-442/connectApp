@@ -1,5 +1,12 @@
 part of 'service_requests_page.dart';
 
+const _conversationTypes = {
+  'MARKETPLACE': 'All types',
+  'ASSET': 'Listings',
+  'FOOD': 'Food orders',
+  'SERVICE': 'Services',
+};
+
 class ConversationInboxPage extends StatefulWidget {
   const ConversationInboxPage.marketplace({super.key, required this.token})
     : kind = 'MARKETPLACE',
@@ -34,6 +41,7 @@ class _ConversationInboxPageState extends State<ConversationInboxPage> {
   String query = '';
   String? cursor, error;
   String folder = 'all';
+  late String selectedKind = widget.kind;
   (String, int)? updatingMessage;
   bool loading = false, retryMore = false;
   int revision = 0;
@@ -70,6 +78,19 @@ class _ConversationInboxPageState extends State<ConversationInboxPage> {
     }
   }
 
+  void changeFilters({String? kind, String? newFolder}) {
+    final nextKind = kind ?? selectedKind;
+    final nextFolder = newFolder ?? folder;
+    if (nextKind == selectedKind && nextFolder == folder) return;
+    setState(() {
+      selectedKind = nextKind;
+      folder = nextFolder;
+      threads.clear();
+      cursor = null;
+    });
+    load();
+  }
+
   Future<void> load({bool more = false}) async {
     debounce?.cancel();
     final request = ++revision;
@@ -83,7 +104,7 @@ class _ConversationInboxPageState extends State<ConversationInboxPage> {
         widget.token,
         'messages',
         query: {
-          'kind': widget.kind,
+          'kind': selectedKind,
           if (listing) 'listingId': widget.listingId.toString(),
           'folder': folder,
           if (query.isNotEmpty) 'q': query,
@@ -260,6 +281,29 @@ class _ConversationInboxPageState extends State<ConversationInboxPage> {
             : 'Service inbox',
       ),
       actions: [
+        if (marketplace)
+          PopupMenuButton<String>(
+            tooltip: 'Conversation type',
+            initialValue: selectedKind,
+            onSelected: (kind) => changeFilters(kind: kind),
+            itemBuilder: (_) => [
+              for (final option in _conversationTypes.entries)
+                CheckedPopupMenuItem(
+                  value: option.key,
+                  checked: selectedKind == option.key,
+                  child: Text(option.value),
+                ),
+            ],
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: Row(
+                children: [
+                  Text(_conversationTypes[selectedKind]!),
+                  const Icon(Icons.arrow_drop_down),
+                ],
+              ),
+            ),
+          ),
         IconButton(
           tooltip: 'Refresh inbox',
           onPressed: loading ? null : () => load(),
@@ -322,15 +366,7 @@ class _ConversationInboxPageState extends State<ConversationInboxPage> {
                     ChoiceChip(
                       label: Text(option.value),
                       selected: folder == option.key,
-                      onSelected: (_) {
-                        if (folder == option.key) return;
-                        setState(() {
-                          folder = option.key;
-                          threads.clear();
-                          cursor = null;
-                        });
-                        load();
-                      },
+                      onSelected: (_) => changeFilters(newFolder: option.key),
                     ),
                 ],
               ),
