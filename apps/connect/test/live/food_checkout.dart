@@ -110,6 +110,25 @@ void main() {
       expect(orders, hasLength(1));
       expect(orders.single['total'], '7250');
       expect(orders.single['status'], 'PLACED');
+      final id = orders.single['id'];
+      await tap(find.text('Track order'));
+      await waitFor(find.text('Order placed'));
+      await save('$apiOrigin/api/v1/me/food/incoming-orders/$id/status', {
+        'status': 'CONFIRMED',
+      });
+      await tap(find.byTooltip('Refresh tracking'));
+      await waitFor(find.text('Confirmed by restaurant'));
+      expect(find.text('Order placed'), findsOneWidget);
+      Navigator.of(
+        tester.element(find.text('Order tracking')),
+      ).popUntil((route) => route.isFirst);
+      await tester.pumpAndSettle();
+      await tap(find.text('My food orders'));
+      await waitFor(find.text('Test kitchen'));
+      expect(find.textContaining('Confirmed by restaurant'), findsOneWidget);
+      await tap(find.text('Test kitchen'));
+      await waitFor(find.text('Order tracking'));
+      expect(find.text('Confirmed by restaurant'), findsOneWidget);
     },
   );
 }

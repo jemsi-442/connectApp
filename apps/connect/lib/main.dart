@@ -1,5 +1,6 @@
 import 'assets_page.dart';
 import 'food_page.dart';
+import 'food_orders_page.dart';
 import 'assets_api.dart';
 import 'account_page.dart';
 import 'package:flutter/material.dart';
@@ -159,6 +160,18 @@ class HomePage extends StatelessWidget {
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute(
                       builder: (_) => MarketsPage(foodToken: token),
+                    ),
+                  ),
+                ),
+              ),
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.receipt_long_outlined),
+                  title: const Text('My food orders'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => FoodOrdersPage(token: token),
                     ),
                   ),
                 ),

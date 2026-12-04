@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
 import 'account_api.dart';
+import 'food_orders_page.dart';
 import 'assets_api.dart' show Json, formatPrice, newClientKey;
 
 const foodPaymentSandbox = bool.fromEnvironment('FOOD_PAYMENT_SANDBOX');
@@ -291,6 +292,18 @@ class _FoodCheckoutState extends State<FoodCheckout> {
                     ListTile(
                       leading: const Icon(Icons.place_outlined),
                       title: Text(order!['deliveryAddress']),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => FoodTrackingPage(
+                            orderId: order!['id'],
+                            token: widget.token,
+                          ),
+                        ),
+                      ),
+                      icon: const Icon(Icons.delivery_dining),
+                      label: const Text('Track order'),
                     ),
                     if (foodPaymentSandbox && currency == 'TZS') ...[
                       if (payment != null)

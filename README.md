@@ -26,7 +26,7 @@ flutter run -d chrome --web-hostname localhost --web-port 8080
 
 Choose **Create account**, enter a name, email and password, then **Sign in**. Home shows your profile name and links to the active markets. Signing out or restarting the client ends the in-memory session. Guests can choose **Browse assets by market** on the welcome screen, select an active market and open a published listing. Search by title or description, choose a category, or open **More filters** to narrow results by area and terms.
 
-From Home, choose **Food**, select a market and enter your delivery area to see open restaurants. Open a restaurant, adjust dish quantities and choose **Review basket**. Review the quoted subtotal, delivery fee and total, enter a delivery address and place the order. If the price changes, review the revised total before submitting again.
+From Home, choose **Food**, select a market and enter your delivery area to see open restaurants. Open a restaurant, adjust dish quantities and choose **Review basket**. Review the quoted subtotal, delivery fee and total, enter a delivery address and place the order. Choose **Track order** on the receipt or open **My food orders** from Home to see fulfilment updates. Refresh tracking to see the latest change from the restaurant. If the price changes, review the revised total before submitting again.
 
 Signed-in members can open **My listings** from Home. Choose **New listing** to save a draft, or set visibility to **Published** to make it searchable. Choose **Add cover photo** to attach a JPEG, PNG or WebP image. On an existing listing you can change or remove its cover, edit the details, return it to draft or delete it.
 
