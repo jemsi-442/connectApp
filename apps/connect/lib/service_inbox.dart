@@ -10,6 +10,9 @@ class ServiceInboxPage extends StatefulWidget {
 
 class _ServiceInboxPageState extends State<ServiceInboxPage> {
   final threads = <Json>[];
+  final search = TextEditingController();
+  Timer? debounce;
+  String query = '';
   String? cursor, error;
   String folder = 'all';
   int? updatingMessage;
@@ -22,7 +25,34 @@ class _ServiceInboxPageState extends State<ServiceInboxPage> {
     load();
   }
 
+  @override
+  void dispose() {
+    debounce?.cancel();
+    search.dispose();
+    super.dispose();
+  }
+
+  void updateSearch(String value) {
+    final next = value.trim();
+    if (next == query) return;
+    debounce?.cancel();
+    setState(() {
+      revision++;
+      query = next;
+      cursor = null;
+      threads.clear();
+      error = null;
+      loading = true;
+    });
+    if (next.isEmpty) {
+      load();
+    } else {
+      debounce = Timer(const Duration(milliseconds: 350), load);
+    }
+  }
+
   Future<void> load({bool more = false}) async {
+    debounce?.cancel();
     final request = ++revision;
     setState(() {
       loading = true;
@@ -36,6 +66,7 @@ class _ServiceInboxPageState extends State<ServiceInboxPage> {
         query: {
           'kind': 'SERVICE',
           'folder': folder,
+          if (query.isNotEmpty) 'q': query,
           if (more) 'before': cursor!,
         },
       );
@@ -57,6 +88,7 @@ class _ServiceInboxPageState extends State<ServiceInboxPage> {
       MaterialPageRoute(
         builder: (_) => _ServiceConversation(
           token: widget.token,
+          matchingText: thread['matchedMessageId'] == null ? null : query,
           path: "conversations/${thread['requestId']}",
           title: "${thread['serviceName']} · Request #${thread['requestId']}",
         ),
@@ -103,6 +135,12 @@ class _ServiceInboxPageState extends State<ServiceInboxPage> {
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
             ),
+            if (thread['matchedMessageId'] != null &&
+                thread['matchedMessageId'] != latest['id'])
+              Text(
+                'Match in earlier messages',
+                style: theme.textTheme.labelMedium,
+              ),
             if (count > 0)
               Text(
                 '$count unread',
@@ -153,6 +191,33 @@ class _ServiceInboxPageState extends State<ServiceInboxPage> {
           constraints: const BoxConstraints(maxWidth: 640),
           child: Column(
             children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                child: TextField(
+                  controller: search,
+                  textInputAction: TextInputAction.search,
+                  onChanged: updateSearch,
+                  onSubmitted: (_) {
+                    if (debounce?.isActive == true) load();
+                  },
+                  maxLength: 120,
+                  decoration: InputDecoration(
+                    labelText: 'Search conversations',
+                    prefixIcon: const Icon(Icons.search),
+                    counterText: '',
+                    suffixIcon: query.isEmpty
+                        ? null
+                        : IconButton(
+                            tooltip: 'Clear search',
+                            icon: const Icon(Icons.close),
+                            onPressed: () {
+                              search.clear();
+                              updateSearch('');
+                            },
+                          ),
+                  ),
+                ),
+              ),
               Wrap(
                 alignment: WrapAlignment.center,
                 spacing: 6,
@@ -193,12 +258,17 @@ class _ServiceInboxPageState extends State<ServiceInboxPage> {
                     ] else if (threads.isEmpty)
                       Padding(
                         padding: const EdgeInsets.all(16),
-                        child: Text(switch (folder) {
-                          'unread' => 'No unread service messages.',
-                          'archive' => 'No archived service conversations.',
-                          _ =>
-                            'No service conversations yet. Open a service request to send a message.',
-                        }),
+                        child: Text(
+                          query.isNotEmpty
+                              ? 'No matching conversations in this folder.'
+                              : switch (folder) {
+                                  'unread' => 'No unread service messages.',
+                                  'archive' =>
+                                    'No archived service conversations.',
+                                  _ =>
+                                    'No service conversations yet. Open a service request to send a message.',
+                                },
+                        ),
                       )
                     else if (cursor != null)
                       TextButton(

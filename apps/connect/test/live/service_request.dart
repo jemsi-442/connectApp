@@ -213,6 +213,22 @@ void main() {
       expect(find.text('The kitchen tap.'), findsNothing);
       await tap('Archived');
       expect(find.text('The kitchen tap.'), findsOneWidget);
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Search conversations'),
+        'needs clearing',
+      );
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pumpAndSettle();
+      await tap('The kitchen tap.');
+      expect(find.text('Matching messages'), findsOneWidget);
+      expect(find.text('Which tap needs clearing?'), findsOneWidget);
+      expect(find.text('The kitchen tap.'), findsNothing);
+      await tap('Open full conversation');
+      expect(find.text('The kitchen tap.'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Clear search'));
+      await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Restore conversation'));
       await tester.pumpAndSettle();
       expect(find.text('No archived service conversations.'), findsOneWidget);

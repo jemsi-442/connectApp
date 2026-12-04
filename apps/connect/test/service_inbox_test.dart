@@ -128,4 +128,85 @@ void main() {
       );
     },
   );
+  testWidgets(
+    'a newer search wins, paging and folder changes preserve the term, and clearing resets the cursor',
+    (tester) async {
+      final slow = Completer<http.Response>();
+      final requests = <Map<String, String>>[];
+      http.Response page(String name, [String? cursor]) => http.Response(
+        jsonEncode({
+          'items': [
+            {
+              'requestId': 7,
+              'serviceName': 'Plumbing',
+              'member': {'displayName': name},
+              'latestMessage': {
+                'id': 12,
+                'sentByMe': false,
+                'text': 'Available',
+              },
+              'unreadCount': 0,
+            },
+          ],
+          'nextCursor': cursor,
+        }),
+        200,
+      );
+
+      await http.runWithClient(
+        () async {
+          await tester.pumpWidget(
+            const MaterialApp(home: ServiceInboxPage(token: 'member')),
+          );
+          await tester.pumpAndSettle();
+          final field = find.widgetWithText(TextField, 'Search conversations');
+          await tester.enterText(field, 'old');
+          await tester.pump(const Duration(milliseconds: 400));
+          await tester.enterText(field, '  tap & seal  ');
+          await tester.pump(const Duration(milliseconds: 400));
+          await tester.pumpAndSettle();
+          slow.complete(page('Stale result'));
+          await tester.pumpAndSettle();
+          expect(find.text('Stale result'), findsNothing);
+          expect(find.text('First result'), findsOneWidget);
+          await tester.tap(find.text('More conversations'));
+          await tester.pumpAndSettle();
+          expect(requests.last, {
+            'kind': 'SERVICE',
+            'folder': 'all',
+            'q': 'tap & seal',
+            'before': 'cursor1',
+          });
+          await tester.tap(find.text('Archived'));
+          await tester.pumpAndSettle();
+          expect(requests.last, {
+            'kind': 'SERVICE',
+            'folder': 'archive',
+            'q': 'tap & seal',
+          });
+          expect(
+            find.text('No matching conversations in this folder.'),
+            findsOneWidget,
+          );
+          await tester.tap(find.byTooltip('Clear search'));
+          await tester.pumpAndSettle();
+          expect(requests.last, {'kind': 'SERVICE', 'folder': 'archive'});
+          expect(
+            find.text('No archived service conversations.'),
+            findsOneWidget,
+          );
+        },
+        () => MockClient((req) async {
+          final q = req.url.queryParameters;
+          requests.add(q);
+          if (q['q'] == 'old') return slow.future;
+          if (q['folder'] == 'archive' || q['q'] == null) {
+            return http.Response('{"items":[],"nextCursor":null}', 200);
+          }
+          if (q.containsKey('before')) return page('Second result');
+          return page('First result', 'cursor1');
+        }),
+      );
+    },
+  );
 }

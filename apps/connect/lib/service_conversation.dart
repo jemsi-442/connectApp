@@ -5,8 +5,10 @@ class _ServiceConversation extends StatefulWidget {
     required this.token,
     required this.path,
     required this.title,
+    this.matchingText,
   });
   final String token, path, title;
+  final String? matchingText;
 
   @override
   State<_ServiceConversation> createState() => _ServiceConversationState();
@@ -18,6 +20,7 @@ class _ServiceConversationState extends State<_ServiceConversation> {
   final messages = <Json>[];
   late String role;
   int? olderCursor;
+  late String? matchingText = widget.matchingText;
   int markedThrough = 0;
   bool ready = false, busy = false, retryOlder = false;
   String? loadError, sendError, readError;
@@ -71,7 +74,10 @@ class _ServiceConversationState extends State<_ServiceConversation> {
       final data = await _service(
         widget.token,
         widget.path,
-        query: {if (older) 'before': olderCursor.toString()},
+        query: {
+          if (older) 'before': olderCursor.toString(),
+          if (matchingText != null) 'q': matchingText!,
+        },
       );
       if (!mounted) return;
       final page = (data['items'] as List).cast<Json>();
@@ -95,7 +101,7 @@ class _ServiceConversationState extends State<_ServiceConversation> {
         }
         ready = true;
       });
-      await acknowledge();
+      if (matchingText == null) await acknowledge();
     } catch (error) {
       if (mounted) setState(() => loadError = _message(error));
     } finally {
@@ -188,7 +194,7 @@ class _ServiceConversationState extends State<_ServiceConversation> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: const Text('Messages'),
+      title: Text(matchingText == null ? 'Messages' : 'Matching messages'),
       actions: [
         IconButton(
           tooltip: 'Refresh messages',
@@ -225,7 +231,15 @@ class _ServiceConversationState extends State<_ServiceConversation> {
               if (readError != null) Text(readError!),
               Expanded(
                 child: messages.isEmpty
-                    ? Center(child: Text(ready ? 'No messages yet.' : ''))
+                    ? Center(
+                        child: Text(
+                          !ready
+                              ? ''
+                              : matchingText == null
+                              ? 'No messages yet.'
+                              : 'No matching messages.',
+                        ),
+                      )
                     : ListView.builder(
                         reverse: true,
                         controller: scroll,
@@ -247,37 +261,56 @@ class _ServiceConversationState extends State<_ServiceConversation> {
                   sendError!,
                   style: TextStyle(color: Theme.of(context).colorScheme.error),
                 ),
-              Padding(
-                padding: const EdgeInsets.all(12),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: composer,
-                        enabled: ready,
-                        readOnly: busy,
-                        minLines: 1,
-                        maxLines: 3,
-                        decoration: const InputDecoration(
-                          labelText: 'Message',
-                          border: OutlineInputBorder(),
+              if (matchingText != null)
+                Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: FilledButton(
+                    onPressed: busy
+                        ? null
+                        : () {
+                            setState(() {
+                              matchingText = null;
+                              messages.clear();
+                              olderCursor = null;
+                              ready = false;
+                            });
+                            load();
+                          },
+                    child: const Text('Open full conversation'),
+                  ),
+                )
+              else
+                Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: composer,
+                          enabled: ready,
+                          readOnly: busy,
+                          minLines: 1,
+                          maxLines: 3,
+                          decoration: const InputDecoration(
+                            labelText: 'Message',
+                            border: OutlineInputBorder(),
+                          ),
                         ),
                       ),
-                    ),
-                    ValueListenableBuilder(
-                      valueListenable: composer,
-                      builder: (_, value, _) => IconButton.filled(
-                        tooltip: 'Send message',
-                        onPressed: !ready || busy || value.text.trim().isEmpty
-                            ? null
-                            : send,
-                        icon: const Icon(Icons.send),
+                      ValueListenableBuilder(
+                        valueListenable: composer,
+                        builder: (_, value, _) => IconButton.filled(
+                          tooltip: 'Send message',
+                          onPressed: !ready || busy || value.text.trim().isEmpty
+                              ? null
+                              : send,
+                          icon: const Icon(Icons.send),
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
             ],
           ),
         ),
