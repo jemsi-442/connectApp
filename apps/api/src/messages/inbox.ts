@@ -14,10 +14,25 @@ function cursor(value: unknown) {
   return { at, kind: parts[2], id: positiveInt(parts[3], 'inbox cursor') };
 }
 
+function marketplaceThreads(uid: string, q?: string) {
+  return Prisma.sql`SELECT * FROM (${serviceThreads(uid, q)}) services
+    UNION ALL SELECT * FROM (${assetThreads(uid, q)}) assets
+    UNION ALL SELECT * FROM (${foodThreads(uid, q)}) food`;
+}
+
 @Controller('me/messages')
 @UseGuards(MemberGuard)
 export class MessageInboxController {
   constructor(private readonly db: Database) {}
+
+  @Get('marketplace/unread-count')
+  @Header('Cache-Control', 'private, no-store')
+  async marketplaceUnread(@Req() req: MemberRequest) {
+    const [result] = await this.db.$queryRaw<{ count: number }[]>`
+      SELECT count(*)::int AS count FROM (${marketplaceThreads(req.uid)}) threads
+      WHERE NOT archived AND unread_count > 0`;
+    return { unreadThreads: result.count };
+  }
 
   @Get()
   @Header('Cache-Control', 'private, no-store')
@@ -44,11 +59,7 @@ export class MessageInboxController {
       WITH threads AS (
         SELECT * FROM (${friendsThreads(req.uid, q)}) friends
         UNION ALL
-        SELECT * FROM (${serviceThreads(req.uid, q)}) services
-        UNION ALL
-        SELECT * FROM (${assetThreads(req.uid, q)}) assets
-        UNION ALL
-        SELECT * FROM (${foodThreads(req.uid, q)}) food
+        ${marketplaceThreads(req.uid, q)}
       ), page AS (
         SELECT * FROM threads
         WHERE archived = ${folder === 'archive'}

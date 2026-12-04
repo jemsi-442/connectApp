@@ -269,9 +269,19 @@ void main() {
             findsOneWidget,
           );
           expect(homeReads, 2);
+          expect(
+            find.descendant(
+              of: find.widgetWithText(ListTile, 'Messages'),
+              matching: find.text('3'),
+            ),
+            findsOneWidget,
+          );
         },
         () => MockClient((req) async {
           expect(req.headers['Authorization'], 'Bearer member');
+          if (req.url.path.endsWith('/messages/marketplace/unread-count')) {
+            return http.Response('{"unreadThreads":3}', 200);
+          }
           if (req.method == 'PUT') {
             writes.add(req.url.path);
             if (writes.length == 1) {

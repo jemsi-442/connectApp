@@ -137,11 +137,25 @@ void main() {
     await tap(find.text('All conversations'));
     await wait(find.text('You: One space is included.'));
     await home(secondBuyer);
+    final messageTile = find.widgetWithText(ListTile, 'Messages');
+    final badge = find.descendant(of: messageTile, matching: find.text('1'));
+    await wait(badge);
     await tap(find.text('Messages'));
     await tap(find.text('Unread'));
     await wait(find.text(title));
     await tap(find.text('Seller'));
     await wait(find.text('One space is included.'));
     expect(find.text(reply), findsNothing);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await wait(find.text('No unread conversations.'));
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await wait(messageTile);
+    final end = DateTime.now().add(const Duration(seconds: 10));
+    while (badge.evaluate().isNotEmpty && DateTime.now().isBefore(end)) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(badge, findsNothing);
   });
 }

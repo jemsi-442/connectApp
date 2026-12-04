@@ -92,6 +92,9 @@ void main() {
         },
         () => MockClient((request) async {
           final path = request.url.path;
+          if (path == '/api/v1/me/messages/marketplace/unread-count') {
+            return http.Response('{"unreadThreads":0}', 200);
+          }
           if (path == '/api/v1/me/notifications') {
             return http.Response(
               '{"unreadCount":0,"items":[],"nextCursor":null,"readThroughId":null}',

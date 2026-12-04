@@ -14,15 +14,19 @@ const _notificationTitles = {
   'FOOD_MESSAGE_RECEIVED': 'New food order message',
 };
 
-class NotificationBell extends StatefulWidget {
-  const NotificationBell({super.key, required this.token});
+class HomeInboxEntry extends StatefulWidget {
+  const HomeInboxEntry.notifications({super.key, required this.token})
+    : messages = false;
+  const HomeInboxEntry.messages({super.key, required this.token})
+    : messages = true;
+  final bool messages;
   final String token;
 
   @override
-  State<NotificationBell> createState() => _NotificationBellState();
+  State<HomeInboxEntry> createState() => _HomeInboxEntryState();
 }
 
-class _NotificationBellState extends State<NotificationBell> {
+class _HomeInboxEntryState extends State<HomeInboxEntry> {
   int? count;
   int revision = 0;
   bool visible = false;
@@ -48,9 +52,10 @@ class _NotificationBellState extends State<NotificationBell> {
   }
 
   @override
-  void didUpdateWidget(NotificationBell oldWidget) {
+  void didUpdateWidget(HomeInboxEntry oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.token != widget.token) {
+    if (oldWidget.token != widget.token ||
+        oldWidget.messages != widget.messages) {
       revision++;
       count = null;
       refresh();
@@ -69,11 +74,14 @@ class _NotificationBellState extends State<NotificationBell> {
     try {
       final data = await _memberRequest(
         widget.token,
-        'notifications',
-        query: {'limit': '1', 'unread': 'true'},
+        widget.messages ? 'messages/marketplace/unread-count' : 'notifications',
+        query: widget.messages ? null : {'limit': '1', 'unread': 'true'},
       );
       if (mounted && request == revision) {
-        setState(() => count = data['unreadCount'] as int);
+        setState(
+          () => count =
+              data[widget.messages ? 'unreadThreads' : 'unreadCount'] as int,
+        );
       }
     } catch (_) {
       // Keep the last known count and let the inbox handle connection errors.
@@ -82,34 +90,54 @@ class _NotificationBellState extends State<NotificationBell> {
 
   void open() {
     final token = widget.token;
+    final messages = widget.messages;
     Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => NotificationsPage(
-          token: token,
-          onUnreadChanged: (value) {
-            if (mounted && widget.token == token && value != count) {
-              setState(() => count = value);
-            }
-          },
-        ),
+        builder: (_) => messages
+            ? ConversationInboxPage.marketplace(token: token)
+            : NotificationsPage(
+                token: token,
+                onUnreadChanged: (value) {
+                  if (mounted && widget.token == token && value != count) {
+                    setState(() => count = value);
+                  }
+                },
+              ),
       ),
     );
   }
 
   @override
-  Widget build(BuildContext context) => IconButton(
-    tooltip: 'Notifications',
-    icon: Semantics(
-      label: count == null ? null : '$count unread notifications',
+  Widget build(BuildContext context) {
+    final label = widget.messages
+        ? (count == 1 ? '1 unread conversation' : '$count unread conversations')
+        : '$count unread notifications';
+    final icon = Semantics(
+      label: count == null ? null : label,
       excludeSemantics: true,
       child: Badge.count(
         count: count ?? 0,
         isLabelVisible: (count ?? 0) > 0,
-        child: const Icon(Icons.notifications_outlined),
+        child: Icon(
+          widget.messages
+              ? Icons.chat_bubble_outline
+              : Icons.notifications_outlined,
+        ),
       ),
-    ),
-    onPressed: open,
-  );
+    );
+    if (widget.messages) {
+      return Card(
+        child: ListTile(
+          leading: icon,
+          title: const Text('Messages'),
+          subtitle: const Text('Listings, food orders and services'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: open,
+        ),
+      );
+    }
+    return IconButton(tooltip: 'Notifications', icon: icon, onPressed: open);
+  }
 }
 
 class NotificationsPage extends StatefulWidget {

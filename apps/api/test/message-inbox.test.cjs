@@ -23,6 +23,7 @@ test('one inbox keeps Friends and separate jobs distinct, with participant-only 
     currency: 'TZS', expectedStartingPrice: '45000', title: 'Router', description: 'Set up Wi-Fi.' });
   const [a, b] = await Promise.all([job(), job()]);
   const list = (suffix = '', token = customer) => request(inbox + suffix, { token });
+  const badge = (token = customer) => list('/marketplace/unread-count', token);
   const chat = id => '/me/services/conversations/' + id;
   const send = (id, token, text) => put(chat(id) + '/messages/' + randomUUID(), token, { text });
   const direct = () => put('/me/connect/conversations/' + identities[0].memberId + '/messages/' + randomUUID(), provider, { text: 'Hello from Friends' });
@@ -30,6 +31,7 @@ test('one inbox keeps Friends and separate jobs distinct, with participant-only 
   const readThrough = (requestId, id, token, expected = 204) => put(chat(requestId) + '/read/' + id, token, {}, expected);
 
   await request(inbox, { expected: 401 });
+  await request(inbox + '/marketplace/unread-count', { expected: 401 });
   assert.deepEqual(await list(), { items: [], nextCursor: null, unreadThreads: 0 });
   const dm = await direct();
   const first = await send(a.id, provider, 'First message: route_A\\B');
@@ -38,6 +40,8 @@ test('one inbox keeps Friends and separate jobs distinct, with participant-only 
   const all = await list();
   assert.equal(all.items.length, 3);
   assert.equal(all.unreadThreads, 2);
+  assert.deepEqual(await badge(), { unreadThreads: 1 });
+  assert.deepEqual(await badge(outsider), { unreadThreads: 0 });
   const withProvider = '?memberId=' + identities[1].memberId;
   assert.deepEqual(await list(withProvider), all);
   assert.deepEqual((await list(withProvider, outsider)).items, []);
@@ -121,8 +125,10 @@ test('one inbox keeps Friends and separate jobs distinct, with participant-only 
   assert.deepEqual((await list('?folder=archive&q=route_A')).items, [{ ...oldHit, archived: true }]);
   assert.deepEqual((await list(withProvider + '&folder=archive&q=route_A')).items, [{ ...oldHit, archived: true }]);
   assert.equal((await list()).unreadThreads, 1);
+  assert.deepEqual(await badge(), { unreadThreads: 0 });
   assert.equal((await list('', provider)).items.length, 3);
   await archive('service', next.id, customer, false);
+  assert.deepEqual(await badge(), { unreadThreads: 1 });
   assert.equal((await list()).unreadThreads, 2);
   const [newer] = await Promise.all([send(a.id, provider, 'New after the preview'),
     archive('service', next.id, customer, true), readThrough(a.id, next.id, customer)]);
