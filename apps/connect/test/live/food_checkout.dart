@@ -29,7 +29,7 @@ void main() {
 
       final seller = await member('seller');
       final buyer = await member('buyer');
-      final store = '$apiOrigin/api/v1/me/food/restaurants/${newClientKey()}';
+      const restaurants = '$apiOrigin/api/v1/me/food/restaurants';
       final headers = {
         'Authorization': 'Bearer $seller',
         'Content-Type': 'application/json',
@@ -44,24 +44,6 @@ void main() {
       }
 
       final area = 'Checkout $run';
-      await save(store, {
-        'name': 'Test kitchen',
-        'market': 'TZ',
-        'area': area,
-        'deliveryFee': '1250',
-        'open': true,
-      });
-      addTearDown(() async {
-        await http.delete(Uri.parse(store), headers: headers);
-      });
-      final dish = '$store/menu/${newClientKey()}';
-      await save(dish, {
-        'name': 'Pilau',
-        'section': 'Lunch',
-        'description': 'Rice',
-        'price': '3000',
-        'available': true,
-      });
       Future<void> tap(Finder target) async {
         await tester.ensureVisible(target);
         await tester.tap(target);
@@ -76,6 +58,56 @@ void main() {
         expect(target, findsOneWidget);
       }
 
+      Future<void> enter(String label, String value) async {
+        final field = find.widgetWithText(TextFormField, label);
+        await tester.ensureVisible(field);
+        await tester.enterText(field, value);
+        await tester.pumpAndSettle();
+      }
+
+      await tester.pumpWidget(
+        MaterialApp(
+          key: UniqueKey(),
+          home: HomePage(name: 'Seller', token: seller),
+        ),
+      );
+      await tap(find.text('My restaurants'));
+      await waitFor(find.text('You have no restaurants yet.'));
+      await tap(find.text('Add restaurant'));
+      await waitFor(find.text('Delivery fee (TZS)'));
+      await enter('Restaurant name', 'Test kitchen');
+      await enter('Delivery area', area);
+      await enter('Delivery fee (TZS)', '1000');
+      await tap(find.text('Save restaurant'));
+      await waitFor(find.text('Test kitchen'));
+      final mine = await http.get(Uri.parse(restaurants), headers: headers);
+      final store =
+          "$restaurants/${jsonDecode(mine.body)['items'].single['clientKey']}";
+      addTearDown(() async {
+        await http.delete(Uri.parse(store), headers: headers);
+      });
+      await tap(find.byTooltip('Edit Test kitchen'));
+      await enter('Delivery fee (TZS)', '1250');
+      await tap(find.text('Save restaurant'));
+      await waitFor(find.textContaining('Delivery TZS 1,250'));
+      await tap(find.text('Test kitchen'));
+      await waitFor(find.text('Your menu is empty.'));
+      await tap(find.text('Add dish'));
+      await enter('Dish name', 'Pilau');
+      await enter('Menu section', 'Lunch');
+      await enter('Description', 'Rice');
+      await enter('Price (TZS)', '2500');
+      await tap(find.text('Available to order'));
+      await tap(find.text('Save dish'));
+      await waitFor(find.textContaining('Sold out'));
+      await tap(find.text('Pilau'));
+      await enter('Price (TZS)', '3000');
+      await tap(find.text('Available to order'));
+      await tap(find.text('Save dish'));
+      await waitFor(find.textContaining('Available'));
+      final menu = await http.get(Uri.parse('$store/menu'), headers: headers);
+      final dish =
+          "$store/menu/${jsonDecode(menu.body)['items'].single['clientKey']}";
       await tester.pumpWidget(
         MaterialApp(
           home: HomePage(name: 'Buyer', token: buyer),

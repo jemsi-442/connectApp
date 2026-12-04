@@ -1,6 +1,7 @@
 import 'assets_page.dart';
 import 'food_page.dart';
 import 'food_orders_page.dart';
+import 'restaurant_catalog.dart';
 import 'assets_api.dart';
 import 'account_page.dart';
 import 'package:flutter/material.dart';
@@ -208,6 +209,18 @@ class HomePage extends StatelessWidget {
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute(
                       builder: (_) => AssetsPage.mine(token: token),
+                    ),
+                  ),
+                ),
+              ),
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.store_outlined),
+                  title: const Text('My restaurants'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => RestaurantCatalog(token: token),
                     ),
                   ),
                 ),
