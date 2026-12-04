@@ -271,4 +271,79 @@ void main() {
       );
     },
   );
+
+  testWidgets(
+    'active orders page backwards and reconcile the latest tracking event',
+    (tester) async {
+      await http.runWithClient(
+        () async {
+          await tester.pumpWidget(
+            const MaterialApp(home: FoodOrdersPage(token: 'buyer')),
+          );
+          await tester.pumpAndSettle();
+          expect(find.text('Kitchen queue'), findsNothing);
+          await tester.tap(find.text('Active orders'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('More orders'));
+          await tester.pumpAndSettle();
+          expect(find.textContaining('Updated '), findsNWidgets(2));
+          await tester.tap(find.text('Kitchen 7'));
+          await tester.pumpAndSettle();
+          await tester.pageBack();
+          await tester.pumpAndSettle();
+          expect(find.textContaining('Order #7 · Preparing'), findsOneWidget);
+          expect(find.textContaining('2025'), findsNothing);
+          await tester.tap(find.text('Kitchen 4'));
+          await tester.pumpAndSettle();
+          await tester.pageBack();
+          await tester.pumpAndSettle();
+          expect(find.text('Kitchen 4'), findsNothing);
+          expect(find.text('Kitchen 7'), findsOneWidget);
+        },
+        () => MockClient((request) async {
+          const path = '/api/v1/me/food/orders';
+          expect(request.headers['Authorization'], 'Bearer buyer');
+          if (request.url.path == path) {
+            return http.Response('{"items":[],"nextCursor":null}', 200);
+          }
+          if (request.url.path.endsWith('/tracking')) {
+            final status = request.url.path == '$path/7/tracking'
+                ? 'PREPARING'
+                : 'REJECTED';
+            return http.Response(
+              jsonEncode({
+                'status': status,
+                'history': [
+                  {'status': status, 'occurredAt': '2026-06-01T12:00:00Z'},
+                ],
+              }),
+              200,
+            );
+          }
+          expect(request.url.path, '$path/active');
+          final first = request.url.queryParameters.isEmpty;
+          if (!first) expect(request.url.queryParameters, {'before': '7'});
+          final id = first ? 7 : 4;
+          return http.Response(
+            jsonEncode({
+              'items': [
+                {
+                  'id': id,
+                  'restaurantName': 'Kitchen $id',
+                  'status': 'PLACED',
+                  'total': '4250',
+                  'currency': 'TZS',
+                  'statusChangedAt': first
+                      ? '2025-06-01T12:00:00Z'
+                      : '2026-06-01T12:00:00Z',
+                },
+              ],
+              'nextCursor': first ? 7 : null,
+            }),
+            200,
+          );
+        }),
+      );
+    },
+  );
 }

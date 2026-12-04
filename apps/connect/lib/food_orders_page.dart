@@ -60,6 +60,7 @@ String _orderTime(BuildContext context, String value) {
 
 enum _OrderView {
   all('All orders', '', Icons.receipt_long_outlined),
+  active('Active orders', '/active', Icons.schedule_outlined),
   kitchen('Kitchen queue', '/kitchen', Icons.restaurant_menu),
   deliveries('Deliveries', '/deliveries', Icons.local_shipping_outlined);
 
@@ -68,8 +69,18 @@ enum _OrderView {
   final String path;
   final IconData icon;
 
+  String get cursorParameter => switch (this) {
+    _OrderView.all || _OrderView.active => 'before',
+    _OrderView.kitchen || _OrderView.deliveries => 'after',
+  };
+
   bool includes(String status) => switch (this) {
     _OrderView.all => true,
+    _OrderView.active =>
+      status == 'PLACED' ||
+          status == 'CONFIRMED' ||
+          status == 'PREPARING' ||
+          status == 'OUT_FOR_DELIVERY',
     _OrderView.kitchen => status == 'CONFIRMED' || status == 'PREPARING',
     _OrderView.deliveries => status == 'OUT_FOR_DELIVERY',
   };
@@ -123,9 +134,7 @@ class _FoodOrdersPageState extends State<FoodOrdersPage> {
         widget.token,
         incoming: widget.incoming,
         path: view.path,
-        query: more
-            ? {(view == _OrderView.all ? 'before' : 'after'): next!.toString()}
-            : null,
+        query: more ? {view.cursorParameter: next!.toString()} : null,
       );
       if (!mounted || request != requestId) return;
       final rows = (page['items'] as List).cast<Json>();
@@ -142,19 +151,20 @@ class _FoodOrdersPageState extends State<FoodOrdersPage> {
   }
 
   Future<void> track(Json order) async {
-    String? latest;
+    Json? latest;
     await Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => FoodTrackingPage(
           orderId: order['id'],
           incoming: widget.incoming,
           token: widget.token,
-          onUpdate: (status) => latest = status,
+          onUpdate: (tracking) => latest = tracking,
         ),
       ),
     );
-    final status = latest;
-    if (!mounted || status == null) return;
+    final tracking = latest;
+    if (!mounted || tracking == null) return;
+    final status = tracking['status'] as String;
     setState(() {
       if (!view.includes(status)) {
         items.removeWhere((item) => item['id'] == order['id']);
@@ -162,6 +172,10 @@ class _FoodOrdersPageState extends State<FoodOrdersPage> {
       }
       for (final item in items.where((item) => item['id'] == order['id'])) {
         item['status'] = status;
+        if (view == _OrderView.active) {
+          item['statusChangedAt'] =
+              (tracking['history'] as List).last['occurredAt'];
+        }
       }
     });
   }
@@ -184,20 +198,26 @@ class _FoodOrdersPageState extends State<FoodOrdersPage> {
           constraints: const BoxConstraints(maxWidth: 640),
           child: Column(
             children: [
-              if (widget.incoming)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                  child: SegmentedButton<_OrderView>(
-                    showSelectedIcon: false,
-                    segments: [
-                      for (final option in _OrderView.values)
-                        ButtonSegment(value: option, label: Text(option.label)),
-                    ],
-                    selected: {view},
-                    onSelectionChanged: (selection) =>
-                        selectView(selection.single),
-                  ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                child: SegmentedButton<_OrderView>(
+                  showSelectedIcon: false,
+                  segments: [
+                    for (final option
+                        in widget.incoming
+                            ? const [
+                                _OrderView.all,
+                                _OrderView.kitchen,
+                                _OrderView.deliveries,
+                              ]
+                            : const [_OrderView.all, _OrderView.active])
+                      ButtonSegment(value: option, label: Text(option.label)),
+                  ],
+                  selected: {view},
+                  onSelectionChanged: (selection) =>
+                      selectView(selection.single),
                 ),
+              ),
               Expanded(
                 child: ListView(
                   key: ValueKey(view),
@@ -222,13 +242,18 @@ class _FoodOrdersPageState extends State<FoodOrdersPage> {
                                 Text(
                                   "Dispatched ${_orderTime(context, order['dispatchedAt'])}",
                                 ),
-                              ] else
+                              ] else ...[
                                 Text(
                                   formatPrice(
                                     order['currency'],
                                     order['total'],
                                   ),
                                 ),
+                                if (view == _OrderView.active)
+                                  Text(
+                                    "Updated ${_orderTime(context, order['statusChangedAt'])}",
+                                  ),
+                              ],
                             ],
                           ),
                           trailing: const Icon(Icons.chevron_right),
@@ -247,6 +272,7 @@ class _FoodOrdersPageState extends State<FoodOrdersPage> {
                       Text(switch (view) {
                         _OrderView.deliveries => 'No orders out for delivery.',
                         _OrderView.kitchen => 'No orders to prepare.',
+                        _OrderView.active => 'No active orders.',
                         _OrderView.all =>
                           widget.incoming
                               ? 'Your restaurants have no orders yet.'
@@ -278,7 +304,7 @@ class FoodTrackingPage extends StatefulWidget {
   });
   final int orderId;
   final bool incoming;
-  final ValueChanged<String>? onUpdate;
+  final ValueChanged<Json>? onUpdate;
   final String token;
 
   @override
@@ -305,7 +331,7 @@ class _FoodTrackingPageState extends State<FoodTrackingPage> {
       path: '/${widget.orderId}/tracking',
     );
     if (mounted && request == revision) {
-      widget.onUpdate?.call(data['status'] as String);
+      widget.onUpdate?.call(data);
     }
     return data;
   }
@@ -367,7 +393,7 @@ class _FoodTrackingPageState extends State<FoodTrackingPage> {
         );
       }
       final data = jsonDecode(utf8.decode(response.bodyBytes)) as Json;
-      widget.onUpdate?.call(data['status'] as String);
+      widget.onUpdate?.call(data);
       setState(() {
         tracking = Future.value(data);
       });

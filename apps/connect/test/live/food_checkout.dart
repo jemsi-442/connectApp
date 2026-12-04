@@ -124,6 +124,7 @@ void main() {
       ).popUntil((route) => route.isFirst);
       await tester.pumpAndSettle();
       await tap(find.text('My food orders'));
+      await tap(find.text('Active orders'));
       await waitFor(find.text('Test kitchen'));
       expect(find.textContaining('Confirmed by restaurant'), findsOneWidget);
       await tap(find.text('Test kitchen'));
@@ -161,6 +162,18 @@ void main() {
       await tester.pageBack();
       await tester.pumpAndSettle();
       await waitFor(find.text('No orders out for delivery.'));
+      await tap(find.text('All orders'));
+      await waitFor(find.textContaining('Order #$id · Delivered'));
+      await tester.pumpWidget(
+        MaterialApp(
+          key: UniqueKey(),
+          home: HomePage(name: 'Buyer', token: buyer),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tap(find.text('My food orders'));
+      await tap(find.text('Active orders'));
+      await waitFor(find.text('No active orders.'));
       await tap(find.text('All orders'));
       await waitFor(find.textContaining('Order #$id · Delivered'));
       final tracked = await http.get(
