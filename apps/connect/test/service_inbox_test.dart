@@ -9,31 +9,36 @@ import 'package:jaytrix_connect/service_requests_page.dart';
 
 void main() {
   testWidgets(
-    'inbox updates retry quietly and a late update cannot replace older pages',
+    'inbox retries at the top and offers updates without moving older conversations',
     (tester) async {
       final delayed = Completer<http.Response>();
       final requests = <Map<String, String>>[];
-      http.Response page(String preview, {String? cursor, int id = 7}) =>
-          http.Response(
-            jsonEncode({
-              'items': [
-                {
-                  'kind': 'ASSET',
-                  'listingTitle': 'Garden room',
-                  'conversationId': id,
-                  'member': {'displayName': 'Sam'},
-                  'unreadCount': 1,
-                  'latestMessage': {
-                    'id': 10,
-                    'text': preview,
-                    'sentByMe': false,
-                  },
+      http.Response page(
+        String preview, {
+        String? cursor,
+        int id = 7,
+        int count = 1,
+      }) => http.Response(
+        jsonEncode({
+          'items': [
+            for (var i = 0; i < count; i++)
+              {
+                'kind': 'ASSET',
+                'listingTitle': 'Garden room',
+                'conversationId': id + i,
+                'member': {'displayName': 'Sam'},
+                'unreadCount': 1,
+                'latestMessage': {
+                  'id': 10,
+                  'text': i == 0 ? preview : '$preview $i',
+                  'sentByMe': false,
                 },
-              ],
-              'nextCursor': cursor,
-            }),
-            200,
-          );
+              },
+          ],
+          'nextCursor': cursor,
+        }),
+        200,
+      );
       Future<void> tick() async {
         await tester.pump(const Duration(seconds: 10));
         await tester.pumpAndSettle();
@@ -84,23 +89,45 @@ void main() {
           expect(requests.last['before'], 'older');
           delayed.complete(page('Late preview'));
           await tester.pumpAndSettle();
-          final afterPaging = requests.length;
           await tick();
-          expect(requests, hasLength(afterPaging));
+          expect(find.text('Show updates'), findsNothing);
           expect(find.text('Updated preview'), findsOneWidget);
           expect(find.text('Older conversation'), findsOneWidget);
           expect(find.text('Late preview'), findsNothing);
+          final scroll = tester
+              .widget<ListView>(find.byType(ListView))
+              .controller!;
+          scroll.jumpTo(320);
+          await tester.pumpAndSettle();
+          final readingPosition = scroll.offset;
+          expect(readingPosition, greaterThan(0));
+          await tick();
+          expect(find.text('Show updates'), findsOneWidget);
+          expect(scroll.offset, readingPosition);
+          expect(find.text('New inquiry'), findsNothing);
+          expect(requests.last, {
+            'kind': 'MARKETPLACE',
+            'folder': 'unread',
+            'q': 'garden',
+          });
+          await tester.tap(find.text('Show updates'));
+          await tester.pumpAndSettle();
+          expect(scroll.offset, 0);
+          expect(find.text('Show updates'), findsNothing);
+          expect(find.text('New inquiry'), findsOneWidget);
+          expect(find.text('Older conversation'), findsNothing);
         },
         () => MockClient((req) async {
           expect(req.method, 'GET');
           requests.add(req.url.queryParameters);
           if (req.url.queryParameters.containsKey('before')) {
-            return page('Older conversation', id: 4);
+            return page('Older conversation', id: 20, count: 10);
           }
           return switch (requests.length) {
             4 => http.Response('{}', 503),
-            5 => page('Updated preview', cursor: 'older'),
+            5 || 8 => page('Updated preview', cursor: 'older'),
             6 => delayed.future,
+            9 => page('New inquiry'),
             _ => page('First preview', cursor: 'older'),
           };
         }),

@@ -42,6 +42,8 @@ class _ConversationInboxPageState extends State<ConversationInboxPage> {
   Timer? debounce;
   String query = '';
   String? cursor, error;
+  String? firstPageSnapshot;
+  Json? pendingPage;
   String folder = 'all';
   late String selectedKind = widget.kind;
   (String, int)? updatingMessage;
@@ -77,6 +79,7 @@ class _ConversationInboxPageState extends State<ConversationInboxPage> {
       query = next;
       cursor = null;
       threads.clear();
+      pendingPage = null;
       error = null;
       loading = true;
     });
@@ -95,6 +98,7 @@ class _ConversationInboxPageState extends State<ConversationInboxPage> {
       selectedKind = nextKind;
       folder = nextFolder;
       threads.clear();
+      pendingPage = null;
       cursor = null;
     });
     load();
@@ -112,10 +116,16 @@ class _ConversationInboxPageState extends State<ConversationInboxPage> {
     },
   );
 
+  String snapshot(Json data) => jsonEncode([data['items'], data['nextCursor']]);
+
   void applyPage(Json data, {bool more = false}) {
     final rows = (data['items'] as List).cast<Json>();
     setState(() {
-      if (!more) threads.clear();
+      if (!more) {
+        threads.clear();
+        firstPageSnapshot = snapshot(data);
+        pendingPage = null;
+      }
       threads.addAll(rows);
       cursor = data['nextCursor'] as String?;
       hasOlderPages = more;
@@ -127,13 +137,23 @@ class _ConversationInboxPageState extends State<ConversationInboxPage> {
     final state = WidgetsBinding.instance.lifecycleState;
     return !loading &&
         error == null &&
-        !hasOlderPages &&
         updatingMessage == null &&
         (state == null || state == AppLifecycleState.resumed) &&
-        ModalRoute.of(context)?.isCurrent == true &&
-        (!scroll.hasClients ||
-            (!scroll.position.isScrollingNotifier.value &&
-                scroll.offset <= scroll.position.minScrollExtent + 1));
+        ModalRoute.of(context)?.isCurrent == true;
+  }
+
+  bool get atLatest =>
+      !hasOlderPages &&
+      (!scroll.hasClients ||
+          (!scroll.position.isScrollingNotifier.value &&
+              scroll.offset <= scroll.position.minScrollExtent + 1));
+
+  void showUpdates() {
+    final page = pendingPage;
+    if (page == null) return;
+    revision++;
+    applyPage(page);
+    if (scroll.hasClients) scroll.jumpTo(scroll.position.minScrollExtent);
   }
 
   Future<void> checkForUpdates() async {
@@ -142,9 +162,22 @@ class _ConversationInboxPageState extends State<ConversationInboxPage> {
     checking = true;
     try {
       final data = await fetchPage();
-      if (mounted && request == revision && canUpdate) applyPage(data);
+      if (!mounted || request != revision || !canUpdate) return;
+      final changed = snapshot(data) != firstPageSnapshot;
+      if (changed && atLatest) {
+        applyPage(data);
+      } else if (changed || pendingPage != null || updateFailed) {
+        setState(() {
+          pendingPage = changed ? data : null;
+          updateFailed = false;
+        });
+      }
     } catch (_) {
-      if (mounted && request == revision && canUpdate && !updateFailed) {
+      if (mounted &&
+          request == revision &&
+          canUpdate &&
+          atLatest &&
+          !updateFailed) {
         setState(() => updateFailed = true);
       }
     } finally {
@@ -419,30 +452,52 @@ class _ConversationInboxPageState extends State<ConversationInboxPage> {
                 ],
               ),
               Expanded(
-                child: ListView(
-                  controller: scroll,
-                  padding: const EdgeInsets.all(16),
+                child: Stack(
+                  fit: StackFit.expand,
                   children: [
-                    if (updateFailed)
-                      const Text('Could not refresh conversations. Retrying…'),
-                    for (final thread in threads) tile(thread),
-                    if (loading)
-                      const LinearProgressIndicator()
-                    else if (error != null) ...[
-                      Text(error!),
-                      TextButton(
-                        onPressed: () => load(more: retryMore),
-                        child: const Text('Try again'),
-                      ),
-                    ] else if (threads.isEmpty)
-                      Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Text(emptyMessage),
-                      )
-                    else if (cursor != null)
-                      TextButton(
-                        onPressed: () => load(more: true),
-                        child: const Text('More conversations'),
+                    ListView(
+                      controller: scroll,
+                      padding: const EdgeInsets.all(16),
+                      children: [
+                        if (updateFailed)
+                          const Text(
+                            'Could not refresh conversations. Retrying…',
+                          ),
+                        for (final thread in threads) tile(thread),
+                        if (loading)
+                          const LinearProgressIndicator()
+                        else if (error != null) ...[
+                          Text(error!),
+                          TextButton(
+                            onPressed: () => load(more: retryMore),
+                            child: const Text('Try again'),
+                          ),
+                        ] else if (threads.isEmpty)
+                          Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: Text(emptyMessage),
+                          )
+                        else if (cursor != null)
+                          TextButton(
+                            onPressed: () => load(more: true),
+                            child: const Text('More conversations'),
+                          ),
+                      ],
+                    ),
+                    if (pendingPage != null &&
+                        !loading &&
+                        updatingMessage == null &&
+                        error == null)
+                      Align(
+                        alignment: Alignment.topCenter,
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: FilledButton.icon(
+                            onPressed: showUpdates,
+                            icon: const Icon(Icons.arrow_upward),
+                            label: const Text('Show updates'),
+                          ),
+                        ),
                       ),
                   ],
                 ),
