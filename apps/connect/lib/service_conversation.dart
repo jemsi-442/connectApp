@@ -304,7 +304,8 @@ Widget _messageBubble(
   BuildContext context,
   Json m,
   String role, {
-  bool selected = false,
+  String? marker,
+  VoidCallback? onMarkRead,
   VoidCallback? onViewContext,
 }) {
   final mine = m['senderRole'] == role;
@@ -337,9 +338,14 @@ Widget _messageBubble(
               '$speaker · ${locale.formatMediumDate(at)} · $time',
               style: theme.textTheme.labelSmall,
             ),
-            if (selected)
-              Text('Selected message', style: theme.textTheme.labelMedium),
+            if (marker != null)
+              Text(marker, style: theme.textTheme.labelMedium),
             Text(m['text']),
+            if (onMarkRead != null)
+              TextButton(
+                onPressed: onMarkRead,
+                child: const Text('Mark read through here'),
+              ),
             if (onViewContext != null)
               TextButton(
                 onPressed: onViewContext,

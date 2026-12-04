@@ -8,10 +8,12 @@ class _ServiceMessageContext extends StatefulWidget {
     required this.path,
     required this.title,
     required this.anchor,
+    this.resumeUnread = false,
   });
 
   final String token, path, title;
   final int anchor;
+  final bool resumeUnread;
 
   @override
   State<_ServiceMessageContext> createState() => _ServiceMessageContextState();
@@ -21,7 +23,8 @@ class _ServiceMessageContextState extends State<_ServiceMessageContext> {
   final center = GlobalKey();
   // Both lists grow away from the selected message, so loading a page keeps it in place.
   final earlier = <Json>[], following = <Json>[];
-  int? before, after;
+  int? before, after, readThrough;
+  bool savingProgress = false;
   String role = '';
   bool busy = false;
   String? error;
@@ -37,7 +40,7 @@ class _ServiceMessageContextState extends State<_ServiceMessageContext> {
       _service(widget.token, widget.path, query: {parameter: id.toString()});
 
   Future<void> load(_ContextPage direction) async {
-    if (busy) return;
+    if (busy || savingProgress) return;
     setState(() {
       lastPage = direction;
       busy = true;
@@ -84,6 +87,23 @@ class _ServiceMessageContextState extends State<_ServiceMessageContext> {
     }
   }
 
+  Future<void> markRead(int id) async {
+    if (busy || savingProgress) return;
+    setState(() => savingProgress = true);
+    try {
+      await _service(widget.token, '${widget.path}/read/$id', body: {});
+      if (mounted) setState(() => readThrough = id);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(_message(e))));
+      }
+    } finally {
+      if (mounted) setState(() => savingProgress = false);
+    }
+  }
+
   Widget history(List<Json> rows, {required bool older}) {
     final cursor = older ? before : after;
     return SliverList.builder(
@@ -92,11 +112,26 @@ class _ServiceMessageContextState extends State<_ServiceMessageContext> {
       itemBuilder: (context, index) {
         if (index < rows.length) {
           final message = rows[index];
+          final id = message['id'] as int;
+          final canMark =
+              widget.resumeUnread &&
+              !older &&
+              message['senderRole'] != role &&
+              (readThrough == null || id > readThrough!);
+          String? marker;
+          if (id == readThrough) {
+            marker = 'Read through here';
+          } else if (id == widget.anchor && readThrough == null) {
+            marker = widget.resumeUnread
+                ? 'First unread message'
+                : 'Selected message';
+          }
           return _messageBubble(
             context,
             message,
             role,
-            selected: message['id'] == widget.anchor,
+            marker: marker,
+            onMarkRead: canMark ? () => markRead(id) : null,
           );
         }
         return TextButton(
@@ -110,42 +145,52 @@ class _ServiceMessageContextState extends State<_ServiceMessageContext> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Message context')),
-    body: SafeArea(
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 640),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.all(12),
-                child: Text(
-                  widget.title,
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-              ),
-              if (busy) const LinearProgressIndicator(),
-              if (error != null) ...[
-                Text(error!),
-                TextButton(
-                  onPressed: () => load(lastPage),
-                  child: const Text('Try again'),
-                ),
-              ],
-              if (following.isNotEmpty)
-                Expanded(
-                  child: CustomScrollView(
-                    center: center,
-                    anchor: earlier.isEmpty ? 0 : 0.2,
-                    slivers: [
-                      history(earlier, older: true),
-                      history(following, older: false),
-                    ],
+  Widget build(BuildContext context) => PopScope(
+    canPop: !savingProgress,
+    child: Scaffold(
+      appBar: AppBar(
+        title: Text(
+          widget.resumeUnread ? 'Unread messages' : 'Message context',
+        ),
+      ),
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 640),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Text(
+                    widget.title,
+                    style: Theme.of(context).textTheme.titleMedium,
                   ),
                 ),
-            ],
+                if (busy || savingProgress) const LinearProgressIndicator(),
+                if (error != null) ...[
+                  Text(error!),
+                  TextButton(
+                    onPressed: () => load(lastPage),
+                    child: const Text('Try again'),
+                  ),
+                ],
+                if (following.isNotEmpty)
+                  Expanded(
+                    child: IgnorePointer(
+                      ignoring: savingProgress,
+                      child: CustomScrollView(
+                        center: center,
+                        anchor: earlier.isEmpty ? 0 : 0.2,
+                        slivers: [
+                          history(earlier, older: true),
+                          history(following, older: false),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
       ),

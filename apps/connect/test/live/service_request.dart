@@ -169,6 +169,13 @@ void main() {
       expect(find.text('Which tap needs clearing?'), findsOneWidget);
       await tester.enterText(
         find.widgetWithText(TextField, 'Message'),
+        'Please clear the work area.',
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Send message'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Message'),
         'The kitchen tap.',
       );
       await tester.pumpAndSettle();
@@ -199,6 +206,44 @@ void main() {
       );
       await tap('Service inbox');
       await tap('Unread');
+      await tap('2 unread');
+      final firstReply = find.widgetWithText(
+        Card,
+        'Please clear the work area.',
+      );
+      expect(
+        find.descendant(
+          of: firstReply,
+          matching: find.text('First unread message'),
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(
+        find.descendant(
+          of: firstReply,
+          matching: find.text('Mark read through here'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: firstReply,
+          matching: find.text('Read through here'),
+        ),
+        findsOneWidget,
+      );
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tap('1 unread');
+      expect(
+        find.descendant(
+          of: find.widgetWithText(Card, 'The kitchen tap.'),
+          matching: find.text('First unread message'),
+        ),
+        findsOneWidget,
+      );
+      await tester.pageBack();
+      await tester.pumpAndSettle();
       expect(find.text('1 unread'), findsOneWidget);
       await tap('The kitchen tap.');
       expect(find.text('The kitchen tap.'), findsOneWidget);

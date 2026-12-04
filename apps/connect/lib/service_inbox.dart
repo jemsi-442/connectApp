@@ -83,15 +83,25 @@ class _ServiceInboxPageState extends State<ServiceInboxPage> {
     }
   }
 
-  Future<void> open(Json thread) async {
+  Future<void> open(Json thread, {int? firstUnread}) async {
+    final path = "conversations/${thread['requestId']}";
+    final title = "${thread['serviceName']} · Request #${thread['requestId']}";
     await Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => _ServiceConversation(
-          token: widget.token,
-          matchingText: thread['matchedMessageId'] == null ? null : query,
-          path: "conversations/${thread['requestId']}",
-          title: "${thread['serviceName']} · Request #${thread['requestId']}",
-        ),
+        builder: (_) => firstUnread != null
+            ? _ServiceMessageContext(
+                token: widget.token,
+                path: path,
+                title: title,
+                anchor: firstUnread,
+                resumeUnread: true,
+              )
+            : _ServiceConversation(
+                token: widget.token,
+                matchingText: thread['matchedMessageId'] == null ? null : query,
+                path: path,
+                title: title,
+              ),
       ),
     );
     if (mounted) await load();
@@ -141,7 +151,14 @@ class _ServiceInboxPageState extends State<ServiceInboxPage> {
                 'Match in earlier messages',
                 style: theme.textTheme.labelMedium,
               ),
-            if (count > 0)
+            if (count > 0 && thread['firstUnreadMessageId'] is int)
+              TextButton.icon(
+                icon: const Icon(Icons.mark_chat_unread_outlined),
+                label: Text('$count unread'),
+                onPressed: () =>
+                    open(thread, firstUnread: thread['firstUnreadMessageId']),
+              )
+            else if (count > 0)
               Text(
                 '$count unread',
                 style: theme.textTheme.labelMedium?.copyWith(
