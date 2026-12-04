@@ -58,7 +58,10 @@ Future<String> authenticate(
   return data['idToken'] as String;
 }
 
-Future<String> openProfile(String token, {String? name}) async {
+Future<({String name, String memberId})> openProfile(
+  String token, {
+  String? name,
+}) async {
   final response = await http
       .put(
         Uri.parse('$apiOrigin/api/v1/me'),
@@ -74,5 +77,9 @@ Future<String> openProfile(String token, {String? name}) async {
       'Could not open your profile. Please sign in again.',
     );
   }
-  return jsonDecode(response.body)['displayName'] as String;
+  final profile = jsonDecode(utf8.decode(response.bodyBytes));
+  return (
+    name: profile['displayName'] as String,
+    memberId: profile['memberId'] as String,
+  );
 }

@@ -4,7 +4,6 @@ void openFoodOrderMessages(
   BuildContext context, {
   required String token,
   required int orderId,
-  bool fromNotification = false,
 }) {
   Navigator.of(context).push(
     MaterialPageRoute(
@@ -12,7 +11,6 @@ void openFoodOrderMessages(
         token: token,
         path: 'food/conversations/$orderId',
         title: 'Order #$orderId',
-        linkedOrderId: fromNotification ? orderId : null,
       ),
     ),
   );
@@ -70,6 +68,7 @@ class _ConversationPageState extends State<_ConversationPage> {
   final scroll = ScrollController();
   final messages = <Json>[];
   late String role;
+  String? peerName, listingTitle;
   int? olderCursor;
   late String? matchingText = widget.matchingText;
   int markedThrough = 0;
@@ -133,7 +132,9 @@ class _ConversationPageState extends State<_ConversationPage> {
       if (!mounted) return;
       final page = (data['items'] as List).cast<Json>();
       setState(() {
-        role = data['viewerRole'] as String;
+        role = data['viewerRole'] as String? ?? '';
+        listingTitle = data['listingTitle'];
+        peerName = listingTitle == null ? null : data['member']['displayName'];
         if (older) {
           messages.addAll(page);
           olderCursor = data['nextCursor'];
@@ -250,7 +251,7 @@ class _ConversationPageState extends State<_ConversationPage> {
               Padding(
                 padding: const EdgeInsets.all(12),
                 child: Text(
-                  widget.title,
+                  listingTitle ?? widget.title,
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
               ),
@@ -288,6 +289,7 @@ class _ConversationPageState extends State<_ConversationPage> {
                                 context,
                                 messages[i],
                                 role,
+                                peerName: peerName,
                                 onViewContext: matchingText == null
                                     ? null
                                     : () => openContext(messages[i]['id']),
@@ -367,6 +369,7 @@ Widget _messageBubble(
   BuildContext context,
   Json m,
   String role, {
+  String? peerName,
   String? marker,
   VoidCallback? onMarkRead,
   VoidCallback? onViewContext,
@@ -381,11 +384,12 @@ Widget _messageBubble(
   );
   final speaker = mine
       ? 'You'
-      : switch (role) {
-          'BUYER' => 'Restaurant',
-          'CUSTOMER' => 'Provider',
-          _ => 'Customer',
-        };
+      : peerName ??
+            switch (role) {
+              'BUYER' => 'Restaurant',
+              'CUSTOMER' => 'Provider',
+              _ => 'Customer',
+            };
   return Align(
     alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
     child: Card(

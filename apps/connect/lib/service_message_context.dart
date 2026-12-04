@@ -29,6 +29,7 @@ class _MessageContextState extends State<_MessageContext> {
   int? before, after, readThrough;
   bool savingProgress = false;
   String role = '';
+  String? listingTitle, peerName;
   bool busy = false;
   String? error;
   _ContextPage lastPage = _ContextPage.initial;
@@ -66,7 +67,11 @@ class _MessageContextState extends State<_MessageContext> {
             'This message is no longer available.',
           );
         }
-        role = pages.last['viewerRole'];
+        role = pages.last['viewerRole'] as String? ?? '';
+        listingTitle = pages.last['listingTitle'];
+        peerName = listingTitle == null
+            ? null
+            : pages.last['member']['displayName'];
         earlier.addAll((pages.first['items'] as List).cast<Json>());
         following.addAll(selectedPage);
         before = pages.first['nextCursor'];
@@ -136,6 +141,7 @@ class _MessageContextState extends State<_MessageContext> {
             context,
             message,
             role,
+            peerName: peerName,
             marker: marker,
             onMarkRead: canMark ? () => markRead(id) : null,
           );
@@ -159,22 +165,27 @@ class _MessageContextState extends State<_MessageContext> {
           widget.resumeUnread ? 'Unread messages' : 'Message context',
         ),
         actions: [
-          if (following.isNotEmpty && widget.foodOrderId != null) ...[
+          if (following.isNotEmpty && widget.foodOrderId != null)
             _ViewOrderButton(
               token: widget.token,
               orderId: widget.foodOrderId!,
               role: role,
             ),
+          if (following.isNotEmpty &&
+              (widget.foodOrderId != null || listingTitle != null))
             TextButton(
-              onPressed: () => openFoodOrderMessages(
-                context,
-                token: widget.token,
-                orderId: widget.foodOrderId!,
-                fromNotification: true,
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => _ConversationPage(
+                    token: widget.token,
+                    path: widget.path,
+                    title: listingTitle ?? widget.title,
+                    linkedOrderId: widget.foodOrderId,
+                  ),
+                ),
               ),
               child: const Text('Reply'),
             ),
-          ],
           if (!savingProgress &&
               following.isNotEmpty &&
               widget.linkedRequestId != null)
@@ -194,7 +205,7 @@ class _MessageContextState extends State<_MessageContext> {
                 Padding(
                   padding: const EdgeInsets.all(12),
                   child: Text(
-                    widget.title,
+                    listingTitle ?? widget.title,
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                 ),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'assets_api.dart';
 import 'listing_editor.dart';
 import 'listing_cover.dart';
+import 'service_requests_page.dart' show ListingInquiryPage;
 
 const _icons = {
   'HOME': Icons.house_outlined,
@@ -11,12 +12,18 @@ const _icons = {
 };
 
 class AssetsPage extends StatefulWidget {
-  const AssetsPage.browse({super.key, required Market this.market})
-    : token = null;
+  const AssetsPage.browse({
+    super.key,
+    required Market this.market,
+    this.token,
+    this.memberId,
+  });
   const AssetsPage.mine({super.key, required String this.token})
-    : market = null;
+    : market = null,
+      memberId = null;
   final Market? market;
   final String? token;
+  final String? memberId;
 
   @override
   State<AssetsPage> createState() => _AssetsPageState();
@@ -31,7 +38,7 @@ class _AssetsPageState extends State<AssetsPage> {
   int? next;
   int revision = 0;
   bool busy = true;
-  bool get mine => widget.token != null;
+  bool get mine => widget.market == null;
 
   @override
   void initState() {
@@ -59,7 +66,7 @@ class _AssetsPageState extends State<AssetsPage> {
     });
     try {
       final page = await fetchListings(
-        token: widget.token,
+        token: mine ? widget.token : null,
         before: cursor,
         filters: {
           if (!mine) 'market': widget.market!.code,
@@ -221,7 +228,7 @@ class _AssetsPageState extends State<AssetsPage> {
                                 dimension: 54,
                                 child: ListingCover(
                                   listing: item,
-                                  token: widget.token,
+                                  token: mine ? widget.token : null,
                                 ),
                               )
                             : CircleAvatar(
@@ -251,7 +258,11 @@ class _AssetsPageState extends State<AssetsPage> {
                             ? openEditor(item)
                             : Navigator.of(context).push(
                                 MaterialPageRoute(
-                                  builder: (_) => _Detail(id: item.id),
+                                  builder: (_) => _Detail(
+                                    id: item.id,
+                                    token: widget.token,
+                                    memberId: widget.memberId,
+                                  ),
                                 ),
                               ),
                       ),
@@ -293,8 +304,9 @@ class _AssetsPageState extends State<AssetsPage> {
 }
 
 class _Detail extends StatefulWidget {
-  const _Detail({required this.id});
+  const _Detail({required this.id, this.token, this.memberId});
   final int id;
+  final String? token, memberId;
   @override
   State<_Detail> createState() => _DetailState();
 }
@@ -367,6 +379,24 @@ class _DetailState extends State<_Detail> {
                     title: Text(item.owner),
                     subtitle: const Text('Listed by'),
                   ),
+                  if (widget.token != null &&
+                      widget.memberId != null &&
+                      item.ownerId != null &&
+                      widget.memberId != item.ownerId)
+                    FilledButton.icon(
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => ListingInquiryPage(
+                            token: widget.token!,
+                            listingId: item.id,
+                            title: item.title,
+                            ownerId: item.ownerId!,
+                          ),
+                        ),
+                      ),
+                      icon: const Icon(Icons.chat_bubble_outline),
+                      label: const Text('Message owner'),
+                    ),
                 ],
               );
             },

@@ -95,8 +95,12 @@ class WelcomePage extends StatelessWidget {
                               MaterialPageRoute(
                                 builder: (_) => AccountPage(
                                   register: register,
-                                  homeBuilder: (name, token) =>
-                                      HomePage(name: name, token: token),
+                                  homeBuilder: (name, token, memberId) =>
+                                      HomePage(
+                                        name: name,
+                                        token: token,
+                                        memberId: memberId,
+                                      ),
                                 ),
                               ),
                             ),
@@ -127,9 +131,15 @@ class WelcomePage extends StatelessWidget {
 }
 
 class HomePage extends StatelessWidget {
-  const HomePage({super.key, required this.name, required this.token});
+  const HomePage({
+    super.key,
+    required this.name,
+    required this.token,
+    this.memberId,
+  });
   final String name;
   final String token;
+  final String? memberId;
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
@@ -204,7 +214,15 @@ class HomePage extends StatelessWidget {
                   subtitle: const Text('Homes, rooms, land and cars'),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => const MarketsPage()),
+                    MaterialPageRoute(
+                      builder: (_) => MarketsPage(
+                        openMarket: (market) => AssetsPage.browse(
+                          market: market,
+                          token: token,
+                          memberId: memberId,
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               ),

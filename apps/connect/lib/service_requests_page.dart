@@ -11,6 +11,7 @@ import 'food_orders_page.dart' show FoodTrackingPage;
 import 'assets_api.dart' show Json, formatPrice, newClientKey;
 
 part 'service_conversation.dart';
+part 'listing_inquiry_page.dart';
 part 'service_message_context.dart';
 part 'service_inbox.dart';
 part 'notifications_page.dart';

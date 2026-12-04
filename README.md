@@ -38,6 +38,8 @@ Service providers can open **My provider profile** from Home to choose a market 
 
 From Home, open **Services**, choose a market, enter a service area and optionally select a category. Open a provider to see coverage and starting prices. Choose **Customer reviews** to read feedback from completed visits, filter by star rating or load older reviews. Choose a service, describe the job and select **Send request** to receive a request number. Preferred time and budget are optional. Open **Service requests** from Home to revisit a job. Open **Messages** inside a request to contact the other participant. From Home, **Service inbox** lists conversations by latest activity and shows the unread message count for each request. Use **Search conversations** in any folder to find a participant, provider, service or message. A message match opens the matching history. On a match, choose **View in conversation** to see the selected message and scroll through earlier messages and subsequent replies. Go back to return to the same search results. Choose **Open full conversation** to see the latest messages and reply. Choose **Unread** and tap the unread count to resume at the first unread message. Select **Mark read through here** on an incoming message to save your place. Later replies stay unread. Tap the conversation itself to read the latest messages or respond. Choose **View request** inside an inbox conversation to check the job details and act on the visit. Going back returns you to the same conversation. Use **Archive conversation** to move a thread to your **Archived** folder. Select **Restore conversation** to bring it back. A new message from either participant also returns the thread to the active inbox. Refresh to check for replies or select **Older messages** for earlier history. Providers use **Incoming** to read job details and propose a visit in the service location’s time zone. Customers use **My requests** to confirm the proposal or suggest another time. Once a confirmed visit starts, the provider can select **Complete visit** and record the work done. The customer can then read the summary and publish a star rating with an optional comment.
 
+From **Browse assets**, signed-in buyers can open a listing and choose **Message owner** to send an inquiry or return to their conversation. A **New listing message** notification opens the selected message under the listing title. Select **Reply** to continue the conversation.
+
 Signed-in members can open **My listings** from Home. Choose **New listing** to save a draft, or set visibility to **Published** to make it searchable. Choose **Add cover photo** to attach a JPEG, PNG or WebP image. On an existing listing you can change or remove its cover, edit the details, return it to draft or delete it.
 
 | Development service | Address |
@@ -662,6 +664,8 @@ All routes require a Firebase bearer token. An unavailable recipient, or a conve
 ### Asset listing conversations
 
 A signed-in member with a profile can contact the owner from a published listing in an active market. Each buyer has a private conversation for each listing. The first message returns the `conversationId` used to open the chat from either participant's inbox.
+
+With the local API, Tanzania market, Auth Emulator and notification worker running, run `flutter test test/live/listing_messages.dart` from `apps/connect` to check the buyer inquiry and the owner's reply.
 
 | Method and path (relative to `/api/v1`) | Purpose |
 |---|---|

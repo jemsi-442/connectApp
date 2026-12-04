@@ -88,6 +88,7 @@ class Listing {
       price = data['price'],
       currency = data['currency'],
       owner = data['owner']['displayName'],
+      ownerId = data['owner']['memberId'],
       key = data['clientKey'],
       status = data['status'],
       coverId = data['coverId'];
@@ -101,7 +102,7 @@ class Listing {
       price,
       currency,
       owner;
-  final String? key, status, coverId;
+  final String? key, status, coverId, ownerId;
 
   String coverUrl({required bool ownerView}) => _uri(
     ownerView ? 'me/assets/$key/cover/$coverId' : 'assets/$id/cover/$coverId',

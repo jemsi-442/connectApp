@@ -1,0 +1,110 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:jaytrix_connect/account_api.dart';
+import 'package:jaytrix_connect/assets_api.dart';
+import 'package:jaytrix_connect/main.dart';
+
+class _LiveApiBinding extends LiveTestWidgetsFlutterBinding {
+  @override
+  bool get overrideHttpClient => false;
+}
+
+void main() {
+  _LiveApiBinding();
+  testWidgets('a buyer contacts a listing owner and returns to their reply', (
+    tester,
+  ) async {
+    final run = newClientKey();
+    Future<HomePage> member(String name) async {
+      final token = await authenticate(
+        '$name-$run@example.test',
+        'Test-$run!',
+        name: name,
+      );
+      final profile = await openProfile(token, name: name);
+      return HomePage(name: name, token: token, memberId: profile.memberId);
+    }
+
+    final buyer = await member('Buyer');
+    final seller = await member('Seller');
+    final title = 'Balcony room $run';
+    await saveListing(seller.token, run, {
+      'market': 'TZ',
+      'title': title,
+      'description': 'A furnished room.',
+      'status': 'PUBLISHED',
+      'category': 'ROOM',
+      'terms': 'MONTHLY_RENT',
+      'area': 'Mikocheni',
+      'price': '350000',
+    });
+    addTearDown(() => deleteListing(seller.token, run));
+    Future<void> home(HomePage page) async {
+      await tester.pumpWidget(MaterialApp(key: UniqueKey(), home: page));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> wait(Finder finder) async {
+      final end = DateTime.now().add(const Duration(seconds: 20));
+      while (finder.evaluate().isEmpty && DateTime.now().isBefore(end)) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(finder, findsOneWidget);
+    }
+
+    Future<void> tap(Finder finder) async {
+      await wait(finder);
+      await tester.ensureVisible(finder);
+      await tester.tap(finder);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> openListing() async {
+      await tap(find.text('Browse assets'));
+      await tap(find.text('Tanzania'));
+      await tap(find.text(title));
+      await wait(find.text('Listed by'));
+    }
+
+    const inquiry = 'When can I view the room?';
+    const reply = 'Saturday morning works.';
+    await home(buyer);
+    await openListing();
+    await tap(find.text('Message owner'));
+    final field = find.widgetWithText(TextField, 'Message');
+    await wait(field);
+    await tester.enterText(field, inquiry);
+    await tester.pump();
+    await tap(find.text('Send message'));
+    await wait(find.text('Messages'));
+    await wait(find.text(inquiry));
+    await home(seller);
+    await openListing();
+    expect(find.text('Message owner'), findsNothing);
+    await home(seller);
+    await tap(find.byTooltip('Notifications'));
+    final alert = find.text('New listing message');
+    final deadline = DateTime.now().add(const Duration(seconds: 20));
+    while (alert.evaluate().isEmpty && DateTime.now().isBefore(deadline)) {
+      await tester.pump(const Duration(milliseconds: 300));
+      await tap(find.byTooltip('Refresh notifications'));
+    }
+    await tap(alert);
+    await wait(find.text('Selected message'));
+    expect(find.text(inquiry), findsOneWidget);
+    expect(find.text(title), findsOneWidget);
+    expect(find.textContaining('Buyer ·'), findsOneWidget);
+    await tap(find.text('Reply'));
+    await wait(find.text(inquiry));
+    await tester.enterText(field, reply);
+    await tester.pump();
+    await tap(find.byTooltip('Send message'));
+    await wait(find.text(reply));
+    await home(buyer);
+    await openListing();
+    await tap(find.text('Message owner'));
+    await wait(find.text(reply));
+    expect(find.text(inquiry), findsOneWidget);
+    expect(find.textContaining('Seller ·'), findsOneWidget);
+  });
+}

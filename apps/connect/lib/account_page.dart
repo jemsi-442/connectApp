@@ -8,7 +8,7 @@ class AccountPage extends StatefulWidget {
     required this.homeBuilder,
   });
   final bool register;
-  final Widget Function(String name, String token) homeBuilder;
+  final Widget Function(String name, String token, String memberId) homeBuilder;
   @override
   State<AccountPage> createState() => _AccountPageState();
 }
@@ -46,7 +46,7 @@ class _AccountPageState extends State<AccountPage> {
         name: displayName,
       );
       created = register;
-      final savedName = await openProfile(token, name: displayName);
+      final profile = await openProfile(token, name: displayName);
       if (!mounted) return;
       if (register) {
         setState(() {
@@ -55,7 +55,7 @@ class _AccountPageState extends State<AccountPage> {
           feedback = 'Account created. Sign in to continue.';
         });
       } else {
-        final home = widget.homeBuilder(savedName, token);
+        final home = widget.homeBuilder(profile.name, token, profile.memberId);
         Navigator.of(
           context,
         ).pushReplacement(MaterialPageRoute(builder: (_) => home));

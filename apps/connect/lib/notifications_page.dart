@@ -208,6 +208,16 @@ class _NotificationsPageState extends State<NotificationsPage> {
       }
       return _VisitPage(token: widget.token, requestId: id);
     }
+    if (n['type'] == 'ASSET_MESSAGE_RECEIVED' &&
+        n['conversationId'] is int &&
+        n['messageId'] is int) {
+      return _MessageContext(
+        token: widget.token,
+        path: "assets/conversations/${n['conversationId']}",
+        title: 'Listing messages',
+        anchor: n['messageId'],
+      );
+    }
     if (n['type'] == 'FOOD_MESSAGE_RECEIVED' &&
         n['orderId'] is int &&
         n['messageId'] is int) {
