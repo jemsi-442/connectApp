@@ -137,6 +137,8 @@ void main() {
       );
       await tester.pumpAndSettle();
       await tap(find.text('Restaurant orders'));
+      await tap(find.text('Kitchen queue'));
+      await waitFor(find.text('2 × Pilau'));
       await waitFor(find.text('Test kitchen'));
       await tap(find.text('Test kitchen'));
       await waitFor(find.text('2 × Pilau'));
@@ -144,6 +146,13 @@ void main() {
       await tap(find.text('Start preparing'));
       await waitFor(find.text('Mark out for delivery'));
       await tap(find.text('Mark out for delivery'));
+      await waitFor(find.text('Mark as delivered'));
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await waitFor(find.text('No orders to prepare.'));
+      await tap(find.text('All orders'));
+      await waitFor(find.text('Test kitchen'));
+      await tap(find.text('Test kitchen'));
       await waitFor(find.text('Mark as delivered'));
       await tap(find.text('Mark as delivered'));
       await waitFor(find.text('Delivered'));

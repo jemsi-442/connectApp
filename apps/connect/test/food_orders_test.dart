@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -141,6 +142,70 @@ void main() {
           writes++;
           status = 'REJECTED';
           return http.Response('', 409);
+        }),
+      );
+    },
+  );
+
+  testWidgets(
+    'the kitchen queue keeps its tickets when all orders responds late',
+    (tester) async {
+      final allOrders = Completer<http.Response>();
+      final kitchenQueries = <Map<String, String>>[];
+      await http.runWithClient(
+        () async {
+          await tester.pumpWidget(
+            const MaterialApp(
+              home: FoodOrdersPage(token: 'merchant', incoming: true),
+            ),
+          );
+          await tester.tap(find.text('Kitchen queue'));
+          await tester.pumpAndSettle();
+          expect(find.text('2 × Pilau'), findsOneWidget);
+          allOrders.complete(
+            http.Response('{"items":[],"nextCursor":null}', 200),
+          );
+          await tester.pumpAndSettle();
+          expect(find.textContaining('Order #4'), findsOneWidget);
+          await tester.tap(find.text('More orders'));
+          await tester.pumpAndSettle();
+          expect(find.text('1 × Rice'), findsOneWidget);
+          expect(find.text('2 × Pilau'), findsOneWidget);
+          expect(kitchenQueries, [
+            isEmpty,
+            {'after': '4'},
+          ]);
+          await tester.tap(find.byTooltip('Refresh orders'));
+          await tester.pumpAndSettle();
+          expect(kitchenQueries.last, isEmpty);
+          expect(find.text('1 × Rice'), findsNothing);
+        },
+        () => MockClient((request) async {
+          const base = '/api/v1/me/food/incoming-orders';
+          expect(request.headers['Authorization'], 'Bearer merchant');
+          if (request.url.path == base) return allOrders.future;
+          expect(request.url.path, '$base/kitchen');
+          kitchenQueries.add(request.url.queryParameters);
+          final first = request.url.queryParameters.isEmpty;
+          return http.Response(
+            jsonEncode({
+              'items': [
+                {
+                  'id': first ? 4 : 9,
+                  'restaurantName': 'Kitchen',
+                  'status': first ? 'CONFIRMED' : 'PREPARING',
+                  'items': [
+                    {
+                      'name': first ? 'Pilau' : 'Rice',
+                      'quantity': first ? 2 : 1,
+                    },
+                  ],
+                },
+              ],
+              'nextCursor': first ? 4 : null,
+            }),
+            200,
+          );
         }),
       );
     },

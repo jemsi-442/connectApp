@@ -27,12 +27,12 @@ Future<Json> _orders(
   String token, {
   required bool incoming,
   String path = '',
-  int? before,
+  Map<String, String>? query,
 }) async {
   final collection = incoming ? 'incoming-orders' : 'orders';
-  final uri = Uri.parse('$apiOrigin/api/v1/me/food/$collection$path').replace(
-    queryParameters: before == null ? null : {'before': before.toString()},
-  );
+  final uri = Uri.parse(
+    '$apiOrigin/api/v1/me/food/$collection$path',
+  ).replace(queryParameters: query);
   final response = await http
       .get(uri, headers: {'Authorization': 'Bearer $token'})
       .timeout(const Duration(seconds: 15));
@@ -64,6 +64,8 @@ class FoodOrdersPage extends StatefulWidget {
 class _FoodOrdersPageState extends State<FoodOrdersPage> {
   final items = <Json>[];
   int? next;
+  bool kitchen = false;
+  int requestId = 0;
   bool loading = false;
   bool retryMore = false;
   String? error;
@@ -74,8 +76,20 @@ class _FoodOrdersPageState extends State<FoodOrdersPage> {
     load();
   }
 
+  void showKitchen(bool value) {
+    if (kitchen == value) return;
+    setState(() {
+      kitchen = value;
+      items.clear();
+      next = null;
+      loading = false;
+    });
+    load();
+  }
+
   Future<void> load({bool more = false}) async {
     if (loading) return;
+    final request = ++requestId;
     setState(() {
       loading = true;
       error = null;
@@ -85,9 +99,10 @@ class _FoodOrdersPageState extends State<FoodOrdersPage> {
       final page = await _orders(
         widget.token,
         incoming: widget.incoming,
-        before: more ? next : null,
+        path: kitchen ? '/kitchen' : '',
+        query: more ? {(kitchen ? 'after' : 'before'): next!.toString()} : null,
       );
-      if (!mounted) return;
+      if (!mounted || request != requestId) return;
       final rows = (page['items'] as List).cast<Json>();
       setState(() {
         if (!more) items.clear();
@@ -95,9 +110,9 @@ class _FoodOrdersPageState extends State<FoodOrdersPage> {
         next = page['nextCursor'] as int?;
       });
     } catch (e) {
-      if (mounted) setState(() => error = _error(e));
+      if (mounted && request == requestId) setState(() => error = _error(e));
     } finally {
-      if (mounted) setState(() => loading = false);
+      if (mounted && request == requestId) setState(() => loading = false);
     }
   }
 
@@ -113,7 +128,15 @@ class _FoodOrdersPageState extends State<FoodOrdersPage> {
         ),
       ),
     );
-    if (mounted && latest != null) setState(() => order['status'] = latest);
+    if (!mounted || latest == null) return;
+    setState(() {
+      for (final item in items.where((item) => item['id'] == order['id'])) {
+        item['status'] = latest;
+      }
+      if (kitchen && latest != 'CONFIRMED' && latest != 'PREPARING') {
+        items.removeWhere((item) => item['id'] == order['id']);
+      }
+    });
   }
 
   @override
@@ -132,40 +155,81 @@ class _FoodOrdersPageState extends State<FoodOrdersPage> {
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 640),
-          child: ListView(
-            padding: const EdgeInsets.all(16),
+          child: Column(
             children: [
-              for (final order in items)
-                Card(
-                  child: ListTile(
-                    leading: const Icon(Icons.receipt_long_outlined),
-                    title: Text(order['restaurantName']),
-                    subtitle: Text(
-                      "Order #${order['id']} · ${_statuses[order['status']] ?? order['status']}\n${formatPrice(order['currency'], order['total'])}",
-                    ),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () => track(order),
+              if (widget.incoming)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                  child: SegmentedButton<bool>(
+                    segments: const [
+                      ButtonSegment(value: false, label: Text('All orders')),
+                      ButtonSegment(value: true, label: Text('Kitchen queue')),
+                    ],
+                    selected: {kitchen},
+                    onSelectionChanged: (selection) =>
+                        showKitchen(selection.single),
                   ),
                 ),
-              if (loading)
-                const LinearProgressIndicator()
-              else if (error != null) ...[
-                Text(error!),
-                TextButton(
-                  onPressed: () => load(more: retryMore),
-                  child: const Text('Try again'),
+              Expanded(
+                child: ListView(
+                  key: ValueKey(kitchen),
+                  padding: const EdgeInsets.all(16),
+                  children: [
+                    for (final order in items)
+                      Card(
+                        child: ListTile(
+                          leading: Icon(
+                            kitchen
+                                ? Icons.restaurant_menu
+                                : Icons.receipt_long_outlined,
+                          ),
+                          title: Text(order['restaurantName']),
+                          subtitle: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                "Order #${order['id']} · ${_statuses[order['status']] ?? order['status']}",
+                              ),
+                              if (kitchen)
+                                for (final item in order['items'] as List)
+                                  Text("${item['quantity']} × ${item['name']}")
+                              else
+                                Text(
+                                  formatPrice(
+                                    order['currency'],
+                                    order['total'],
+                                  ),
+                                ),
+                            ],
+                          ),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: () => track(order),
+                        ),
+                      ),
+                    if (loading)
+                      const LinearProgressIndicator()
+                    else if (error != null) ...[
+                      Text(error!),
+                      TextButton(
+                        onPressed: () => load(more: retryMore),
+                        child: const Text('Try again'),
+                      ),
+                    ] else if (items.isEmpty && next == null)
+                      Text(
+                        kitchen
+                            ? 'No orders to prepare.'
+                            : widget.incoming
+                            ? 'Your restaurants have no orders yet.'
+                            : 'You have no food orders yet.',
+                      )
+                    else if (next != null)
+                      TextButton(
+                        onPressed: () => load(more: true),
+                        child: const Text('More orders'),
+                      ),
+                  ],
                 ),
-              ] else if (items.isEmpty)
-                Text(
-                  widget.incoming
-                      ? 'Your restaurants have no orders yet.'
-                      : 'You have no food orders yet.',
-                )
-              else if (next != null)
-                TextButton(
-                  onPressed: () => load(more: true),
-                  child: const Text('More orders'),
-                ),
+              ),
             ],
           ),
         ),
