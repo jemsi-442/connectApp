@@ -18,6 +18,7 @@ Images were downloaded from Unsplash's image CDN and resized for the concept PDF
 | `profile-man-2.jpg` | Member profile examples | [Unsplash image](https://images.unsplash.com/photo-1506794778202-cad84cf45f1d) |
 | `service-electrician.jpg` | Provider and service request examples | [Unsplash image](https://images.unsplash.com/photo-1621905251918-48416bd8575a) |
 | `jaytrix-official-icon.png` | Circular splash-screen icon, cropped from the supplied JAYTRIX SYSTEMS logo | Supplied project logo |
+| `dar-es-salaam-waterfront.jpg` | Landscape photograph on the desktop welcome, account and market screens | [Dar Es Salaam Waterfront](https://commons.wikimedia.org/wiki/File:Dar_Es_Salaam_Waterfront_(34472394020).jpg) by David Stanley, [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) |
 | `dar-salaam-phone-background.jpg` | Portrait phone-screen background, cropped and color-graded from the Dar waterfront photo | [Dar Es Salaam Waterfront](https://commons.wikimedia.org/wiki/File:Dar_Es_Salaam_Waterfront_(34472394020).jpg) by David Stanley, [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) |
 
 The design crop follows the opening-screen composition in the supplied `view.jpg` reference. Changes to the photo: portrait crop and blue color grading.

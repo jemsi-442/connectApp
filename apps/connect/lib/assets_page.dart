@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'assets_api.dart';
+import 'desktop_layout.dart';
 import 'listing_editor.dart';
 import 'listing_cover.dart';
 import 'service_requests_page.dart'
@@ -18,13 +19,16 @@ class AssetsPage extends StatefulWidget {
     required Market this.market,
     this.token,
     this.memberId,
+    this.initialCategory,
   });
   const AssetsPage.mine({super.key, required String this.token})
     : market = null,
-      memberId = null;
+      memberId = null,
+      initialCategory = null;
   final Market? market;
   final String? token;
   final String? memberId;
+  final String? initialCategory;
 
   @override
   State<AssetsPage> createState() => _AssetsPageState();
@@ -33,7 +37,8 @@ class AssetsPage extends StatefulWidget {
 class _AssetsPageState extends State<AssetsPage> {
   final search = TextEditingController();
   final area = TextEditingController();
-  String? category, term, error;
+  late String? category = widget.initialCategory;
+  String? term, error;
   String query = '', selectedArea = '';
   List<Listing> rows = [];
   int? next;
@@ -110,6 +115,190 @@ class _AssetsPageState extends State<AssetsPage> {
   @override
   Widget build(BuildContext context) {
     final market = widget.market;
+    final filters = <Widget>[
+      if (market != null) ...[
+        Row(
+          children: [
+            const Icon(Icons.place_outlined, size: 18),
+            const SizedBox(width: 4),
+            Expanded(
+              child: Text(
+                market.name,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: search,
+          maxLength: 120,
+          textInputAction: TextInputAction.search,
+          onSubmitted: (_) => applyFilters(),
+          decoration: InputDecoration(
+            hintText: 'Search homes, cars or land',
+            counterText: '',
+            filled: true,
+            border: const OutlineInputBorder(
+              borderRadius: BorderRadius.all(Radius.circular(20)),
+            ),
+            suffixIcon: IconButton(
+              tooltip: 'Search',
+              icon: const Icon(Icons.search),
+              onPressed: applyFilters,
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 6,
+          children: [
+            for (final code in [null, ...categories.keys])
+              ChoiceChip(
+                label: Text(categories[code] ?? 'All'),
+                selected: category == code,
+                onSelected: (_) {
+                  category = code;
+                  applyFilters();
+                },
+              ),
+          ],
+        ),
+        ExpansionTile(
+          title: const Text('More filters'),
+          tilePadding: EdgeInsets.zero,
+          children: [
+            TextField(
+              controller: area,
+              maxLength: 120,
+              onSubmitted: (_) => applyFilters(),
+              decoration: const InputDecoration(
+                labelText: 'Area',
+                counterText: '',
+              ),
+            ),
+            Wrap(
+              spacing: 6,
+              children: [
+                for (final code in terms.keys)
+                  FilterChip(
+                    label: Text(terms[code]!),
+                    selected: term == code,
+                    onSelected: (on) {
+                      term = on ? code : null;
+                      applyFilters();
+                    },
+                  ),
+              ],
+            ),
+            TextButton(
+              onPressed: applyFilters,
+              child: const Text('Apply filters'),
+            ),
+          ],
+        ),
+      ],
+    ];
+    final results = <Widget>[
+      for (final item in rows)
+        Card(
+          color: Theme.of(context).colorScheme.surfaceContainerLow,
+          elevation: 0,
+          margin: const EdgeInsets.only(top: 10),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: ListTile(
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: 8,
+            ),
+            leading: item.coverId != null
+                ? SizedBox.square(
+                    dimension: 54,
+                    child: ListingCover(
+                      listing: item,
+                      token: mine ? widget.token : null,
+                    ),
+                  )
+                : CircleAvatar(
+                    child: Icon(
+                      _icons[item.category] ?? Icons.category_outlined,
+                    ),
+                  ),
+            title: Text(
+              item.title,
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+            subtitle: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  [
+                    '${item.formattedPrice} · ${terms[item.term] ?? item.term}',
+                    [
+                      item.area,
+                      if (mine) item.status == 'DRAFT' ? 'Draft' : 'Published',
+                    ].join(' · '),
+                  ].join('\n'),
+                ),
+                if (mine)
+                  TextButton.icon(
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => ConversationInboxPage.listing(
+                          token: widget.token!,
+                          listingId: item.id,
+                          listingTitle: item.title,
+                        ),
+                      ),
+                    ),
+                    icon: const Icon(Icons.forum_outlined),
+                    label: const Text('Buyer inquiries'),
+                  ),
+              ],
+            ),
+            trailing: Icon(mine ? Icons.edit_outlined : Icons.chevron_right),
+            onTap: () => mine
+                ? openEditor(item)
+                : Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => _Detail(
+                        id: item.id,
+                        token: widget.token,
+                        memberId: widget.memberId,
+                      ),
+                    ),
+                  ),
+          ),
+        ),
+      if (busy)
+        const Padding(
+          padding: EdgeInsets.all(24),
+          child: Center(child: CircularProgressIndicator()),
+        ),
+      if (error != null) ...[
+        Text(error!),
+        TextButton(
+          onPressed: () => load(more: next != null),
+          child: const Text('Try again'),
+        ),
+      ] else if (!busy && rows.isEmpty)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 36),
+          child: Text(
+            mine
+                ? 'Your drafts and published listings will appear here.'
+                : 'No listings match this search.',
+            textAlign: TextAlign.center,
+          ),
+        ),
+      if (!busy && next != null && error == null)
+        TextButton(
+          onPressed: () => load(more: true),
+          child: const Text('Load more'),
+        ),
+    ];
     return Scaffold(
       appBar: AppBar(title: Text(mine ? 'My listings' : 'Assets')),
       floatingActionButton: mine
@@ -120,207 +309,21 @@ class _AssetsPageState extends State<AssetsPage> {
             )
           : null,
       body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 640),
-            child: RefreshIndicator(
-              onRefresh: load,
-              child: ListView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(18, 12, 18, 92),
-                children: [
-                  if (market != null) ...[
-                    Row(
-                      children: [
-                        const Icon(Icons.place_outlined, size: 18),
-                        const SizedBox(width: 4),
-                        Expanded(
-                          child: Text(
-                            market.name,
-                            style: Theme.of(context).textTheme.titleMedium,
-                          ),
-                        ),
-                      ],
+        child: isDesktop(context) && market != null
+            ? DesktopBrowse(filters: filters, results: results, onRefresh: load)
+            : Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 640),
+                  child: RefreshIndicator(
+                    onRefresh: load,
+                    child: ListView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: const EdgeInsets.fromLTRB(18, 12, 18, 92),
+                      children: [...filters, ...results],
                     ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: search,
-                      maxLength: 120,
-                      textInputAction: TextInputAction.search,
-                      onSubmitted: (_) => applyFilters(),
-                      decoration: InputDecoration(
-                        hintText: 'Search homes, cars or land',
-                        counterText: '',
-                        filled: true,
-                        border: const OutlineInputBorder(
-                          borderRadius: BorderRadius.all(Radius.circular(20)),
-                        ),
-                        suffixIcon: IconButton(
-                          tooltip: 'Search',
-                          icon: const Icon(Icons.search),
-                          onPressed: applyFilters,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    Wrap(
-                      spacing: 6,
-                      children: [
-                        for (final code in [null, ...categories.keys])
-                          ChoiceChip(
-                            label: Text(categories[code] ?? 'All'),
-                            selected: category == code,
-                            onSelected: (_) {
-                              category = code;
-                              applyFilters();
-                            },
-                          ),
-                      ],
-                    ),
-                    ExpansionTile(
-                      title: const Text('More filters'),
-                      tilePadding: EdgeInsets.zero,
-                      children: [
-                        TextField(
-                          controller: area,
-                          maxLength: 120,
-                          onSubmitted: (_) => applyFilters(),
-                          decoration: const InputDecoration(
-                            labelText: 'Area',
-                            counterText: '',
-                          ),
-                        ),
-                        Wrap(
-                          spacing: 6,
-                          children: [
-                            for (final code in terms.keys)
-                              FilterChip(
-                                label: Text(terms[code]!),
-                                selected: term == code,
-                                onSelected: (on) {
-                                  term = on ? code : null;
-                                  applyFilters();
-                                },
-                              ),
-                          ],
-                        ),
-                        TextButton(
-                          onPressed: applyFilters,
-                          child: const Text('Apply filters'),
-                        ),
-                      ],
-                    ),
-                  ],
-                  for (final item in rows)
-                    Card(
-                      color: Theme.of(context).colorScheme.surfaceContainerLow,
-                      elevation: 0,
-                      margin: const EdgeInsets.only(top: 10),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: ListTile(
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 8,
-                        ),
-                        leading: item.coverId != null
-                            ? SizedBox.square(
-                                dimension: 54,
-                                child: ListingCover(
-                                  listing: item,
-                                  token: mine ? widget.token : null,
-                                ),
-                              )
-                            : CircleAvatar(
-                                child: Icon(
-                                  _icons[item.category] ??
-                                      Icons.category_outlined,
-                                ),
-                              ),
-                        title: Text(
-                          item.title,
-                          style: const TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                        subtitle: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              [
-                                '${item.formattedPrice} · ${terms[item.term] ?? item.term}',
-                                [
-                                  item.area,
-                                  if (mine)
-                                    item.status == 'DRAFT'
-                                        ? 'Draft'
-                                        : 'Published',
-                                ].join(' · '),
-                              ].join('\n'),
-                            ),
-                            if (mine)
-                              TextButton.icon(
-                                onPressed: () => Navigator.of(context).push(
-                                  MaterialPageRoute(
-                                    builder: (_) =>
-                                        ConversationInboxPage.listing(
-                                          token: widget.token!,
-                                          listingId: item.id,
-                                          listingTitle: item.title,
-                                        ),
-                                  ),
-                                ),
-                                icon: const Icon(Icons.forum_outlined),
-                                label: const Text('Buyer inquiries'),
-                              ),
-                          ],
-                        ),
-                        trailing: Icon(
-                          mine ? Icons.edit_outlined : Icons.chevron_right,
-                        ),
-                        onTap: () => mine
-                            ? openEditor(item)
-                            : Navigator.of(context).push(
-                                MaterialPageRoute(
-                                  builder: (_) => _Detail(
-                                    id: item.id,
-                                    token: widget.token,
-                                    memberId: widget.memberId,
-                                  ),
-                                ),
-                              ),
-                      ),
-                    ),
-                  if (busy)
-                    const Padding(
-                      padding: EdgeInsets.all(24),
-                      child: Center(child: CircularProgressIndicator()),
-                    ),
-                  if (error != null) ...[
-                    Text(error!),
-                    TextButton(
-                      onPressed: () => load(more: next != null),
-                      child: const Text('Try again'),
-                    ),
-                  ] else if (!busy && rows.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 36),
-                      child: Text(
-                        mine
-                            ? 'Your drafts and published listings will appear here.'
-                            : 'No listings match this search.',
-                        textAlign: TextAlign.center,
-                      ),
-                    ),
-                  if (!busy && next != null && error == null)
-                    TextButton(
-                      onPressed: () => load(more: true),
-                      child: const Text('Load more'),
-                    ),
-                ],
+                  ),
+                ),
               ),
-            ),
-          ),
-        ),
       ),
     );
   }

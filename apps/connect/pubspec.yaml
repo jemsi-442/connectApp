@@ -24,6 +24,8 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
+    - assets/dar-es-salaam-waterfront.jpg
+    - assets/house-exterior.jpg
     - assets/dar-salaam-phone-background.jpg
     - assets/jaytrix-official-icon.png
     - assets/food-pasta.jpg
