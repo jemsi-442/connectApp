@@ -6,6 +6,7 @@ import 'account_api.dart';
 import 'assets_api.dart' show Json, Market, formatPrice, newClientKey;
 
 import 'service_categories.dart';
+import 'desktop_layout.dart';
 
 String _message(Object e) => e is AccountError
     ? e.message
@@ -97,139 +98,168 @@ class _ServicesPageState extends State<ServicesPage> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Services')),
-    body: SafeArea(
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 640),
-          child: ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(18),
-                child: Image.asset(
-                  'assets/service-electrician.jpg',
-                  height: 120,
-                  fit: BoxFit.cover,
-                  excludeFromSemantics: true,
-                ),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                'Find a provider in ${widget.market.name}',
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              const SizedBox(height: 12),
-              Form(
-                key: form,
-                child: TextFormField(
-                  controller: area,
-                  maxLength: 120,
-                  textInputAction: TextInputAction.search,
-                  decoration: const InputDecoration(
-                    labelText: 'Service area',
-                    border: OutlineInputBorder(),
-                    counterText: '',
-                  ),
-                  validator: (v) => (v ?? '').trim().isEmpty
-                      ? 'Enter your service area.'
-                      : null,
-                  onFieldSubmitted: (_) => load(),
-                ),
-              ),
-              const SizedBox(height: 12),
-              DropdownButtonFormField<String>(
-                initialValue: category,
-                decoration: const InputDecoration(
-                  labelText: 'Service category',
-                  border: OutlineInputBorder(),
-                ),
-                items: [
-                  const DropdownMenuItem(
-                    value: '',
-                    child: Text('All categories'),
-                  ),
-                  for (final entry in serviceCategories.entries)
-                    DropdownMenuItem(
-                      value: entry.key,
-                      child: Row(
-                        children: [
-                          Icon(entry.value.$2),
-                          const SizedBox(width: 8),
-                          Text(entry.value.$1),
-                        ],
-                      ),
-                    ),
-                ],
-                onChanged: (v) => setState(() => category = v ?? ''),
-              ),
-              const SizedBox(height: 12),
-              FilledButton.icon(
-                onPressed: () => load(),
-                icon: const Icon(Icons.search),
-                label: const Text('Find providers'),
-              ),
-              if (search != null) ...[
-                const SizedBox(height: 16),
-                Text(
-                  'Providers in ${search!['area']}',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-              ],
-              for (final row in items)
-                Card(
-                  child: ListTile(
-                    leading: Icon(
-                      serviceCategories[row['category']]?.$2 ??
-                          Icons.build_outlined,
-                    ),
-                    title: Text(row['name']),
-                    subtitle: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          "${serviceCategories[row['category']]?.$1 ?? 'Other'} · From ${formatPrice(row['currency'], row['startingPrice'])}",
-                        ),
-                        if (row['ratings'] case final Json ratings)
-                          Text(_ratingSummary(ratings)),
-                      ],
-                    ),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => _ProviderPage(
-                          id: row['id'],
-                          name: row['name'],
-                          market: widget.market.code,
-                          area: search!['area']!,
-                          token: widget.token,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              if (busy)
-                const LinearProgressIndicator()
-              else if (error != null) ...[
-                Text(error!),
-                TextButton(
-                  onPressed: () => load(more: retryMore, retry: true),
-                  child: const Text('Try again'),
-                ),
-              ] else if (next != null)
-                TextButton(
-                  onPressed: () => load(more: true),
-                  child: const Text('More providers'),
-                )
-              else if (search != null && items.isEmpty)
-                const Text('No providers found for this area and category.'),
-            ],
+  Widget build(BuildContext context) {
+    final banner = MarketplaceBanner(
+      title: 'Find a provider in ${widget.market.name}',
+      photo: 'assets/service-electrician.jpg',
+    );
+    final filters = <Widget>[
+      Form(
+        key: form,
+        child: TextFormField(
+          controller: area,
+          maxLength: 120,
+          textInputAction: TextInputAction.search,
+          decoration: const InputDecoration(
+            labelText: 'Service area',
+            border: OutlineInputBorder(),
+            counterText: '',
           ),
+          validator: (v) =>
+              (v ?? '').trim().isEmpty ? 'Enter your service area.' : null,
+          onFieldSubmitted: (_) => load(),
         ),
       ),
-    ),
-  );
+      const SizedBox(height: 12),
+      if (isDesktop(context)) ...[
+        Text('Service category', style: Theme.of(context).textTheme.titleSmall),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 6,
+          runSpacing: 4,
+          children: [
+            for (final entry in {
+              '': ('All categories', Icons.apps),
+              ...serviceCategories,
+            }.entries)
+              ChoiceChip(
+                avatar: Icon(entry.value.$2, size: 16),
+                label: Text(entry.value.$1),
+                selected: category == entry.key,
+                showCheckmark: false,
+                onSelected: (_) => setState(() => category = entry.key),
+              ),
+          ],
+        ),
+      ] else
+        DropdownButtonFormField<String>(
+          initialValue: category,
+          decoration: const InputDecoration(
+            labelText: 'Service category',
+            border: OutlineInputBorder(),
+          ),
+          items: [
+            const DropdownMenuItem(value: '', child: Text('All categories')),
+            for (final entry in serviceCategories.entries)
+              DropdownMenuItem(
+                value: entry.key,
+                child: Row(
+                  children: [
+                    Icon(entry.value.$2),
+                    const SizedBox(width: 8),
+                    Text(entry.value.$1),
+                  ],
+                ),
+              ),
+          ],
+          onChanged: (v) => setState(() => category = v ?? ''),
+        ),
+      const SizedBox(height: 12),
+      FilledButton.icon(
+        onPressed: () => load(),
+        icon: const Icon(Icons.search),
+        label: const Text('Find providers'),
+      ),
+    ];
+    final results = <Widget>[
+      if (isDesktop(context) && search == null)
+        const Text('Enter a service area to find providers near you.'),
+      if (search != null) ...[
+        const SizedBox(height: 16),
+        Text(
+          'Providers in ${search!['area']}',
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+      ],
+      MarketplaceCards(
+        children: [
+          for (final row in items)
+            Card(
+              child: ListTile(
+                leading: Icon(
+                  serviceCategories[row['category']]?.$2 ??
+                      Icons.build_outlined,
+                ),
+                title: Text(row['name']),
+                subtitle: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      "${serviceCategories[row['category']]?.$1 ?? 'Other'} · From ${formatPrice(row['currency'], row['startingPrice'])}",
+                    ),
+                    if (row['ratings'] case final Json ratings)
+                      Text(_ratingSummary(ratings)),
+                  ],
+                ),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => _ProviderPage(
+                      id: row['id'],
+                      name: row['name'],
+                      market: widget.market.code,
+                      area: search!['area']!,
+                      token: widget.token,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+      if (busy)
+        const LinearProgressIndicator()
+      else if (error != null) ...[
+        Text(error!),
+        TextButton(
+          onPressed: () => load(more: retryMore, retry: true),
+          child: const Text('Try again'),
+        ),
+      ] else if (next != null)
+        TextButton(
+          onPressed: () => load(more: true),
+          child: const Text('More providers'),
+        )
+      else if (search != null && items.isEmpty)
+        const Text('No providers found for this area and category.'),
+    ];
+    return Scaffold(
+      appBar: AppBar(title: const Text('Services')),
+      body: SafeArea(
+        child: isDesktop(context)
+            ? DesktopBrowse(
+                filterTitle: 'Find a service',
+                filters: filters,
+                heading: banner,
+                results: results,
+              )
+            : Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 640),
+                  child: ListView(
+                    padding: const EdgeInsets.all(16),
+                    children: [
+                      banner,
+                      const SizedBox(height: 16),
+                      ...filters,
+                      ...results,
+                    ],
+                  ),
+                ),
+              ),
+      ),
+    );
+  }
 }
 
 class _ProviderPage extends StatefulWidget {

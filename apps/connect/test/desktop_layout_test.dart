@@ -1,8 +1,12 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:jaytrix_connect/main.dart';
+import 'package:jaytrix_connect/food_page.dart';
+import 'package:jaytrix_connect/services_page.dart';
 
 void main() {
   testWidgets(
@@ -110,6 +114,147 @@ void main() {
           200,
         ),
       ),
+    );
+  });
+  testWidgets(
+    'desktop delivery search retains loaded pages and basket quantities across resize',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1440, 900);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final visits = <Uri>[];
+      const dish = {
+        'id': 4,
+        'name': 'Pilau',
+        'section': 'Lunch',
+        'price': '5000',
+        'totalWithDelivery': '6000',
+      };
+      await http.runWithClient(
+        () async {
+          await tester.pumpWidget(
+            const MaterialApp(
+              home: FoodPage(
+                market: (code: 'TZ', name: 'Tanzania', currency: 'TZS'),
+                token: 'buyer',
+              ),
+            ),
+          );
+          await tester.enterText(find.byType(TextFormField), 'Central');
+          await tester.tap(find.text('Find restaurants'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('More restaurants'));
+          await tester.pumpAndSettle();
+          expect(visits.last.queryParameters, {
+            'market': 'TZ',
+            'area': 'Central',
+            'before': '9',
+          });
+          expect(
+            tester.getCenter(find.text('Kitchen 1')).dy,
+            tester.getCenter(find.text('Kitchen 2')).dy,
+          );
+          tester.view.physicalSize = const Size(390, 800);
+          await tester.pumpAndSettle();
+          expect(visits.length, 2);
+          tester.view.physicalSize = const Size(1440, 900);
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Kitchen 2'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.byTooltip('Add one Pilau'));
+          await tester.pumpAndSettle();
+          expect(
+            tester.getCenter(find.text('Review basket (1)')).dx,
+            lessThan(tester.getCenter(find.byTooltip('Add one Pilau')).dx),
+          );
+          tester.view.physicalSize = const Size(390, 800);
+          await tester.pumpAndSettle();
+          expect(find.text('Review basket (1)'), findsOneWidget);
+          expect(visits.length, 3);
+          expect(tester.takeException(), isNull);
+        },
+        () => MockClient((req) async {
+          visits.add(req.url);
+          final menu = req.url.path.endsWith('/menu');
+          final id = req.url.queryParameters.containsKey('before') ? 2 : 1;
+          return http.Response(
+            jsonEncode(
+              menu
+                  ? {
+                      'restaurant': {'currency': 'TZS'},
+                      'items': [dish],
+                    }
+                  : {
+                      'items': [
+                        {
+                          'id': id,
+                          'name': 'Kitchen $id',
+                          'currency': 'TZS',
+                          'matchingDish': dish,
+                        },
+                      ],
+                      'nextCursor': id == 1 ? 9 : null,
+                    },
+            ),
+            200,
+          );
+        }),
+      );
+    },
+  );
+
+  testWidgets('desktop service categories and compact filters share a search', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1280, 800);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final queries = <Map<String, String>>[];
+    await http.runWithClient(
+      () async {
+        await tester.pumpWidget(
+          const MaterialApp(
+            home: ServicesPage(
+              market: (code: 'TZ', name: 'Tanzania', currency: 'TZS'),
+              token: 'customer',
+            ),
+          ),
+        );
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'Service area'),
+          'Central',
+        );
+        await tester.tap(find.widgetWithText(ChoiceChip, 'Electrician'));
+        await tester.tap(find.text('Find providers'));
+        await tester.pumpAndSettle();
+        expect(queries.single, {
+          'market': 'TZ',
+          'area': 'Central',
+          'category': 'ELECTRICIAN',
+        });
+        expect(
+          find.text('No providers found for this area and category.'),
+          findsOneWidget,
+        );
+        tester.view.physicalSize = const Size(390, 800);
+        await tester.pumpAndSettle();
+        expect(
+          tester
+              .widget<DropdownButton<String>>(
+                find.byType(DropdownButton<String>),
+              )
+              .value,
+          'ELECTRICIAN',
+        );
+        expect(find.text('Central'), findsOneWidget);
+        expect(queries.length, 1);
+      },
+      () => MockClient((req) async {
+        queries.add(req.url.queryParameters);
+        return http.Response('{"items":[]}', 200);
+      }),
     );
   });
 }

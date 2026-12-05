@@ -415,58 +415,170 @@ class DesktopHome extends StatelessWidget {
   );
 }
 
+class MarketplaceBanner extends StatelessWidget {
+  const MarketplaceBanner({
+    super.key,
+    required this.title,
+    required this.photo,
+  });
+  final String title, photo;
+
+  @override
+  Widget build(BuildContext context) => ClipRRect(
+    borderRadius: BorderRadius.circular(24),
+    child: Stack(
+      children: [
+        Positioned.fill(
+          child: Image.asset(
+            photo,
+            fit: BoxFit.cover,
+            excludeFromSemantics: true,
+          ),
+        ),
+        const Positioned.fill(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: [
+                  Color(0xfa102b40),
+                  Color(0xd9102b40),
+                  Color(0x20102b40),
+                ],
+                stops: [0, .43, 1],
+              ),
+            ),
+          ),
+        ),
+        Container(
+          width: double.infinity,
+          alignment: Alignment.bottomLeft,
+          constraints: BoxConstraints(
+            minHeight: isDesktop(context) ? 194 : 148,
+          ),
+          padding: const EdgeInsets.all(24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 470),
+            child: Text(
+              title,
+              style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                color: Colors.white,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class MarketplaceCards extends StatelessWidget {
+  const MarketplaceCards({super.key, required this.children});
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      if (!isDesktop(context) || box.maxWidth < 680) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: children,
+        );
+      }
+      return Wrap(
+        spacing: 16,
+        runSpacing: 8,
+        children: [
+          for (final card in children)
+            SizedBox(width: (box.maxWidth - 16) / 2, child: card),
+        ],
+      );
+    },
+  );
+}
+
 class DesktopBrowse extends StatelessWidget {
   const DesktopBrowse({
     super.key,
     required this.filters,
     required this.results,
-    required this.onRefresh,
+    this.onRefresh,
+    this.filterTitle = 'Filters',
+    this.heading,
+    this.resultsTitle = 'Listings',
   });
   final List<Widget> filters, results;
-  final RefreshCallback onRefresh;
+  final String filterTitle, resultsTitle;
+  final Widget? heading;
+  final RefreshCallback? onRefresh;
 
   @override
-  Widget build(BuildContext context) => Center(
-    child: ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 1280),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(32, 12, 32, 24),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SizedBox(
-              width: 300,
-              child: ListView(
-                padding: const EdgeInsets.all(16),
-                children: [
-                  Text(
-                    'Filters',
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
-                  const SizedBox(height: 16),
-                  ...filters,
-                ],
-              ),
+  Widget build(BuildContext context) {
+    final resultList = ListView(
+      primary: false,
+      physics: const AlwaysScrollableScrollPhysics(),
+      children: [
+        heading ??
+            Text(
+              resultsTitle,
+              style: Theme.of(context).textTheme.headlineMedium,
             ),
-            const VerticalDivider(width: 44),
-            Expanded(
-              child: RefreshIndicator(
-                onRefresh: onRefresh,
-                child: ListView(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  children: [
-                    Text(
-                      'Listings',
-                      style: Theme.of(context).textTheme.headlineMedium,
+        const SizedBox(height: 16),
+        ...results,
+      ],
+    );
+    return ColoredBox(
+      color: _paper,
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1320),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(32, 20, 32, 24),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  width: 296,
+                  child: SingleChildScrollView(
+                    primary: false,
+                    child: Card(
+                      elevation: 0,
+                      margin: EdgeInsets.zero,
+                      color: Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(22),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(20),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(
+                              filterTitle,
+                              style: Theme.of(context).textTheme.titleLarge,
+                            ),
+                            const SizedBox(height: 20),
+                            ...filters,
+                          ],
+                        ),
+                      ),
                     ),
-                    ...results,
-                  ],
+                  ),
                 ),
-              ),
+                const SizedBox(width: 24),
+                Expanded(
+                  child: onRefresh == null
+                      ? resultList
+                      : RefreshIndicator(
+                          onRefresh: onRefresh!,
+                          child: resultList,
+                        ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }

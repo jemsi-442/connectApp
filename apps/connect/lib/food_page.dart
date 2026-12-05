@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
 import 'account_api.dart';
+import 'desktop_layout.dart';
 import 'food_checkout.dart';
 import 'assets_api.dart' show Json, Market, formatPrice;
 
@@ -20,6 +21,7 @@ class _FoodPageState extends State<FoodPage> {
   final area = TextEditingController();
   final form = GlobalKey<FormState>();
   String? selected;
+  GlobalKey resultsKey = GlobalKey();
 
   @override
   void dispose() {
@@ -30,99 +32,104 @@ class _FoodPageState extends State<FoodPage> {
   void search() {
     if (!form.currentState!.validate()) return;
     FocusScope.of(context).unfocus();
-    setState(() => selected = area.text.trim());
+    final next = area.text.trim();
+    if (selected == next) return;
+    setState(() {
+      selected = next;
+      resultsKey = GlobalKey();
+    });
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Food')),
-    body: SafeArea(
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 640),
-          child: ListView(
-            padding: const EdgeInsets.all(18),
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(24),
-                child: Stack(
-                  alignment: Alignment.bottomLeft,
-                  children: [
-                    Image.asset(
-                      'assets/food-pasta.jpg',
-                      fit: BoxFit.cover,
-                      height: 156,
-                      width: double.infinity,
-                      excludeFromSemantics: true,
-                    ),
-                    const Positioned.fill(
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            colors: [Colors.transparent, Color(0xcc09182d)],
-                          ),
-                        ),
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.all(18),
-                      child: Text(
-                        'Restaurants in ${widget.market.name}',
-                        style: Theme.of(context).textTheme.headlineSmall
-                            ?.copyWith(
-                              color: Colors.white,
-                              fontWeight: FontWeight.bold,
-                            ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 16),
-              Form(
-                key: form,
-                child: TextFormField(
-                  controller: area,
-                  maxLength: 120,
-                  textInputAction: TextInputAction.search,
-                  onFieldSubmitted: (_) => search(),
-                  validator: (value) => (value ?? '').trim().isEmpty
-                      ? 'Enter your delivery area.'
-                      : null,
-                  decoration: InputDecoration(
-                    labelText: 'Delivery area',
-                    prefixIcon: const Icon(Icons.place_outlined),
-                    border: const OutlineInputBorder(),
-                    counterText: '',
-                    suffixIcon: IconButton(
-                      tooltip: 'Find restaurants',
-                      onPressed: search,
-                      icon: const Icon(Icons.search),
+  Widget build(BuildContext context) {
+    final wide = isDesktop(context);
+    final title = 'Restaurants in ${widget.market.name}';
+    final banner = MarketplaceBanner(
+      title: title,
+      photo: 'assets/food-pasta.jpg',
+    );
+    final filters = <Widget>[
+      Form(
+        key: form,
+        child: TextFormField(
+          controller: area,
+          maxLength: 120,
+          textInputAction: TextInputAction.search,
+          onFieldSubmitted: (_) => search(),
+          validator: (value) =>
+              (value ?? '').trim().isEmpty ? 'Enter your delivery area.' : null,
+          decoration: InputDecoration(
+            labelText: 'Delivery area',
+            prefixIcon: const Icon(Icons.place_outlined),
+            border: const OutlineInputBorder(),
+            counterText: '',
+            suffixIcon: wide
+                ? null
+                : IconButton(
+                    tooltip: 'Find restaurants',
+                    onPressed: search,
+                    icon: const Icon(Icons.search),
+                  ),
+          ),
+        ),
+      ),
+      if (wide) ...[
+        const SizedBox(height: 12),
+        FilledButton.icon(
+          onPressed: search,
+          icon: const Icon(Icons.search),
+          label: const Text('Find restaurants'),
+        ),
+      ],
+    ];
+    final results = <Widget>[
+      if (selected != null) ...[
+        Text(
+          'Restaurants serving $selected',
+          style: Theme.of(context).textTheme.titleLarge,
+        ),
+        _FoodList(
+          key: resultsKey,
+          market: widget.market,
+          token: widget.token,
+          area: selected!,
+        ),
+      ] else if (wide)
+        const Text(
+          'Enter your delivery area to see restaurants that serve it.',
+        ),
+    ];
+    return Scaffold(
+      appBar: AppBar(title: const Text('Food')),
+      body: SafeArea(
+        child: wide
+            ? DesktopBrowse(
+                filterTitle: 'Delivery',
+                filters: filters,
+                heading: banner,
+                results: results,
+              )
+            : Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 640),
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.all(18),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        banner,
+                        const SizedBox(height: 16),
+                        ...filters,
+                        const SizedBox(height: 24),
+                        ...results,
+                      ],
                     ),
                   ),
                 ),
               ),
-              if (selected != null) ...[
-                const SizedBox(height: 24),
-                Text(
-                  'Restaurants serving $selected',
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-                _FoodList(
-                  key: ValueKey(selected),
-                  market: widget.market,
-                  token: widget.token,
-                  area: selected!,
-                ),
-              ],
-            ],
-          ),
-        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class _FoodList extends StatefulWidget {
@@ -205,25 +212,11 @@ class _FoodListState extends State<_FoodList> {
         builder: (_) => Scaffold(
           appBar: AppBar(title: Text(restaurant['name'] as String)),
           body: SafeArea(
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 640),
-                child: ListView(
-                  padding: const EdgeInsets.all(18),
-                  children: [
-                    Text(
-                      'Menu',
-                      style: Theme.of(context).textTheme.headlineMedium,
-                    ),
-                    _FoodList(
-                      market: widget.market,
-                      token: widget.token,
-                      area: widget.area,
-                      restaurantId: restaurant['id'] as int,
-                    ),
-                  ],
-                ),
-              ),
+            child: _FoodList(
+              market: widget.market,
+              token: widget.token,
+              area: widget.area,
+              restaurantId: restaurant['id'] as int,
             ),
           ),
         ),
@@ -232,21 +225,15 @@ class _FoodListState extends State<_FoodList> {
   }
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      if (menu && quantities.isNotEmpty)
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          child: FilledButton.icon(
-            onPressed: reviewBasket,
-            icon: const Icon(Icons.shopping_basket_outlined),
-            label: Text(
-              'Review basket (${quantities.values.fold(0, (a, b) => a + b)})',
-            ),
-          ),
-        ),
-      for (final row in rows) card(row),
+  Widget build(BuildContext context) {
+    final count = quantities.values.fold(0, (sum, quantity) => sum + quantity);
+    final review = FilledButton.icon(
+      onPressed: reviewBasket,
+      icon: const Icon(Icons.shopping_basket_outlined),
+      label: Text('Review basket ($count)'),
+    );
+    final results = <Widget>[
+      MarketplaceCards(children: [for (final row in rows) card(row)]),
       if (busy)
         const Padding(
           padding: EdgeInsets.all(20),
@@ -267,8 +254,58 @@ class _FoodListState extends State<_FoodList> {
           onPressed: load,
           child: Text(menu ? 'More dishes' : 'More restaurants'),
         ),
-    ],
-  );
+    ];
+    if (!menu) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: results,
+      );
+    }
+    if (isDesktop(context)) {
+      return DesktopBrowse(
+        filterTitle: 'Your basket',
+        resultsTitle: 'Menu',
+        filters: [
+          if (count == 0)
+            const Text('Choose a dish to add it to your basket.')
+          else ...[
+            for (final row in rows)
+              if (quantities.containsKey(row['id']))
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Row(
+                    children: [
+                      Expanded(child: Text(row['name'])),
+                      Text('× ${quantities[row['id']]}'),
+                    ],
+                  ),
+                ),
+            const Divider(),
+            const SizedBox(height: 8),
+            review,
+          ],
+        ],
+        results: results,
+      );
+    }
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 640),
+        child: ListView(
+          padding: const EdgeInsets.all(18),
+          children: [
+            Text('Menu', style: Theme.of(context).textTheme.headlineMedium),
+            if (count > 0)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                child: review,
+              ),
+            ...results,
+          ],
+        ),
+      ),
+    );
+  }
 
   Future<void> reviewBasket() async {
     final draft = attempt ??= FoodCheckoutAttempt();
