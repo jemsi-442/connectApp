@@ -262,6 +262,45 @@ class _ServicesPageState extends State<ServicesPage> {
   }
 }
 
+class _ProviderLayout extends StatelessWidget {
+  const _ProviderLayout({
+    required this.summaryTitle,
+    required this.summary,
+    required this.contentTitle,
+    required this.content,
+  });
+
+  final String summaryTitle, contentTitle;
+  final List<Widget> summary, content;
+
+  @override
+  Widget build(BuildContext context) {
+    if (isDesktop(context)) {
+      return DesktopBrowse(
+        filterTitle: summaryTitle,
+        filters: summary,
+        resultsTitle: contentTitle,
+        results: content,
+      );
+    }
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 640),
+        child: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            ...summary,
+            const SizedBox(height: 16),
+            Text(contentTitle, style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 8),
+            ...content,
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _ProviderPage extends StatefulWidget {
   const _ProviderPage({
     required this.id,
@@ -308,65 +347,74 @@ class _ProviderPageState extends State<_ProviderPage> {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: Text(widget.name)),
     body: SafeArea(
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 640),
-          child: FutureBuilder<Json>(
-            future: profile,
-            builder: (context, snapshot) {
-              if (snapshot.connectionState != ConnectionState.done) {
-                return const Center(child: CircularProgressIndicator());
-              }
-              if (snapshot.hasError) {
-                return Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(_message(snapshot.error!)),
-                    TextButton(
-                      onPressed: refresh,
-                      child: const Text('Try again'),
-                    ),
-                  ],
-                );
-              }
-              final p = snapshot.requireData;
-              final rating = p['ratings'];
-              return ListView(
-                padding: const EdgeInsets.all(16),
+      child: FutureBuilder<Json>(
+        future: profile,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState != ConnectionState.done) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          if (snapshot.hasError) {
+            return Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
-                    serviceCategories[p['category']]?.$1 ?? 'Other',
-                    style: Theme.of(context).textTheme.titleLarge,
+                  Text(_message(snapshot.error!)),
+                  TextButton(
+                    onPressed: refresh,
+                    child: const Text('Try again'),
                   ),
-                  Text(p['description']),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Service areas · ${(p['areas'] as List).map((a) => a['name']).join(', ')}',
+                ],
+              ),
+            );
+          }
+          final p = snapshot.requireData;
+          final rating = p['ratings'];
+          return _ProviderLayout(
+            summaryTitle: 'Provider profile',
+            summary: [
+              Align(
+                alignment: Alignment.centerLeft,
+                child: CircleAvatar(
+                  child: Icon(
+                    serviceCategories[p['category']]?.$2 ??
+                        Icons.build_outlined,
                   ),
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.star_outline),
-                    title: const Text('Customer reviews'),
-                    subtitle: rating == null
-                        ? null
-                        : Text(_ratingSummary(rating)),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => _ProviderReviews(
-                          id: widget.id,
-                          name: widget.name,
-                          market: widget.market,
-                          area: widget.area,
-                        ),
-                      ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                serviceCategories[p['category']]?.$1 ?? 'Other',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              Text(p['description']),
+              const SizedBox(height: 8),
+              Text(
+                'Service areas · ${(p['areas'] as List).map((a) => a['name']).join(', ')}',
+              ),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.star_outline),
+                title: const Text('Customer reviews'),
+                subtitle: rating == null ? null : Text(_ratingSummary(rating)),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => _ProviderReviews(
+                      id: widget.id,
+                      name: widget.name,
+                      market: widget.market,
+                      area: widget.area,
                     ),
                   ),
-                  const SizedBox(height: 20),
-                  Text(
-                    'Choose a service',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
+                ),
+              ),
+            ],
+            contentTitle: 'Choose a service',
+            content: [
+              if ((p['services'] as List).isEmpty)
+                const Text('This provider has no services listed.'),
+              MarketplaceCards(
+                children: [
                   for (final option in p['services'])
                     Card(
                       child: ListTile(
@@ -379,10 +427,10 @@ class _ProviderPageState extends State<_ProviderPage> {
                       ),
                     ),
                 ],
-              );
-            },
-          ),
-        ),
+              ),
+            ],
+          );
+        },
       ),
     ),
   );
@@ -469,91 +517,85 @@ class _ProviderReviewsState extends State<_ProviderReviews> {
         ],
       ),
       body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 640),
-            child: ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                Text(
-                  widget.name,
-                  style: Theme.of(context).textTheme.headlineSmall,
-                ),
-                if (summary != null &&
-                    (summary['count'] > 0 || rating != null)) ...[
-                  Text(_ratingSummary(summary)),
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 4,
-                    children: [
-                      ChoiceChip(
-                        label: const Text('All ratings'),
-                        selected: rating == null,
-                        onSelected: (_) => select(null),
+        child: _ProviderLayout(
+          summaryTitle: 'Ratings',
+          summary: [
+            Text(widget.name, style: Theme.of(context).textTheme.headlineSmall),
+            if (summary != null &&
+                (summary['count'] > 0 || rating != null)) ...[
+              Text(_ratingSummary(summary)),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                children: [
+                  ChoiceChip(
+                    label: const Text('All ratings'),
+                    selected: rating == null,
+                    onSelected: (_) => select(null),
+                  ),
+                  for (int stars = 5; stars >= 1; stars--)
+                    ChoiceChip(
+                      label: Text(
+                        "$stars ★ (${summary['distribution'][stars - 1]})",
                       ),
-                      for (int stars = 5; stars >= 1; stars--)
-                        ChoiceChip(
-                          label: Text(
-                            "$stars ★ (${summary['distribution'][stars - 1]})",
-                          ),
-                          tooltip: stars == 1 ? '1 star' : '$stars stars',
-                          selected: rating == stars,
-                          onSelected: (_) => select(stars),
+                      tooltip: stars == 1 ? '1 star' : '$stars stars',
+                      selected: rating == stars,
+                      onSelected: (_) => select(stars),
+                    ),
+                ],
+              ),
+            ],
+          ],
+          contentTitle: 'Reviews',
+          content: [
+            for (final review in items)
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        review['authorName'],
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      Text(
+                        "${review['rating']} / 5 · ${review['serviceName']}",
+                      ),
+                      Text(
+                        locale.formatMediumDate(
+                          DateTime.parse(review['createdAt']).toLocal(),
                         ),
+                      ),
+                      if (review['comment'] != null) ...[
+                        const SizedBox(height: 8),
+                        Text(review['comment']),
+                      ],
                     ],
                   ),
-                ],
-                const SizedBox(height: 12),
-                for (final review in items)
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            review['authorName'],
-                            style: Theme.of(context).textTheme.titleMedium,
-                          ),
-                          Text(
-                            "${review['rating']} / 5 · ${review['serviceName']}",
-                          ),
-                          Text(
-                            locale.formatMediumDate(
-                              DateTime.parse(review['createdAt']).toLocal(),
-                            ),
-                          ),
-                          if (review['comment'] != null) ...[
-                            const SizedBox(height: 8),
-                            Text(review['comment']),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ),
-                if (loading)
-                  const LinearProgressIndicator()
-                else if (error != null) ...[
-                  Text(error!),
-                  TextButton(
-                    onPressed: () => load(more: retryMore),
-                    child: const Text('Try again'),
-                  ),
-                ] else if (items.isEmpty)
-                  Text(
-                    rating == null
-                        ? 'No reviews yet'
-                        : 'No reviews with this rating.',
-                  )
-                else if (next != null)
-                  TextButton(
-                    onPressed: () => load(more: true),
-                    child: const Text('More reviews'),
-                  ),
-              ],
-            ),
-          ),
+                ),
+              ),
+            if (loading)
+              const LinearProgressIndicator()
+            else if (error != null) ...[
+              Text(error!),
+              TextButton(
+                onPressed: () => load(more: retryMore),
+                child: const Text('Try again'),
+              ),
+            ] else if (items.isEmpty)
+              Text(
+                rating == null
+                    ? 'No reviews yet'
+                    : 'No reviews with this rating.',
+              )
+            else if (next != null)
+              TextButton(
+                onPressed: () => load(more: true),
+                child: const Text('More reviews'),
+              ),
+          ],
         ),
       ),
     );
@@ -694,78 +736,83 @@ class _JobFormState extends State<_JobForm> {
           title: Text(saved == null ? 'Request service' : 'Request received'),
         ),
         body: SafeArea(
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 600),
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(16),
-                child: Form(
-                  key: form,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(
-                        saved?['serviceName'] ?? widget.service['name'],
-                        style: Theme.of(context).textTheme.titleLarge,
-                      ),
-                      Text(saved?['providerName'] ?? widget.provider['name']),
-                      Text(
-                        "Starting price · ${formatPrice(currency, saved?['startingPrice'] ?? widget.draft.pending?['expectedStartingPrice'] ?? widget.service['startingPrice'])}",
-                      ),
-                      Text(saved?['area'] ?? widget.area),
-                      const SizedBox(height: 16),
-                      if (saved != null) ...[
-                        Text(
-                          "Request #${saved['id']}",
-                          style: Theme.of(context).textTheme.titleMedium,
-                        ),
-                        Text(saved['title']),
-                        Text(saved['description']),
-                        if (saved['preferredTime'] != null)
-                          Text("Preferred time · ${saved['preferredTime']}"),
-                        if (saved['budget'] != null)
-                          Text(
-                            "Budget · ${formatPrice(currency, saved['budget'])}",
-                          ),
-                      ] else ...[
-                        field('title', 'Job title', 120),
-                        field('description', 'Job description', 2000),
-                        field(
-                          'preferredTime',
-                          'Preferred time (optional)',
-                          120,
-                          optional: true,
-                        ),
-                        field(
-                          'budget',
-                          'Budget ($currency, optional)',
-                          17,
-                          optional: true,
-                          money: true,
-                        ),
-                        if (error != null) Text(error!),
-                        if (busy)
-                          const LinearProgressIndicator()
-                        else if (review)
-                          FilledButton(
-                            onPressed: () => Navigator.pop(context, true),
-                            child: const Text('Review provider'),
-                          )
-                        else
-                          FilledButton(
-                            onPressed: submit,
-                            child: Text(
-                              widget.draft.pending == null
-                                  ? 'Send request'
-                                  : 'Retry request',
+          child: _ProviderLayout(
+            summaryTitle: 'Selected service',
+            summary: [
+              Text(
+                saved?['serviceName'] ?? widget.service['name'],
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              Text(saved?['providerName'] ?? widget.provider['name']),
+              Text(
+                "Starting price · ${formatPrice(currency, saved?['startingPrice'] ?? widget.draft.pending?['expectedStartingPrice'] ?? widget.service['startingPrice'])}",
+              ),
+              Text(saved?['area'] ?? widget.area),
+            ],
+            contentTitle: saved == null
+                ? 'Job details'
+                : "Request #${saved['id']}",
+            content: [
+              Card(
+                elevation: 0,
+                margin: EdgeInsets.zero,
+                color: Theme.of(context).colorScheme.surface,
+                child: Padding(
+                  padding: EdgeInsets.all(isDesktop(context) ? 24 : 16),
+                  child: Form(
+                    key: form,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (saved != null) ...[
+                          Text(saved['title']),
+                          Text(saved['description']),
+                          if (saved['preferredTime'] != null)
+                            Text("Preferred time · ${saved['preferredTime']}"),
+                          if (saved['budget'] != null)
+                            Text(
+                              "Budget · ${formatPrice(currency, saved['budget'])}",
                             ),
+                        ] else ...[
+                          field('title', 'Job title', 120),
+                          field('description', 'Job description', 2000),
+                          field(
+                            'preferredTime',
+                            'Preferred time (optional)',
+                            120,
+                            optional: true,
                           ),
+                          field(
+                            'budget',
+                            'Budget ($currency, optional)',
+                            17,
+                            optional: true,
+                            money: true,
+                          ),
+                          if (error != null) Text(error!),
+                          if (busy)
+                            const LinearProgressIndicator()
+                          else if (review)
+                            FilledButton(
+                              onPressed: () => Navigator.pop(context, true),
+                              child: const Text('Review provider'),
+                            )
+                          else
+                            FilledButton(
+                              onPressed: submit,
+                              child: Text(
+                                widget.draft.pending == null
+                                    ? 'Send request'
+                                    : 'Retry request',
+                              ),
+                            ),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
                 ),
               ),
-            ),
+            ],
           ),
         ),
       ),

@@ -9,6 +9,10 @@ void main() {
   testWidgets(
     'a priced service is reviewed again after a change and retries reuse the request',
     (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 800);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
       var detailReads = 0;
       final writes = <http.Request>[];
       const provider = {
@@ -54,8 +58,23 @@ void main() {
           await tap('Plumber');
           await tap('Find providers');
           await tap('River Plumbing');
+          tester.view.physicalSize = const Size(1280, 800);
+          await tester.pumpAndSettle();
+          expect(
+            tester.getCenter(find.text('Provider profile')).dx,
+            lessThan(tester.getCenter(find.text('Choose a service')).dx),
+          );
+          expect(detailReads, 1);
           await tap('Tap repair');
+          expect(
+            tester.getCenter(find.text('Selected service')).dx,
+            lessThan(tester.getCenter(find.text('Job details')).dx),
+          );
           await fill();
+          tester.view.physicalSize = const Size(390, 800);
+          await tester.pumpAndSettle();
+          expect(find.text('Leaking tap'), findsOneWidget);
+          expect(find.text('Replace tap seal'), findsOneWidget);
           await tap('Send request');
           await tap('Review provider');
           expect(find.text('From TZS 4,500'), findsOneWidget);
@@ -115,6 +134,8 @@ void main() {
           expect(req.method, 'PUT');
           expect(req.headers['Authorization'], 'Bearer customer');
           final body = jsonDecode(req.body);
+          expect(body['description'], 'Replace tap seal');
+          expect(body['title'], 'Leaking tap');
           writes.add(req);
           expect(
             body['expectedStartingPrice'],
@@ -146,6 +167,10 @@ void main() {
   testWidgets(
     'public reviews keep overall counts and retry the filtered page',
     (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1280, 800);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
       final pages = <Map<String, String>>[];
       const summary = {
         'average': 4.3,
@@ -186,9 +211,21 @@ void main() {
           await tap(find.text('River Plumbing'));
           await tap(find.text('Customer reviews'));
           expect(find.text('First reviewer'), findsOneWidget);
+          expect(
+            tester.getCenter(find.text('Ratings')).dx,
+            lessThan(tester.getCenter(find.text('First reviewer')).dx),
+          );
           await tap(find.byTooltip('1 star'));
           expect(find.text('No reviews with this rating.'), findsOneWidget);
           await tap(find.byTooltip('4 stars'));
+          tester.view.physicalSize = const Size(390, 800);
+          await tester.pumpAndSettle();
+          expect(
+            tester
+                .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, '4 ★ (2)'))
+                .selected,
+            isTrue,
+          );
           expect(find.text('Second reviewer'), findsOneWidget);
           expect(find.text('First reviewer'), findsNothing);
           expect(find.text('4.3 / 5 · 3 reviews'), findsOneWidget);
