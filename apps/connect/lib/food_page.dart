@@ -138,12 +138,14 @@ class _FoodList extends StatefulWidget {
     required this.market,
     required this.area,
     this.restaurantId,
+    this.restaurantName,
     required this.token,
   });
   final String token;
   final Market market;
   final String area;
   final int? restaurantId;
+  final String? restaurantName;
 
   @override
   State<_FoodList> createState() => _FoodListState();
@@ -217,6 +219,7 @@ class _FoodListState extends State<_FoodList> {
               token: widget.token,
               area: widget.area,
               restaurantId: restaurant['id'] as int,
+              restaurantName: restaurant['name'] as String,
             ),
           ),
         ),
@@ -313,6 +316,7 @@ class _FoodListState extends State<_FoodList> {
       MaterialPageRoute(
         builder: (_) => FoodCheckout(
           restaurantId: widget.restaurantId!,
+          restaurantName: widget.restaurantName,
           market: widget.market.code,
           area: widget.area,
           token: widget.token,

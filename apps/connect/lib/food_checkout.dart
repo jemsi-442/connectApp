@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
 import 'account_api.dart';
+import 'desktop_layout.dart';
 import 'food_orders_page.dart';
 import 'assets_api.dart' show Json, formatPrice, newClientKey;
 
@@ -19,6 +20,7 @@ class FoodCheckout extends StatefulWidget {
   const FoodCheckout({
     super.key,
     required this.restaurantId,
+    this.restaurantName,
     required this.market,
     required this.area,
     required this.token,
@@ -31,6 +33,7 @@ class FoodCheckout extends StatefulWidget {
     super.key,
     required int orderId,
     required this.restaurantId,
+    this.restaurantName,
     required this.market,
     required this.area,
     required this.token,
@@ -41,6 +44,7 @@ class FoodCheckout extends StatefulWidget {
 
   final int? previousOrderId;
   final int restaurantId;
+  final String? restaurantName;
   final String market, area, token;
   final Map<int, int> quantities;
   final FoodCheckoutAttempt attempt;
@@ -221,6 +225,137 @@ class _FoodCheckoutState extends State<FoodCheckout> {
   Widget build(BuildContext context) {
     final data = order ?? quote;
     final currency = data?['currency'] as String?;
+    final theme = Theme.of(context);
+    final status = <Widget>[
+      if (message != null)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Semantics(liveRegion: true, child: Text(message!)),
+        ),
+      if (busy) const LinearProgressIndicator(),
+    ];
+    final items = <Widget>[
+      if (data != null)
+        for (final item in data['items'])
+          Card(
+            elevation: 0,
+            child: ListTile(
+              leading: const Icon(Icons.restaurant_outlined),
+              title: Text(item['name']),
+              subtitle: Text(
+                "${item['quantity']} × ${formatPrice(currency!, item['unitPrice'])}",
+              ),
+              trailing: Text(formatPrice(currency, item['lineTotal'])),
+            ),
+          ),
+    ];
+    final summary = <Widget>[
+      if (data != null) ...[
+        for (final entry in {
+          'Subtotal': 'subtotal',
+          'Delivery': 'deliveryFee',
+          'Total': 'total',
+        }.entries) ...[
+          if (entry.key == 'Total') const Divider(),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 5),
+            child: Row(
+              children: [
+                Expanded(child: Text(entry.key)),
+                Expanded(
+                  child: Text(
+                    formatPrice(currency!, data[entry.value]),
+                    textAlign: TextAlign.end,
+                    style: entry.key == 'Total'
+                        ? theme.textTheme.titleMedium
+                        : null,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+        const SizedBox(height: 12),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.place_outlined),
+          title: Text(order?['deliveryAddress'] ?? widget.area),
+          subtitle: Text(order == null ? 'Delivery area' : widget.area),
+        ),
+      ],
+      if (order == null && quote != null)
+        Form(
+          key: form,
+          child: TextFormField(
+            controller: address,
+            maxLength: 400,
+            readOnly: busy || widget.attempt.pendingBody != null,
+            decoration: const InputDecoration(
+              labelText: 'Delivery address',
+              border: OutlineInputBorder(),
+            ),
+            validator: (v) => (v ?? '').trim().isEmpty
+                ? 'Enter your delivery address.'
+                : null,
+          ),
+        ),
+      ...status,
+      if (!busy)
+        if (order == null && quote == null)
+          OutlinedButton(
+            onPressed: () => run(loadQuote),
+            child: const Text('Retry quote'),
+          )
+        else if (order == null)
+          FilledButton(
+            onPressed: () {
+              if (form.currentState!.validate()) {
+                FocusScope.of(context).unfocus();
+                run(place);
+              }
+            },
+            child: Text(
+              widget.attempt.pendingBody == null
+                  ? 'Place order'
+                  : 'Retry order',
+            ),
+          )
+        else ...[
+          OutlinedButton.icon(
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => FoodTrackingPage(
+                  orderId: order!['id'],
+                  token: widget.token,
+                ),
+              ),
+            ),
+            icon: const Icon(Icons.delivery_dining),
+            label: const Text('Track order'),
+          ),
+          if (foodPaymentSandbox && currency == 'TZS') ...[
+            if (payment != null)
+              ListTile(
+                title: Text("Sandbox payment: ${payment!['status']}"),
+                subtitle: SelectableText(payment!['reference']),
+              ),
+            if (payment == null || payment!['status'] == 'PENDING')
+              FilledButton.tonal(
+                onPressed: () => run(sandbox),
+                child: Text(
+                  payment == null
+                      ? 'Start sandbox payment'
+                      : 'Confirm sandbox payment',
+                ),
+              ),
+          ],
+        ],
+    ];
+    final restaurant =
+        order?['restaurantName'] as String? ?? widget.restaurantName;
+    final heading = order == null
+        ? 'Basket items'
+        : "Order #${order!['id']} placed";
     return PopScope(
       canPop: !busy,
       child: Scaffold(
@@ -228,133 +363,43 @@ class _FoodCheckoutState extends State<FoodCheckout> {
           title: Text(order == null ? 'Your basket' : 'Order receipt'),
         ),
         body: SafeArea(
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 620),
-              child: ListView(
-                padding: const EdgeInsets.all(20),
-                children: [
-                  if (widget.previousOrderId != null && order == null)
-                    ListTile(
-                      leading: const Icon(Icons.place_outlined),
-                      title: Text(widget.area),
-                      subtitle: const Text('Delivery area'),
-                    ),
-                  if (order != null)
-                    Text(
-                      "Order #${order!['id']} placed",
-                      style: Theme.of(context).textTheme.headlineSmall,
-                    ),
-                  if (data != null) ...[
-                    Card(
-                      child: Column(
-                        children: [
-                          for (final item in data['items'])
-                            ListTile(
-                              title: Text(item['name']),
-                              subtitle: Text(
-                                "${item['quantity']} × ${formatPrice(currency!, item['unitPrice'])}",
-                              ),
-                              trailing: Text(
-                                formatPrice(currency, item['lineTotal']),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                    for (final entry in {
-                      'Subtotal': 'subtotal',
-                      'Delivery': 'deliveryFee',
-                      'Total': 'total',
-                    }.entries)
-                      ListTile(
-                        title: Text(entry.key),
-                        trailing: Text(
-                          formatPrice(currency!, data[entry.value]),
-                        ),
-                      ),
-                  ],
-                  if (quote != null && order == null) ...[
-                    Form(
-                      key: form,
-                      child: TextFormField(
-                        controller: address,
-                        maxLength: 400,
-                        readOnly: busy || widget.attempt.pendingBody != null,
-                        decoration: const InputDecoration(
-                          labelText: 'Delivery address',
-                          border: OutlineInputBorder(),
-                        ),
-                        validator: (v) => (v ?? '').trim().isEmpty
-                            ? 'Enter your delivery address.'
-                            : null,
-                      ),
-                    ),
-                  ],
-                  if (message != null)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      child: Semantics(liveRegion: true, child: Text(message!)),
-                    ),
-                  if (busy)
-                    const LinearProgressIndicator()
-                  else if (order == null && quote == null)
-                    OutlinedButton(
-                      onPressed: () => run(loadQuote),
-                      child: const Text('Retry quote'),
-                    )
-                  else if (order == null)
-                    FilledButton(
-                      onPressed: () {
-                        if (form.currentState!.validate()) {
-                          FocusScope.of(context).unfocus();
-                          run(place);
-                        }
-                      },
-                      child: Text(
-                        widget.attempt.pendingBody == null
-                            ? 'Place order'
-                            : 'Retry order',
-                      ),
-                    )
-                  else ...[
-                    ListTile(
-                      leading: const Icon(Icons.place_outlined),
-                      title: Text(order!['deliveryAddress']),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: () => Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) => FoodTrackingPage(
-                            orderId: order!['id'],
-                            token: widget.token,
-                          ),
-                        ),
-                      ),
-                      icon: const Icon(Icons.delivery_dining),
-                      label: const Text('Track order'),
-                    ),
-                    if (foodPaymentSandbox && currency == 'TZS') ...[
-                      if (payment != null)
-                        ListTile(
-                          title: Text("Sandbox payment: ${payment!['status']}"),
-                          subtitle: SelectableText(payment!['reference']),
-                        ),
-                      if (payment == null || payment!['status'] == 'PENDING')
-                        FilledButton.tonal(
-                          onPressed: () => run(sandbox),
-                          child: Text(
-                            payment == null
-                                ? 'Start sandbox payment'
-                                : 'Confirm sandbox payment',
-                          ),
-                        ),
+          child: isDesktop(context) && data != null
+              ? DesktopBrowse(
+                  filterTitle: 'Order summary',
+                  filters: summary,
+                  heading: MarketplaceBanner(
+                    title: restaurant ?? heading,
+                    photo: 'assets/food-pasta.jpg',
+                  ),
+                  results: [
+                    if (restaurant != null) ...[
+                      Text(heading, style: theme.textTheme.titleLarge),
+                      const SizedBox(height: 12),
                     ],
+                    ...items,
                   ],
-                ],
-              ),
-            ),
-          ),
+                )
+              : Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 620),
+                    child: ListView(
+                      padding: const EdgeInsets.all(20),
+                      children: [
+                        if (data != null) ...[
+                          Text(heading, style: theme.textTheme.headlineSmall),
+                          if (restaurant != null) Text(restaurant),
+                          const SizedBox(height: 12),
+                          ...items,
+                          const SizedBox(height: 12),
+                        ],
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: summary,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
         ),
       ),
     );

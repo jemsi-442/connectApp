@@ -162,6 +162,7 @@ class _FoodOrdersPageState extends State<FoodOrdersPage> {
         builder: (_) => FoodCheckout.reorder(
           orderId: id,
           restaurantId: order['restaurantId'],
+          restaurantName: order['restaurantName'],
           market: order['marketCode'],
           area: order['area'],
           token: widget.token,

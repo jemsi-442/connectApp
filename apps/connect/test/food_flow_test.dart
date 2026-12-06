@@ -11,6 +11,10 @@ void main() {
   testWidgets(
     'review a revised basket and retry the same order after a lost response',
     (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(760, 800);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
       final visits = <Uri>[];
       final checkoutPaths = <String>[];
       final sent = <Map<String, dynamic>>[];
@@ -69,11 +73,33 @@ void main() {
             find.widgetWithText(TextFormField, 'Delivery address'),
             'Garden Road',
           );
+          tester.view.physicalSize = const Size(1280, 800);
+          await tester.pumpAndSettle();
+          expect(
+            tester.getCenter(find.text('Order summary')).dx,
+            lessThan(tester.getCenter(find.text('Pilau')).dx),
+          );
+          expect(find.text('Lunch Kitchen'), findsOneWidget);
+          expect(find.text('Garden Road'), findsOneWidget);
           await tap(find.text('Place order'));
           expect(find.textContaining('The price changed'), findsOneWidget);
           expect(find.text('TZS 7,500.5'), findsOneWidget);
           await tap(find.text('Place order'));
+          tester.view.physicalSize = const Size(390, 800);
+          await tester.pumpAndSettle();
+          expect(find.text('Order summary'), findsNothing);
+          expect(
+            tester.widget<TextField>(find.byType(TextField)).readOnly,
+            isTrue,
+          );
           await tap(find.text('Retry order'));
+          tester.view.physicalSize = const Size(1280, 800);
+          await tester.pumpAndSettle();
+          expect(find.text('Track order'), findsOneWidget);
+          expect(
+            visits.where((url) => url.path.endsWith('/quote')),
+            hasLength(1),
+          );
           expect(checkoutPaths.toSet().length, 1);
           expect(sent[1], sent[2]);
           expect(sent.map((body) => body['expectedTotal']), [
@@ -202,6 +228,7 @@ void main() {
       Future<void> tap(String text) async {
         final button = find.text(text);
         await tester.ensureVisible(button);
+        await tester.pumpAndSettle();
         await tester.tap(button);
         await tester.pumpAndSettle();
       }
