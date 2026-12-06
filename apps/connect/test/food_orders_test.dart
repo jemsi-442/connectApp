@@ -7,6 +7,72 @@ import 'package:http/testing.dart';
 import 'package:jaytrix_connect/food_orders_page.dart';
 
 void main() {
+  testWidgets(
+    'tracking keeps the latest event and order context across widths',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1280, 800);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      var reads = 0;
+      await http.runWithClient(
+        () async {
+          await tester.pumpWidget(
+            const MaterialApp(
+              home: FoodTrackingPage(
+                orderId: 7,
+                token: 'buyer',
+                restaurantName: 'Harbour Kitchen',
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(
+            tester.getCenter(find.text('Current status')).dx,
+            lessThan(tester.getCenter(find.text('Order history')).dx),
+          );
+          expect(find.text('Out for delivery'), findsNWidgets(2));
+          expect(find.text('Harbour Kitchen'), findsOneWidget);
+          expect(find.text('Mark as delivered'), findsNothing);
+          expect(
+            tester.getCenter(find.text('Preparing')).dy,
+            lessThan(tester.getCenter(find.text('Order placed')).dy),
+          );
+          tester.view.physicalSize = const Size(390, 800);
+          await tester.pumpAndSettle();
+          expect(find.text('Order tracking'), findsOneWidget);
+          expect(find.text('Out for delivery'), findsOneWidget);
+          expect(find.text('Harbour Kitchen'), findsOneWidget);
+          expect(reads, 1);
+          await tester.tap(find.byTooltip('Refresh tracking'));
+          await tester.pumpAndSettle();
+          expect(find.text('Delivered'), findsOneWidget);
+          expect(reads, 2);
+        },
+        () => MockClient((request) async {
+          expect(request.url.path, '/api/v1/me/food/orders/7/tracking');
+          reads++;
+          final statuses = [
+            'PLACED',
+            'PREPARING',
+            'OUT_FOR_DELIVERY',
+            if (reads > 1) 'DELIVERED',
+          ];
+          return http.Response(
+            jsonEncode({
+              'status': statuses.last,
+              'history': [
+                for (final (index, status) in statuses.indexed)
+                  {'status': status, 'occurredAt': '2026-12-01T10:0$index:00Z'},
+              ],
+            }),
+            200,
+          );
+        }),
+      );
+    },
+  );
+
   testWidgets('older orders survive a page retry and a tracking update', (
     tester,
   ) async {
@@ -81,6 +147,10 @@ void main() {
   testWidgets(
     'a restaurant can cancel a decline and recover from a stale action',
     (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1280, 800);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
       var writes = 0;
       var status = 'PLACED';
       Map<String, dynamic> timeline() => {
@@ -113,7 +183,7 @@ void main() {
           await tester.tap(find.text('Accept order'));
           await tester.pumpAndSettle();
           expect(writes, 1);
-          expect(find.text('Declined by restaurant'), findsOneWidget);
+          expect(find.text('Declined by restaurant'), findsNWidgets(2));
           expect(find.text('Accept order'), findsNothing);
         },
         () => MockClient((request) async {

@@ -326,6 +326,8 @@ class _FoodCheckoutState extends State<FoodCheckout> {
               MaterialPageRoute(
                 builder: (_) => FoodTrackingPage(
                   orderId: order!['id'],
+                  restaurantName:
+                      order!['restaurantName'] ?? widget.restaurantName,
                   token: widget.token,
                 ),
               ),

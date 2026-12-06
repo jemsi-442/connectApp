@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
 import 'account_api.dart';
+import 'desktop_layout.dart';
 import 'food_checkout.dart';
 import 'service_requests_page.dart' show openFoodOrderMessages;
 import 'assets_api.dart' show Json, formatPrice;
@@ -182,6 +183,7 @@ class _FoodOrdersPageState extends State<FoodOrdersPage> {
       MaterialPageRoute(
         builder: (_) => FoodTrackingPage(
           orderId: order['id'],
+          restaurantName: order['restaurantName'],
           incoming: widget.incoming,
           token: widget.token,
           onUpdate: (tracking) => latest = tracking,
@@ -337,12 +339,14 @@ class FoodTrackingPage extends StatefulWidget {
     required this.orderId,
     this.incoming = false,
     this.fromMessages = false,
+    this.restaurantName,
     this.onUpdate,
     required this.token,
   });
   final int orderId;
   final bool incoming;
   final bool fromMessages;
+  final String? restaurantName;
   final ValueChanged<Json>? onUpdate;
   final String token;
 
@@ -478,102 +482,155 @@ class _FoodTrackingPageState extends State<FoodTrackingPage> {
       ],
     ),
     body: SafeArea(
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 640),
-          child: FutureBuilder<Json>(
-            future: tracking,
-            builder: (context, snapshot) {
-              if (snapshot.connectionState != ConnectionState.done) {
-                return const Center(child: CircularProgressIndicator());
-              }
-              if (snapshot.hasError) {
-                return Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(_error(snapshot.error!)),
-                    TextButton(
-                      onPressed: refresh,
-                      child: const Text('Try again'),
+      child: FutureBuilder<Json>(
+        future: tracking,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState != ConnectionState.done) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          if (snapshot.hasError) {
+            return Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(_error(snapshot.error!)),
+                  TextButton(
+                    onPressed: refresh,
+                    child: const Text('Try again'),
+                  ),
+                ],
+              ),
+            );
+          }
+          final data = snapshot.requireData;
+          final status = data['status'] as String;
+          final history = (data['history'] as List)
+              .cast<Json>()
+              .reversed
+              .toList();
+          final theme = Theme.of(context);
+          final merchant = widget.incoming ? receipt : null;
+          final restaurant =
+              merchant?['restaurantName'] ?? widget.restaurantName;
+          final details = <Widget>[
+            if (restaurant != null)
+              Text(restaurant, style: theme.textTheme.titleLarge),
+            if (merchant != null) ...[
+              const SizedBox(height: 12),
+              for (final item in merchant['items'] as List)
+                Text("${item['quantity']} × ${item['name']}"),
+              const Divider(),
+              Text(
+                "Total · ${formatPrice(merchant['currency'], merchant['total'])}",
+              ),
+              const SizedBox(height: 8),
+              Text("Deliver to ${merchant['deliveryAddress']}"),
+              for (final next
+                  in (data['allowedNextStatuses'] as List).whereType<String>())
+                if (_actions.containsKey(next))
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: next == 'REJECTED'
+                        ? OutlinedButton(
+                            onPressed: updating
+                                ? null
+                                : () => changeStatus(next),
+                            child: Text(_actions[next]!),
+                          )
+                        : FilledButton(
+                            onPressed: updating
+                                ? null
+                                : () => changeStatus(next),
+                            child: Text(_actions[next]!),
+                          ),
+                  ),
+            ],
+          ];
+          final timeline = Card(
+            color: theme.colorScheme.surface,
+            margin: EdgeInsets.zero,
+            elevation: 0,
+            child: Column(
+              children: [
+                for (final (index, event) in history.indexed) ...[
+                  if (index > 0) const Divider(height: 1, indent: 72),
+                  ListTile(
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 4,
                     ),
-                  ],
-                );
-              }
-              final data = snapshot.requireData;
-              final history = (data['history'] as List).cast<Json>().reversed;
-              return ListView(
+                    leading: CircleAvatar(
+                      backgroundColor: index == 0
+                          ? theme.colorScheme.primaryContainer
+                          : theme.colorScheme.surfaceContainerHighest,
+                      child: Icon(_statusIcon(event['status']), size: 20),
+                    ),
+                    title: Text(_statuses[event['status']] ?? event['status']),
+                    subtitle: Text(_orderTime(context, event['occurredAt'])),
+                  ),
+                ],
+                if (history.isEmpty)
+                  const ListTile(title: Text('No tracking events yet.')),
+              ],
+            ),
+          );
+          if (isDesktop(context)) {
+            return DesktopBrowse(
+              filterTitle: 'Current status',
+              filters: [
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: CircleAvatar(
+                    backgroundColor: theme.colorScheme.primaryContainer,
+                    child: Icon(_statusIcon(status)),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  _statuses[status] ?? status,
+                  style: theme.textTheme.headlineSmall,
+                ),
+                if (history.isNotEmpty)
+                  Text(_orderTime(context, history.first['occurredAt'])),
+                if (details.isNotEmpty) ...[
+                  const Divider(height: 32),
+                  ...details,
+                ],
+              ],
+              resultsTitle: 'Order history',
+              results: [timeline],
+            );
+          }
+          return Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 640),
+              child: ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
-                  if (widget.incoming && receipt != null) ...[
-                    Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              receipt!['restaurantName'],
-                              style: Theme.of(context).textTheme.titleLarge,
-                            ),
-                            const SizedBox(height: 12),
-                            for (final item in receipt!['items'] as List)
-                              Text("${item['quantity']} × ${item['name']}"),
-                            const Divider(),
-                            Text(
-                              "Total · ${formatPrice(receipt!['currency'], receipt!['total'])}",
-                            ),
-                            const SizedBox(height: 8),
-                            Text("Deliver to ${receipt!['deliveryAddress']}"),
-                          ],
-                        ),
-                      ),
-                    ),
-                    for (final status
-                        in (data['allowedNextStatuses'] as List)
-                            .whereType<String>())
-                      if (_actions.containsKey(status))
-                        status == 'REJECTED'
-                            ? OutlinedButton(
-                                onPressed: updating
-                                    ? null
-                                    : () => changeStatus(status),
-                                child: Text(_actions[status]!),
-                              )
-                            : FilledButton(
-                                onPressed: updating
-                                    ? null
-                                    : () => changeStatus(status),
-                                child: Text(_actions[status]!),
-                              ),
+                  if (details.isNotEmpty) ...[
+                    ...details,
                     const SizedBox(height: 16),
                   ],
-                  Text(
-                    'Order tracking',
-                    style: Theme.of(context).textTheme.headlineSmall,
-                  ),
+                  Text('Order tracking', style: theme.textTheme.headlineSmall),
                   const SizedBox(height: 12),
-                  for (final event in history)
-                    Card(
-                      child: ListTile(
-                        leading: Icon(
-                          event['status'] == data['status']
-                              ? Icons.radio_button_checked
-                              : Icons.check,
-                        ),
-                        title: Text(
-                          _statuses[event['status']] ?? event['status'],
-                        ),
-                        subtitle: Text(
-                          _orderTime(context, event['occurredAt']),
-                        ),
-                      ),
-                    ),
+                  if (history.isEmpty) Text(_statuses[status] ?? status),
+                  timeline,
                 ],
-              );
-            },
-          ),
-        ),
+              ),
+            ),
+          );
+        },
       ),
     ),
   );
 }
+
+IconData _statusIcon(String status) => switch (status) {
+  'PLACED' => Icons.receipt_long_outlined,
+  'CONFIRMED' => Icons.task_alt,
+  'PREPARING' => Icons.restaurant_menu,
+  'OUT_FOR_DELIVERY' => Icons.delivery_dining,
+  'DELIVERED' => Icons.check_circle_outline,
+  'REJECTED' => Icons.cancel_outlined,
+  _ => Icons.schedule_outlined,
+};
