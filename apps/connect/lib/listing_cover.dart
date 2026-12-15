@@ -3,8 +3,14 @@ import 'package:flutter/material.dart';
 import 'assets_api.dart';
 
 class ListingCover extends StatelessWidget {
-  const ListingCover({super.key, required this.listing, this.token});
+  const ListingCover({
+    super.key,
+    required this.listing,
+    this.token,
+    this.fit = BoxFit.cover,
+  });
 
+  final BoxFit fit;
   final Listing listing;
   final String? token;
 
@@ -14,7 +20,7 @@ class ListingCover extends StatelessWidget {
     child: Image.network(
       listing.coverUrl(ownerView: token != null),
       headers: token == null ? null : {'Authorization': 'Bearer $token'},
-      fit: BoxFit.cover,
+      fit: fit,
       semanticLabel: 'Cover photo for ${listing.title}',
       errorBuilder: (_, _, _) => ColoredBox(
         color: Theme.of(context).colorScheme.surfaceContainerHigh,

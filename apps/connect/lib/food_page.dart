@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'account_api.dart';
 import 'desktop_layout.dart';
 import 'food_checkout.dart';
+import 'food_orders_page.dart' show FoodOrdersPage;
 import 'assets_api.dart' show Json, Market, formatPrice;
 
 class FoodPage extends StatefulWidget {
@@ -21,7 +22,60 @@ class _FoodPageState extends State<FoodPage> {
   final area = TextEditingController();
   final form = GlobalKey<FormState>();
   String? selected;
+  String selectedCategory = 'All Food';
+  final favorites = <String>{};
   GlobalKey resultsKey = GlobalKey();
+
+  static const _categories = <(String, String)>[
+    ('🍽️', 'All Food'),
+    ('🍕', 'Pizza'),
+    ('🍔', 'Burger'),
+    ('🍲', 'African Food'),
+    ('🍟', 'Fast Food'),
+    ('🥤', 'Drinks'),
+    ('🍿', 'Snacks'),
+    ('🐟', 'Seafood'),
+    ('•••', 'Others'),
+  ];
+
+  static const _restaurants = <_FeaturedRestaurant>[
+    _FeaturedRestaurant(
+      name: 'Kigamboni Grill',
+      rating: '4.7',
+      reviews: '1.2k',
+      area: 'Kigamboni, Dar es Salaam',
+      delivery: '25 – 40 min',
+      image: 'assets/dashboard/pilau.webp',
+      category: 'African Food',
+    ),
+    _FeaturedRestaurant(
+      name: 'Burger House',
+      rating: '4.6',
+      reviews: '980',
+      area: 'Dar es Salaam',
+      delivery: '20 – 35 min',
+      image: 'assets/dashboard/burger.webp',
+      category: 'Burger',
+    ),
+    _FeaturedRestaurant(
+      name: 'Mama Kitchen',
+      rating: '4.8',
+      reviews: '1.5k',
+      area: 'Mikocheni, Dar es Salaam',
+      delivery: '25 – 45 min',
+      image: 'assets/dashboard/chicken.webp',
+      category: 'African Food',
+    ),
+    _FeaturedRestaurant(
+      name: 'Pizza Point',
+      rating: '4.7',
+      reviews: '870',
+      area: 'Masaki, Dar es Salaam',
+      delivery: '30 – 50 min',
+      image: 'assets/food-pasta.jpg',
+      category: 'Pizza',
+    ),
+  ];
 
   @override
   void dispose() {
@@ -30,7 +84,16 @@ class _FoodPageState extends State<FoodPage> {
   }
 
   void search() {
-    if (!form.currentState!.validate()) return;
+    if (area.text.trim().isEmpty) {
+      if (form.currentState != null) {
+        form.currentState!.validate();
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Enter your delivery area.')),
+        );
+      }
+      return;
+    }
     FocusScope.of(context).unfocus();
     final next = area.text.trim();
     if (selected == next) return;
@@ -100,14 +163,25 @@ class _FoodPageState extends State<FoodPage> {
         ),
     ];
     return Scaffold(
-      appBar: AppBar(title: const Text('Food')),
+      appBar: connectPageBar(context, title: const Text('Food')),
       body: SafeArea(
         child: wide
-            ? DesktopBrowse(
-                filterTitle: 'Delivery',
-                filters: filters,
-                heading: banner,
-                results: results,
+            ? _FoodDashboard(
+                categories: _categories,
+                restaurants: _restaurants,
+                selectedCategory: selectedCategory,
+                favorites: favorites,
+                currency: widget.market.currency,
+                onCategory: (value) => setState(() => selectedCategory = value),
+                onFavorite: (name) => setState(() {
+                  if (!favorites.add(name)) favorites.remove(name);
+                }),
+                onOrder: askDeliveryArea,
+                onPastOrders: openPastOrders,
+                onFavorites: () => setState(() => selectedCategory = 'Saved'),
+                onTrackOrder: openPastOrders,
+                banner: banner,
+                results: selected == null ? const [] : results,
               )
             : Center(
                 child: ConstrainedBox(
@@ -130,6 +204,595 @@ class _FoodPageState extends State<FoodPage> {
       ),
     );
   }
+
+  Future<void> askDeliveryArea(_FeaturedRestaurant restaurant) async {
+    final controller = TextEditingController(text: area.text);
+    final place = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Where should we deliver?'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          textInputAction: TextInputAction.done,
+          onSubmitted: (value) => Navigator.pop(dialogContext, value.trim()),
+          decoration: const InputDecoration(
+            labelText: 'Delivery area',
+            hintText: 'Enter your neighbourhood or town',
+            prefixIcon: Icon(Icons.place_outlined),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () =>
+                Navigator.pop(dialogContext, controller.text.trim()),
+            child: const Text('Find restaurants'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (!mounted || place == null || place.trim().isEmpty) return;
+    area.text = place.trim();
+    search();
+  }
+
+  void openPastOrders() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => FoodOrdersPage(token: widget.token),
+      ),
+    );
+  }
+}
+
+class _FeaturedRestaurant {
+  const _FeaturedRestaurant({
+    required this.name,
+    required this.rating,
+    required this.reviews,
+    required this.area,
+    required this.delivery,
+    required this.image,
+    required this.category,
+  });
+
+  final String name, rating, reviews, area, delivery, image, category;
+}
+
+class _FoodDashboard extends StatelessWidget {
+  const _FoodDashboard({
+    required this.categories,
+    required this.restaurants,
+    required this.selectedCategory,
+    required this.favorites,
+    required this.currency,
+    required this.onCategory,
+    required this.onFavorite,
+    required this.onOrder,
+    required this.onPastOrders,
+    required this.onFavorites,
+    required this.onTrackOrder,
+    required this.banner,
+    required this.results,
+  });
+
+  final List<(String, String)> categories;
+  final List<_FeaturedRestaurant> restaurants;
+  final String selectedCategory, currency;
+  final Set<String> favorites;
+  final ValueChanged<String> onCategory, onFavorite;
+  final ValueChanged<_FeaturedRestaurant> onOrder;
+  final VoidCallback onPastOrders, onFavorites, onTrackOrder;
+  final Widget banner;
+  final List<Widget> results;
+
+  @override
+  Widget build(BuildContext context) {
+    final filtered = restaurants.where((restaurant) {
+      if (selectedCategory == 'Saved') {
+        return favorites.contains(restaurant.name);
+      }
+      return selectedCategory == 'All Food' ||
+          restaurant.category == selectedCategory;
+    }).toList();
+    return ColoredBox(
+      color: const Color(0xfff8faff),
+      child: LayoutBuilder(
+        builder: (context, bounds) {
+          final columns = bounds.maxWidth >= 1280
+              ? 4
+              : bounds.maxWidth >= 900
+              ? 3
+              : bounds.maxWidth >= 620
+              ? 2
+              : 1;
+          final cardWidth = (bounds.maxWidth - (columns - 1) * 16) / columns;
+          return SingleChildScrollView(
+            padding: EdgeInsets.fromLTRB(
+              bounds.maxWidth > 1100 ? 28 : 18,
+              20,
+              bounds.maxWidth > 1100 ? 28 : 18,
+              30,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (results.isNotEmpty) ...[
+                  banner,
+                  const SizedBox(height: 16),
+                  ...results,
+                  const SizedBox(height: 24),
+                ],
+                _sectionHeading(
+                  context,
+                  icon: Icons.grid_view_rounded,
+                  title: 'Food Categories',
+                  action: 'View All',
+                  onAction: () => onCategory('All Food'),
+                ),
+                const SizedBox(height: 12),
+                SizedBox(
+                  height: 116,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: categories.length,
+                    separatorBuilder: (_, _) => const SizedBox(width: 12),
+                    itemBuilder: (context, index) {
+                      final (symbol, label) = categories[index];
+                      final active = selectedCategory == label;
+                      return _FoodCategoryCard(
+                        symbol: symbol,
+                        label: label,
+                        active: active,
+                        onTap: () => onCategory(label),
+                      );
+                    },
+                  ),
+                ),
+                const SizedBox(height: 28),
+                _sectionHeading(
+                  context,
+                  icon: Icons.star_rounded,
+                  title: selectedCategory == 'Saved'
+                      ? 'Your Favorites'
+                      : 'Featured Restaurants',
+                  action: 'View All Restaurants',
+                  onAction: () => onOrder(restaurants.first),
+                ),
+                const SizedBox(height: 10),
+                if (filtered.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 24),
+                    child: Text('No saved restaurants yet.'),
+                  )
+                else
+                  Wrap(
+                    spacing: 16,
+                    runSpacing: 16,
+                    children: [
+                      for (final restaurant in filtered)
+                        SizedBox(
+                          width: cardWidth,
+                          child: _RestaurantCard(
+                            restaurant: restaurant,
+                            currency: currency,
+                            favorite: favorites.contains(restaurant.name),
+                            onFavorite: () => onFavorite(restaurant.name),
+                            onOrder: () => onOrder(restaurant),
+                          ),
+                        ),
+                    ],
+                  ),
+                const SizedBox(height: 24),
+                Container(
+                  padding: const EdgeInsets.fromLTRB(12, 12, 12, 14),
+                  decoration: BoxDecoration(
+                    color: const Color(0xfff1f6ff),
+                    borderRadius: BorderRadius.circular(22),
+                    border: Border.all(color: const Color(0xffe6eefb)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(left: 4, bottom: 10),
+                        child: _sectionHeading(
+                          context,
+                          icon: Icons.bolt_rounded,
+                          title: 'Quick Actions',
+                        ),
+                      ),
+                      LayoutBuilder(
+                        builder: (context, actionBounds) {
+                          final actionColumns = actionBounds.maxWidth < 780
+                              ? 1
+                              : 3;
+                          final actionWidth =
+                              (actionBounds.maxWidth -
+                                  (actionColumns - 1) * 14) /
+                              actionColumns;
+                          return Wrap(
+                            spacing: 14,
+                            runSpacing: 12,
+                            children: [
+                              SizedBox(
+                                width: actionWidth,
+                                child: _FoodActionCard(
+                                  icon: Icons.delivery_dining_rounded,
+                                  title: 'Track Your Order',
+                                  subtitle: 'Check delivery status',
+                                  onTap: onTrackOrder,
+                                ),
+                              ),
+                              SizedBox(
+                                width: actionWidth,
+                                child: _FoodActionCard(
+                                  icon: Icons.shopping_bag_rounded,
+                                  title: 'Past Orders',
+                                  subtitle: 'View your order history',
+                                  onTap: onPastOrders,
+                                ),
+                              ),
+                              SizedBox(
+                                width: actionWidth,
+                                child: _FoodActionCard(
+                                  icon: Icons.favorite_rounded,
+                                  title: 'Your Favorites',
+                                  subtitle: 'Saved restaurants',
+                                  onTap: onFavorites,
+                                ),
+                              ),
+                            ],
+                          );
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _sectionHeading(
+    BuildContext context, {
+    required IconData icon,
+    required String title,
+    String? action,
+    VoidCallback? onAction,
+  }) => Row(
+    children: [
+      Icon(icon, color: const Color(0xff0967ed), size: 24),
+      const SizedBox(width: 10),
+      Expanded(
+        child: Text(
+          title,
+          style: const TextStyle(
+            color: Color(0xff102558),
+            fontSize: 21,
+            fontWeight: FontWeight.w800,
+            letterSpacing: -.4,
+          ),
+        ),
+      ),
+      if (action != null)
+        TextButton.icon(
+          onPressed: onAction,
+          iconAlignment: IconAlignment.end,
+          icon: const Icon(Icons.arrow_forward_rounded, size: 19),
+          label: Text(action),
+        ),
+    ],
+  );
+}
+
+class _FoodCategoryCard extends StatelessWidget {
+  const _FoodCategoryCard({
+    required this.symbol,
+    required this.label,
+    required this.active,
+    required this.onTap,
+  });
+  final String symbol, label;
+  final bool active;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: 126,
+    child: Material(
+      color: active ? const Color(0xff0868f4) : const Color(0xfff1f6ff),
+      borderRadius: BorderRadius.circular(17),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(17),
+        onTap: onTap,
+        child: Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(17),
+            border: Border.all(
+              color: active ? const Color(0xff0868f4) : const Color(0xffe3ecfa),
+            ),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x100a3c88),
+                blurRadius: 10,
+                offset: Offset(0, 3),
+              ),
+            ],
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(
+                symbol,
+                style: TextStyle(fontSize: symbol == '•••' ? 29 : 34),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: active ? Colors.white : const Color(0xff102558),
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+class _RestaurantCard extends StatelessWidget {
+  const _RestaurantCard({
+    required this.restaurant,
+    required this.currency,
+    required this.favorite,
+    required this.onFavorite,
+    required this.onOrder,
+  });
+  final _FeaturedRestaurant restaurant;
+  final String currency;
+  final bool favorite;
+  final VoidCallback onFavorite, onOrder;
+
+  @override
+  Widget build(BuildContext context) => Card(
+    clipBehavior: Clip.antiAlias,
+    margin: EdgeInsets.zero,
+    color: Colors.white,
+    elevation: 2,
+    shadowColor: const Color(0x180c367c),
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(18),
+      side: const BorderSide(color: Color(0xffe8eef8)),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SizedBox(
+          height: 142,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              Image.asset(restaurant.image, fit: BoxFit.cover),
+              Positioned(
+                top: 10,
+                right: 10,
+                child: Material(
+                  color: Colors.white,
+                  shape: const CircleBorder(),
+                  child: IconButton(
+                    visualDensity: VisualDensity.compact,
+                    tooltip: favorite
+                        ? 'Remove from favorites'
+                        : 'Add to favorites',
+                    onPressed: onFavorite,
+                    icon: Icon(
+                      favorite ? Icons.favorite : Icons.favorite_border_rounded,
+                      color: const Color(0xff0868f4),
+                      size: 21,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                restaurant.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: Color(0xff102558),
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 5),
+              Row(
+                children: [
+                  const Icon(
+                    Icons.star_rounded,
+                    size: 19,
+                    color: Color(0xffffb400),
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    '${restaurant.rating} (${restaurant.reviews} reviews)',
+                    style: const TextStyle(
+                      color: Color(0xff2258a8),
+                      fontSize: 13,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 5),
+              Row(
+                children: [
+                  const Icon(
+                    Icons.location_on_rounded,
+                    size: 18,
+                    color: Color(0xff0967ed),
+                  ),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: Text(
+                      restaurant.area,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Color(0xff2258a8),
+                        fontSize: 13,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  const Icon(
+                    Icons.schedule_rounded,
+                    size: 17,
+                    color: Color(0xff18447f),
+                  ),
+                  const SizedBox(width: 5),
+                  Text(
+                    restaurant.delivery,
+                    style: const TextStyle(
+                      color: Color(0xff102558),
+                      fontSize: 13,
+                    ),
+                  ),
+                  const Spacer(),
+                  const Icon(
+                    Icons.delivery_dining_rounded,
+                    size: 18,
+                    color: Color(0xff18447f),
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    '$currency 2,000',
+                    style: const TextStyle(
+                      color: Color(0xff2258a8),
+                      fontSize: 13,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              SizedBox(
+                height: 42,
+                child: FilledButton.icon(
+                  onPressed: onOrder,
+                  icon: const Icon(Icons.shopping_cart_rounded, size: 18),
+                  label: const Text(
+                    'Order Now',
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xff0868f4),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _FoodActionCard extends StatelessWidget {
+  const _FoodActionCard({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+  final IconData icon;
+  final String title, subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: Colors.white,
+    borderRadius: BorderRadius.circular(17),
+    child: InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(17),
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 86),
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(17),
+          border: Border.all(color: const Color(0xffe5edfb)),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x100a3c88),
+              blurRadius: 9,
+              offset: Offset(0, 3),
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            Icon(icon, color: const Color(0xff0868f4), size: 42),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      color: Color(0xff102558),
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    style: const TextStyle(
+                      color: Color(0xff2258a8),
+                      fontSize: 14,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const Icon(
+              Icons.chevron_right_rounded,
+              color: Color(0xff0868f4),
+              size: 26,
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 }
 
 class _FoodList extends StatefulWidget {
@@ -212,7 +875,10 @@ class _FoodListState extends State<_FoodList> {
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => Scaffold(
-          appBar: AppBar(title: Text(restaurant['name'] as String)),
+          appBar: connectPageBar(
+            context,
+            title: Text(restaurant['name'] as String),
+          ),
           body: SafeArea(
             child: _FoodList(
               market: widget.market,

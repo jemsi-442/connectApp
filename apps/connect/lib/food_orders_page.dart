@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'browser_text_selection.dart';
 import 'package:http/http.dart' as http;
 
 import 'account_api.dart';
@@ -17,6 +18,8 @@ const _statuses = {
   'OUT_FOR_DELIVERY': 'Out for delivery',
   'DELIVERED': 'Delivered',
 };
+
+String foodOrderStatus(String status) => _statuses[status] ?? status;
 
 const _actions = {
   'CONFIRMED': 'Accept order',
@@ -209,123 +212,298 @@ class _FoodOrdersPageState extends State<FoodOrdersPage> {
   }
 
   @override
+  Widget build(BuildContext context) {
+    final wide =
+        isWideWeb(context) && MediaQuery.textScalerOf(context).scale(16) <= 24;
+    return Scaffold(
+      appBar: connectPageBar(
+        context,
+        waterfront: true,
+        title: Text(widget.incoming ? 'Restaurant orders' : 'My food orders'),
+        actions: [
+          IconButton(
+            tooltip: 'Refresh orders',
+            onPressed: loading ? null : () => load(),
+            icon: const Icon(Icons.refresh),
+          ),
+        ],
+      ),
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: wide ? 1040 : 640),
+            child: Column(
+              children: [
+                Padding(
+                  padding: EdgeInsets.fromLTRB(16, wide ? 24 : 8, 16, 0),
+                  child: SegmentedButton<_OrderView>(
+                    showSelectedIcon: false,
+                    segments: [
+                      for (final option
+                          in widget.incoming
+                              ? const [
+                                  _OrderView.all,
+                                  _OrderView.kitchen,
+                                  _OrderView.deliveries,
+                                ]
+                              : const [_OrderView.all, _OrderView.active])
+                        ButtonSegment(value: option, label: Text(option.label)),
+                    ],
+                    selected: {view},
+                    onSelectionChanged: (selection) =>
+                        selectView(selection.single),
+                  ),
+                ),
+                Expanded(
+                  child: ListView(
+                    key: ValueKey(view),
+                    padding: const EdgeInsets.all(16),
+                    children: [
+                      for (final order in items)
+                        Card(
+                          margin: wide
+                              ? const EdgeInsets.only(bottom: 12)
+                              : null,
+                          child: ListTile(
+                            contentPadding: wide
+                                ? const EdgeInsets.symmetric(
+                                    horizontal: 24,
+                                    vertical: 10,
+                                  )
+                                : null,
+                            titleTextStyle: wide
+                                ? Theme.of(context).textTheme.titleLarge
+                                : null,
+                            leading: wide
+                                ? CircleAvatar(child: Icon(view.icon))
+                                : Icon(view.icon),
+                            title: Text(order['restaurantName']),
+                            subtitle: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  "Order #${order['id']} · ${foodOrderStatus(order['status'])}",
+                                ),
+                                if (view == _OrderView.kitchen)
+                                  for (final item in order['items'] as List)
+                                    Text(
+                                      "${item['quantity']} × ${item['name']}",
+                                    )
+                                else if (view == _OrderView.deliveries) ...[
+                                  Text(order['area']),
+                                  Text(
+                                    "Dispatched ${_orderTime(context, order['dispatchedAt'])}",
+                                  ),
+                                ] else ...[
+                                  if (!wide)
+                                    Text(
+                                      formatPrice(
+                                        order['currency'],
+                                        order['total'],
+                                      ),
+                                    ),
+                                  if (view == _OrderView.active)
+                                    Text(
+                                      "Updated ${_orderTime(context, order['statusChangedAt'])}",
+                                    ),
+                                ],
+                                if (!widget.incoming &&
+                                    view == _OrderView.all &&
+                                    (order['status'] == 'DELIVERED' ||
+                                        order['status'] == 'REJECTED'))
+                                  TextButton.icon(
+                                    onPressed: loading
+                                        ? null
+                                        : () => reorder(order),
+                                    icon: const Icon(Icons.replay),
+                                    label: const Text('Order again'),
+                                  ),
+                              ],
+                            ),
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (wide &&
+                                    (view == _OrderView.all ||
+                                        view == _OrderView.active)) ...[
+                                  Text(
+                                    formatPrice(
+                                      order['currency'],
+                                      order['total'],
+                                    ),
+                                    style: Theme.of(
+                                      context,
+                                    ).textTheme.titleMedium,
+                                  ),
+                                  const SizedBox(width: 20),
+                                ],
+                                const Icon(Icons.chevron_right),
+                              ],
+                            ),
+                            onTap: loading ? null : () => track(order),
+                          ),
+                        ),
+                      if (loading)
+                        const LinearProgressIndicator()
+                      else if (error != null) ...[
+                        Text(error!),
+                        TextButton(
+                          onPressed: () => load(more: retryMore),
+                          child: const Text('Try again'),
+                        ),
+                      ] else if (items.isEmpty && next == null)
+                        Text(switch (view) {
+                          _OrderView.deliveries =>
+                            'No orders out for delivery.',
+                          _OrderView.kitchen => 'No orders to prepare.',
+                          _OrderView.active => 'No active orders.',
+                          _OrderView.all =>
+                            widget.incoming
+                                ? 'Your restaurants have no orders yet.'
+                                : 'You have no food orders yet.',
+                        })
+                      else if (next != null)
+                        TextButton(
+                          onPressed: () => load(more: true),
+                          child: const Text('More orders'),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SavedFoodReceipt extends StatefulWidget {
+  const _SavedFoodReceipt({required this.orderId, required this.token});
+  final int orderId;
+  final String token;
+
+  @override
+  State<_SavedFoodReceipt> createState() => _SavedFoodReceiptState();
+}
+
+class _SavedFoodReceiptState extends State<_SavedFoodReceipt> {
+  late Future<Json> receipt = load();
+  late Future<Json?> payment = loadPayment();
+  Future<Json> load() =>
+      _orders(widget.token, incoming: false, path: '/${widget.orderId}');
+
+  Future<Json?> loadPayment() async {
+    final response = await readSandboxPayment(widget.orderId, widget.token);
+    if (response.statusCode == 404) return null;
+    if (response.statusCode != 200) {
+      throw const AccountError('Could not load payment details.');
+    }
+    return jsonDecode(utf8.decode(response.bodyBytes)) as Json;
+  }
+
+  @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: Text(widget.incoming ? 'Restaurant orders' : 'My food orders'),
+    appBar: connectPageBar(
+      context,
+      waterfront: true,
+      title: const Text('Order receipt'),
       actions: [
-        IconButton(
-          tooltip: 'Refresh orders',
-          onPressed: loading ? null : () => load(),
-          icon: const Icon(Icons.refresh),
+        CopyOrderDetailButton(
+          label: 'Copy order number',
+          value: widget.orderId.toString(),
         ),
       ],
     ),
     body: SafeArea(
       child: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 640),
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                child: SegmentedButton<_OrderView>(
-                  showSelectedIcon: false,
-                  segments: [
-                    for (final option
-                        in widget.incoming
-                            ? const [
-                                _OrderView.all,
-                                _OrderView.kitchen,
-                                _OrderView.deliveries,
-                              ]
-                            : const [_OrderView.all, _OrderView.active])
-                      ButtonSegment(value: option, label: Text(option.label)),
-                  ],
-                  selected: {view},
-                  onSelectionChanged: (selection) =>
-                      selectView(selection.single),
-                ),
-              ),
-              Expanded(
-                child: ListView(
-                  key: ValueKey(view),
-                  padding: const EdgeInsets.all(16),
+          constraints: BoxConstraints(
+            maxWidth: isWideWeb(context) ? double.infinity : 640,
+          ),
+          child: FutureBuilder<Json>(
+            future: receipt,
+            builder: (context, snapshot) {
+              if (snapshot.connectionState != ConnectionState.done) {
+                return const Center(child: CircularProgressIndicator());
+              }
+              if (snapshot.hasError) {
+                return Column(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    for (final order in items)
-                      Card(
-                        child: ListTile(
-                          leading: Icon(view.icon),
-                          title: Text(order['restaurantName']),
-                          subtitle: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                "Order #${order['id']} · ${_statuses[order['status']] ?? order['status']}",
-                              ),
-                              if (view == _OrderView.kitchen)
-                                for (final item in order['items'] as List)
-                                  Text("${item['quantity']} × ${item['name']}")
-                              else if (view == _OrderView.deliveries) ...[
-                                Text(order['area']),
-                                Text(
-                                  "Dispatched ${_orderTime(context, order['dispatchedAt'])}",
-                                ),
-                              ] else ...[
-                                Text(
-                                  formatPrice(
-                                    order['currency'],
-                                    order['total'],
-                                  ),
-                                ),
-                                if (view == _OrderView.active)
-                                  Text(
-                                    "Updated ${_orderTime(context, order['statusChangedAt'])}",
-                                  ),
-                              ],
-                              if (!widget.incoming &&
-                                  view == _OrderView.all &&
-                                  (order['status'] == 'DELIVERED' ||
-                                      order['status'] == 'REJECTED'))
-                                TextButton.icon(
-                                  onPressed: loading
-                                      ? null
-                                      : () => reorder(order),
-                                  icon: const Icon(Icons.replay),
-                                  label: const Text('Order again'),
-                                ),
-                            ],
-                          ),
-                          trailing: const Icon(Icons.chevron_right),
-                          onTap: loading ? null : () => track(order),
-                        ),
-                      ),
-                    if (loading)
-                      const LinearProgressIndicator()
-                    else if (error != null) ...[
-                      Text(error!),
-                      TextButton(
-                        onPressed: () => load(more: retryMore),
-                        child: const Text('Try again'),
-                      ),
-                    ] else if (items.isEmpty && next == null)
-                      Text(switch (view) {
-                        _OrderView.deliveries => 'No orders out for delivery.',
-                        _OrderView.kitchen => 'No orders to prepare.',
-                        _OrderView.active => 'No active orders.',
-                        _OrderView.all =>
-                          widget.incoming
-                              ? 'Your restaurants have no orders yet.'
-                              : 'You have no food orders yet.',
-                      })
-                    else if (next != null)
-                      TextButton(
-                        onPressed: () => load(more: true),
-                        child: const Text('More orders'),
-                      ),
+                    Text(_error(snapshot.error!)),
+                    TextButton(
+                      onPressed: () => setState(() {
+                        receipt = load();
+                      }),
+                      child: const Text('Try again'),
+                    ),
                   ],
+                );
+              }
+              final order = snapshot.requireData;
+              final theme = Theme.of(context).textTheme;
+              final heading = Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(order['restaurantName'], style: theme.headlineSmall),
+                  Text(
+                    "Order #${widget.orderId} · ${_orderTime(context, order['createdAt'])}",
+                  ),
+                ],
+              );
+              final summary = <Widget>[
+                ...foodReceiptTotals(context, order),
+                const Divider(),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.place_outlined),
+                  title: const Text('Delivery address'),
+                  subtitle: Text(order['deliveryAddress']),
                 ),
-              ),
-            ],
+                if (foodPaymentSandbox && order['currency'] == 'TZS')
+                  FutureBuilder<Json?>(
+                    future: payment,
+                    builder: (context, snapshot) {
+                      if (snapshot.connectionState != ConnectionState.done) {
+                        return const LinearProgressIndicator();
+                      }
+                      if (snapshot.hasError) {
+                        return TextButton(
+                          onPressed: () => setState(() {
+                            payment = loadPayment();
+                          }),
+                          child: const Text('Retry payment details'),
+                        );
+                      }
+                      final details = snapshot.data;
+                      return details == null
+                          ? const SizedBox.shrink()
+                          : sandboxPaymentDetails(details);
+                    },
+                  ),
+              ];
+              final items = foodReceiptItems(order);
+              if (isWideWeb(context)) {
+                return DesktopBrowse(
+                  filterTitle: 'Order summary',
+                  filters: summary,
+                  heading: heading,
+                  results: items,
+                );
+              }
+              return ListView(
+                padding: const EdgeInsets.all(20),
+                children: [
+                  heading,
+                  const SizedBox(height: 20),
+                  ...items,
+                  const SizedBox(height: 16),
+                  ...summary,
+                ],
+              );
+            },
           ),
         ),
       ),
@@ -386,6 +564,17 @@ class _FoodTrackingPageState extends State<FoodTrackingPage> {
     });
   }
 
+  Widget receiptButton() => OutlinedButton.icon(
+    onPressed: () => Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) =>
+            _SavedFoodReceipt(orderId: widget.orderId, token: widget.token),
+      ),
+    ),
+    icon: const Icon(Icons.receipt_long_outlined),
+    label: const Text('View receipt'),
+  );
+
   Future<void> changeStatus(String status) async {
     if (updating || !widget.incoming) return;
     setState(() => updating = true);
@@ -393,7 +582,7 @@ class _FoodTrackingPageState extends State<FoodTrackingPage> {
       if (status == 'REJECTED') {
         final confirmed = await showDialog<bool>(
           context: context,
-          builder: (context) => AlertDialog(
+          builder: (context) => connectAlertDialog(
             title: Text('Decline order #${widget.orderId}?'),
             content: const Text(
               'The customer will see that the restaurant declined this order.',
@@ -459,9 +648,15 @@ class _FoodTrackingPageState extends State<FoodTrackingPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
+    appBar: connectPageBar(
+      context,
+      waterfront: true,
       title: Text('Order #${widget.orderId}'),
       actions: [
+        CopyOrderDetailButton(
+          label: 'Copy order number',
+          value: widget.orderId.toString(),
+        ),
         if (!widget.fromMessages)
           IconButton(
             tooltip: 'Order messages',
@@ -498,6 +693,7 @@ class _FoodTrackingPageState extends State<FoodTrackingPage> {
                     onPressed: refresh,
                     child: const Text('Try again'),
                   ),
+                  if (!widget.incoming) receiptButton(),
                 ],
               ),
             );
@@ -515,6 +711,7 @@ class _FoodTrackingPageState extends State<FoodTrackingPage> {
           final details = <Widget>[
             if (restaurant != null)
               Text(restaurant, style: theme.textTheme.titleLarge),
+            if (!widget.incoming) receiptButton(),
             if (merchant != null) ...[
               const SizedBox(height: 12),
               for (final item in merchant['items'] as List)

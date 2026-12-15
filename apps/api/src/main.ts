@@ -17,7 +17,8 @@ import { AssetsController, MyAssetsController } from './assets/controllers';
 import { Covers } from './assets/covers';
 import { MemberSafetyController } from './safety/members';
 import { ModerationController, ModeratorGuard } from './safety/moderation';
-import { MemberGuard } from './member-guard';
+import { AdminGuard, Administrators, MemberGuard } from './member-guard';
+import { AdminController } from './admin';
 import { FoodController, MyRestaurantsController } from './food/controllers';
 import { FoodConversationsController } from './food/conversations';
 import { FoodOrdersController } from './food/order-controller';
@@ -50,19 +51,21 @@ class MarketsController {
 }
 
 @Module({
-  controllers: [AssetMessageController, MessageInboxController, DirectMessageController, FriendsDiscoveryController, MyFriendsProfileController, MemberSafetyController, ModerationController, NotificationsController, HealthController, MarketsController, ProfilesController, AssetsController, MyAssetsController, SavedAssetsController, FoodController, MyRestaurantsController, FoodOrdersController, FoodConversationsController,
+  controllers: [AdminController, AssetMessageController, MessageInboxController, DirectMessageController, FriendsDiscoveryController, MyFriendsProfileController, MemberSafetyController, ModerationController, NotificationsController, HealthController, MarketsController, ProfilesController, AssetsController, MyAssetsController, SavedAssetsController, FoodController, MyRestaurantsController, FoodOrdersController, FoodConversationsController,
     ProvidersController, MemberServicesController, ServiceConversationsController, ServiceVisitsController,
     ...(process.env.FOOD_PAYMENT_SANDBOX === 'true' && process.env.FIREBASE_AUTH_EMULATOR_HOST && process.env.NODE_ENV !== 'production'
       ? [SandboxPaymentsController] : [])],
-  providers: [AssetMessages, DirectMessages, Friends, Database, Identity, Listings, Covers, MemberGuard, ModeratorGuard, FoodCatalog, FoodOrders, ServiceProviders, ServiceRequests, ServiceReviews],
+  providers: [AssetMessages, DirectMessages, Friends, Database, Identity, Listings, Covers, Administrators, AdminGuard, MemberGuard, ModeratorGuard, FoodCatalog, FoodOrders, ServiceProviders, ServiceRequests, ServiceReviews],
 })
-class AppModule {}
+export class AppModule {}
 
 async function start() {
   const app = await NestFactory.create(AppModule);
   app.setGlobalPrefix('api/v1');
-  app.enableCors({ origin: process.env.WEB_ORIGIN ?? 'http://localhost:8080' });
+  const webOrigins = (process.env.WEB_ORIGIN ?? 'http://localhost:8080')
+    .split(',').map(origin => origin.trim()).filter(Boolean);
+  app.enableCors({ origin: webOrigins });
   app.enableShutdownHooks();
   await app.listen(Number(process.env.PORT ?? 3000), '0.0.0.0');
 }
-void start();
+if (require.main === module) void start();

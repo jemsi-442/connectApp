@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 
 import 'account_api.dart';
@@ -9,6 +10,92 @@ import 'food_orders_page.dart';
 import 'assets_api.dart' show Json, formatPrice, newClientKey;
 
 const foodPaymentSandbox = bool.fromEnvironment('FOOD_PAYMENT_SANDBOX');
+
+Future<http.Response> readSandboxPayment(int orderId, String token) => http
+    .get(
+      Uri.parse('$apiOrigin/api/v1/me/food/orders/$orderId/sandbox-payment'),
+      headers: {'Authorization': 'Bearer $token'},
+    )
+    .timeout(const Duration(seconds: 15));
+
+ListTile sandboxPaymentDetails(Json payment) => ListTile(
+  title: Text("Sandbox payment: ${payment['status']}"),
+  subtitle: SelectableText(payment['reference']),
+  trailing: CopyOrderDetailButton(
+    label: 'Copy payment reference',
+    value: payment['reference'],
+  ),
+);
+
+class CopyOrderDetailButton extends StatelessWidget {
+  const CopyOrderDetailButton({
+    super.key,
+    required this.label,
+    required this.value,
+  });
+
+  final String label, value;
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+    tooltip: label,
+    icon: const Icon(Icons.content_copy_outlined),
+    onPressed: () async {
+      var message = 'Copied to clipboard.';
+      try {
+        await Clipboard.setData(ClipboardData(text: value));
+      } catch (_) {
+        message = 'Could not copy to the clipboard. Please try again.';
+      }
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(message), duration: const Duration(seconds: 2)),
+      );
+    },
+  );
+}
+
+List<Widget> foodReceiptItems(Json data) => [
+  for (final item in data['items'])
+    Card(
+      elevation: 0,
+      child: ListTile(
+        leading: const Icon(Icons.restaurant_outlined),
+        title: Text(item['name']),
+        subtitle: Text(
+          "${item['quantity']} × ${formatPrice(data['currency'], item['unitPrice'])}",
+        ),
+        trailing: Text(formatPrice(data['currency'], item['lineTotal'])),
+      ),
+    ),
+];
+
+List<Widget> foodReceiptTotals(BuildContext context, Json data) => [
+  for (final entry in const {
+    'Subtotal': 'subtotal',
+    'Delivery': 'deliveryFee',
+    'Total': 'total',
+  }.entries) ...[
+    if (entry.key == 'Total') const Divider(),
+    Padding(
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      child: Row(
+        children: [
+          Expanded(child: Text(entry.key)),
+          Expanded(
+            child: Text(
+              formatPrice(data['currency'], data[entry.value]),
+              textAlign: TextAlign.end,
+              style: entry.key == 'Total'
+                  ? Theme.of(context).textTheme.titleMedium
+                  : null,
+            ),
+          ),
+        ],
+      ),
+    ),
+  ],
+];
 
 class FoodCheckoutAttempt {
   final key = newClientKey();
@@ -203,12 +290,7 @@ class _FoodCheckoutState extends State<FoodCheckout> {
     var response = await put('$path$suffix');
     // If fulfilment closed the order, show the server's final simulation state.
     if (suffix.isNotEmpty && response.statusCode == 409) {
-      response = await http
-          .get(
-            Uri.parse('$apiOrigin/api/v1/me/food/$path'),
-            headers: {'Authorization': 'Bearer ${widget.token}'},
-          )
-          .timeout(const Duration(seconds: 15));
+      response = await readSandboxPayment(order!['id'], widget.token);
     }
     if (!mounted) return;
     final data = jsonDecode(utf8.decode(response.bodyBytes)) as Json;
@@ -234,47 +316,10 @@ class _FoodCheckoutState extends State<FoodCheckout> {
         ),
       if (busy) const LinearProgressIndicator(),
     ];
-    final items = <Widget>[
-      if (data != null)
-        for (final item in data['items'])
-          Card(
-            elevation: 0,
-            child: ListTile(
-              leading: const Icon(Icons.restaurant_outlined),
-              title: Text(item['name']),
-              subtitle: Text(
-                "${item['quantity']} × ${formatPrice(currency!, item['unitPrice'])}",
-              ),
-              trailing: Text(formatPrice(currency, item['lineTotal'])),
-            ),
-          ),
-    ];
+    final items = data == null ? <Widget>[] : foodReceiptItems(data);
     final summary = <Widget>[
       if (data != null) ...[
-        for (final entry in {
-          'Subtotal': 'subtotal',
-          'Delivery': 'deliveryFee',
-          'Total': 'total',
-        }.entries) ...[
-          if (entry.key == 'Total') const Divider(),
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 5),
-            child: Row(
-              children: [
-                Expanded(child: Text(entry.key)),
-                Expanded(
-                  child: Text(
-                    formatPrice(currency!, data[entry.value]),
-                    textAlign: TextAlign.end,
-                    style: entry.key == 'Total'
-                        ? theme.textTheme.titleMedium
-                        : null,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
+        ...foodReceiptTotals(context, data),
         const SizedBox(height: 12),
         ListTile(
           contentPadding: EdgeInsets.zero,
@@ -336,11 +381,7 @@ class _FoodCheckoutState extends State<FoodCheckout> {
             label: const Text('Track order'),
           ),
           if (foodPaymentSandbox && currency == 'TZS') ...[
-            if (payment != null)
-              ListTile(
-                title: Text("Sandbox payment: ${payment!['status']}"),
-                subtitle: SelectableText(payment!['reference']),
-              ),
+            if (payment != null) sandboxPaymentDetails(payment!),
             if (payment == null || payment!['status'] == 'PENDING')
               FilledButton.tonal(
                 onPressed: () => run(sandbox),
@@ -361,8 +402,17 @@ class _FoodCheckoutState extends State<FoodCheckout> {
     return PopScope(
       canPop: !busy,
       child: Scaffold(
-        appBar: AppBar(
+        appBar: connectPageBar(
+          context,
+          waterfront: order != null,
           title: Text(order == null ? 'Your basket' : 'Order receipt'),
+          actions: [
+            if (order != null)
+              CopyOrderDetailButton(
+                label: 'Copy order number',
+                value: order!['id'].toString(),
+              ),
+          ],
         ),
         body: SafeArea(
           child: isDesktop(context) && data != null

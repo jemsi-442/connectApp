@@ -25,3 +25,15 @@ __pycache__/
 *.covers.tar.gz.partial.*
 *.auth.tar.gz
 *.auth.tar.gz.partial.*
+
+# Local UI reference and preview screenshots; keep them out of Git.
+/JAYTRIX Connect Asset Marketplace.png
+/JAYTRIX Connect Help Center.png
+/JAYTRIX Connect Messaging Dashboard.png
+/JAYTRIX Connect Settings Dashboard.png
+/JAYTRIX Connect Social Dashboard.png
+/JAYTRIX Food Delivery Dashboard.png
+/view2.png
+/view3.png
+/view4.png
+/design_assets/*-preview.png

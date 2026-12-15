@@ -7,12 +7,119 @@ const _conversationTypes = {
   'SERVICE': 'Services',
 };
 
+const _folders = {
+  'all': ('All conversations', Icons.forum_outlined),
+  'unread': ('Unread', Icons.mark_chat_unread_outlined),
+  'archive': ('Archived', Icons.archive_outlined),
+};
+
+const _referenceConversations = [
+  (
+    name: 'David Mushi',
+    preview: 'Hello, when can you deliver?',
+    time: '10:24 AM',
+    unread: 2,
+    avatar: 'david',
+  ),
+  (
+    name: 'Amina Juma',
+    preview: 'Thanks for the service!',
+    time: '09:50 AM',
+    unread: 1,
+    avatar: 'amina',
+  ),
+  (
+    name: 'Kelvin Tech',
+    preview: 'I need a website...',
+    time: 'Yesterday',
+    unread: 0,
+    avatar: 'kelvin',
+  ),
+  (
+    name: 'Maria Ndimbo',
+    preview: 'Okay, noted.',
+    time: 'Tue',
+    unread: 0,
+    avatar: 'maria',
+  ),
+  (
+    name: 'Juma Khamis',
+    preview: 'Perfect!',
+    time: 'Mon',
+    unread: 0,
+    avatar: 'juma',
+  ),
+  (
+    name: 'Grace Mapunda',
+    preview: 'Thank you!',
+    time: 'Mon',
+    unread: 0,
+    avatar: 'grace',
+  ),
+];
+
+IconData _typeIcon(String kind) => switch (kind) {
+  'ASSET' => Icons.sell_outlined,
+  'FOOD' => Icons.restaurant_outlined,
+  'SERVICE' => Icons.home_repair_service_outlined,
+  _ => Icons.apps_outlined,
+};
+
 typedef _ArchiveChange = ({
   Json thread,
   bool archived,
   int index,
   bool firstPage,
 });
+
+String conversationSubject(Json thread, String kind) => switch (kind) {
+  'ASSET' => thread['listingTitle'] as String,
+  'FOOD' => "${thread['restaurantName']} · Order #${thread['orderId']}",
+  _ => "${thread['serviceName']} · Request #${thread['requestId']}",
+};
+
+String _threadPath(Json thread, String kind) => switch (kind) {
+  'ASSET' => "assets/conversations/${thread['conversationId']}",
+  'FOOD' => "food/conversations/${thread['orderId']}",
+  _ => "services/conversations/${thread['requestId']}",
+};
+
+Future<void> openMemberConversation(
+  BuildContext context,
+  String token,
+  Json thread, {
+  required String kind,
+  String? matchingText,
+  int? firstUnread,
+  RouteSettings? settings,
+}) {
+  final path = _threadPath(thread, kind);
+  final title = conversationSubject(thread, kind);
+  return Navigator.of(context).push<void>(
+    MaterialPageRoute(
+      settings: settings,
+      builder: (_) => firstUnread != null
+          ? _MessageContext(
+              token: token,
+              path: path,
+              linkedRequestId: thread['requestId'],
+              foodOrderId: thread['orderId'],
+              title: title,
+              anchor: firstUnread,
+              resumeUnread: true,
+            )
+          : _ConversationPage(
+              contactName: thread['member']?['displayName'] as String?,
+              token: token,
+              matchingText: matchingText,
+              path: path,
+              linkedRequestId: thread['requestId'],
+              linkedOrderId: thread['orderId'],
+              title: title,
+            ),
+    ),
+  );
+}
 
 class ConversationInboxPage extends StatefulWidget {
   const ConversationInboxPage.marketplace({super.key, required this.token})
@@ -55,6 +162,8 @@ class _ConversationInboxPageState extends State<ConversationInboxPage> {
   Json? pendingPage;
   String folder = 'all';
   late String selectedKind = widget.kind;
+  Json? selectedThread;
+  String selectedReferenceName = 'David Mushi';
   (String, int)? updatingMessage;
   _ArchiveChange? undoable;
   int viewRevision = 0;
@@ -89,6 +198,7 @@ class _ConversationInboxPageState extends State<ConversationInboxPage> {
       revision++;
       viewRevision++;
       undoable = null;
+      selectedThread = null;
       query = next;
       cursor = null;
       threads.clear();
@@ -111,6 +221,7 @@ class _ConversationInboxPageState extends State<ConversationInboxPage> {
       selectedKind = nextKind;
       viewRevision++;
       undoable = null;
+      selectedThread = null;
       folder = nextFolder;
       threads.clear();
       pendingPage = null;
@@ -157,6 +268,16 @@ class _ConversationInboxPageState extends State<ConversationInboxPage> {
       cursor = data['nextCursor'] as String?;
       hasOlderPages = more;
       updateFailed = false;
+      if (marketplace && isDesktop(context)) {
+        final selectedPath = selectedThread == null
+            ? null
+            : conversationPath(selectedThread!);
+        selectedThread =
+            threads
+                .where((row) => conversationPath(row) == selectedPath)
+                .firstOrNull ??
+            threads.firstOrNull;
+      }
     });
   }
 
@@ -236,43 +357,24 @@ class _ConversationInboxPageState extends State<ConversationInboxPage> {
     }
   }
 
-  String threadTitle(Json thread) => switch (thread['kind'] ?? widget.kind) {
-    'ASSET' => thread['listingTitle'] as String,
-    'FOOD' => "${thread['restaurantName']} · Order #${thread['orderId']}",
-    _ => "${thread['serviceName']} · Request #${thread['requestId']}",
-  };
-
   String conversationPath(Json thread) =>
-      switch (thread['kind'] ?? widget.kind) {
-        'ASSET' => "assets/conversations/${thread['conversationId']}",
-        'FOOD' => "food/conversations/${thread['orderId']}",
-        _ => "services/conversations/${thread['requestId']}",
-      };
+      _threadPath(thread, thread['kind'] ?? widget.kind);
 
   Future<void> open(Json thread, {int? firstUnread}) async {
-    final path = conversationPath(thread);
-    final title = threadTitle(thread);
-    await Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => firstUnread != null
-            ? _MessageContext(
-                token: widget.token,
-                path: path,
-                linkedRequestId: thread['requestId'],
-                foodOrderId: thread['orderId'],
-                title: title,
-                anchor: firstUnread,
-                resumeUnread: true,
-              )
-            : _ConversationPage(
-                token: widget.token,
-                matchingText: thread['matchedMessageId'] == null ? null : query,
-                path: path,
-                linkedRequestId: thread['requestId'],
-                linkedOrderId: thread['orderId'],
-                title: title,
-              ),
-      ),
+    if (marketplace &&
+        firstUnread == null &&
+        isDesktop(context) &&
+        MediaQuery.textScalerOf(context).scale(16) <= 24) {
+      setState(() => selectedThread = thread);
+      return;
+    }
+    await openMemberConversation(
+      context,
+      widget.token,
+      thread,
+      kind: thread['kind'] ?? widget.kind,
+      matchingText: thread['matchedMessageId'] == null ? null : query,
+      firstUnread: firstUnread,
     );
     await refreshAfterAction(thread);
   }
@@ -403,24 +505,206 @@ class _ConversationInboxPageState extends State<ConversationInboxPage> {
     final String kind = thread['kind'] ?? widget.kind;
     final count = thread['unreadCount'] as int;
     final theme = Theme.of(context);
+    final name = thread['member']['displayName'] as String;
+    final createdAt = DateTime.tryParse(
+      latest['createdAt'] as String? ?? '',
+    )?.toLocal();
+    final colors = theme.colorScheme;
+    final selected =
+        marketplace &&
+        selectedThread != null &&
+        conversationPath(selectedThread!) == conversationPath(thread);
+    final metadataStyle = theme.textTheme.labelMedium?.copyWith(
+      color: colors.onSurfaceVariant,
+    );
+    final initials = name
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((part) => part.isNotEmpty)
+        .toList();
+    final avatar = initials.isEmpty
+        ? '?'
+        : [
+            initials.first.characters.first,
+            if (initials.length > 1) initials.last.characters.first,
+          ].join().toUpperCase();
+    if (marketplace) {
+      final portrait = _referenceConversations
+          .where((row) => row.name == name)
+          .firstOrNull
+          ?.avatar;
+      return InkWell(
+        onTap: () => open(thread),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 90),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+          decoration: BoxDecoration(
+            color: selected ? const Color(0xffd7eaff) : Colors.white,
+            borderRadius: BorderRadius.circular(12),
+            border: selected
+                ? Border.all(color: const Color(0xffc5ddf8))
+                : null,
+          ),
+          child: Row(
+            children: [
+              CircleAvatar(
+                radius: 33,
+                backgroundImage: portrait == null
+                    ? null
+                    : AssetImage('assets/messages/$portrait.png'),
+                backgroundColor: const Color(0xffdce8f6),
+                child: portrait == null ? Text(avatar) : null,
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          createdAt == null
+                              ? ''
+                              : DateUtils.isSameDay(createdAt, DateTime.now())
+                              ? TimeOfDay.fromDateTime(
+                                  createdAt,
+                                ).format(context)
+                              : MaterialLocalizations.of(
+                                  context,
+                                ).formatShortDate(createdAt),
+                          style: metadataStyle,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      latest['text'] as String? ?? '',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: const Color(0xff183c75),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (count > 0) ...[
+                const SizedBox(width: 8),
+                CircleAvatar(
+                  radius: 12,
+                  backgroundColor: const Color(0xff0965ff),
+                  foregroundColor: Colors.white,
+                  child: Text('$count', style: theme.textTheme.labelSmall),
+                ),
+              ],
+            ],
+          ),
+        ),
+      );
+    }
     return Card(
+      color: selected
+          ? Color.alphaBlend(
+              colors.primary.withValues(alpha: .085),
+              colors.surface,
+            )
+          : count > 0
+          ? Color.alphaBlend(
+              colors.primary.withValues(alpha: .035),
+              colors.surface,
+            )
+          : colors.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(
+          color: selected
+              ? colors.primary.withValues(alpha: .55)
+              : count > 0
+              ? colors.primary.withValues(alpha: .32)
+              : colors.outlineVariant,
+        ),
+      ),
+      margin: const EdgeInsets.only(bottom: 8),
+      clipBehavior: Clip.antiAlias,
       child: ListTile(
-        leading: marketplace
-            ? Icon(switch (kind) {
-                'ASSET' => Icons.sell_outlined,
-                'FOOD' => Icons.restaurant_outlined,
-                _ => Icons.home_repair_service_outlined,
-              })
-            : null,
-        title: Text(thread['member']['displayName']),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+        leading: ExcludeSemantics(
+          child: CircleAvatar(
+            backgroundColor: count > 0
+                ? colors.primaryContainer
+                : colors.surfaceContainerLow,
+            foregroundColor: count > 0
+                ? colors.primary
+                : colors.onSurfaceVariant,
+            child: Text(
+              avatar,
+              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+            ),
+          ),
+        ),
+        title: Wrap(
+          spacing: 12,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text(
+              name,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: count > 0 ? FontWeight.w800 : FontWeight.w600,
+              ),
+            ),
+            if (createdAt != null)
+              Text(
+                DateUtils.isSameDay(createdAt, DateTime.now())
+                    ? TimeOfDay.fromDateTime(createdAt).format(context)
+                    : MaterialLocalizations.of(
+                        context,
+                      ).formatShortDate(createdAt),
+                style: metadataStyle,
+              ),
+          ],
+        ),
         subtitle: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (!listing) Text(threadTitle(thread)),
+            if (!listing)
+              Padding(
+                padding: const EdgeInsets.only(top: 2, bottom: 3),
+                child: Row(
+                  children: [
+                    Icon(_typeIcon(kind), size: 16, color: colors.primary),
+                    const SizedBox(width: 5),
+                    Flexible(
+                      child: Text(
+                        conversationSubject(thread, kind),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.labelLarge?.copyWith(
+                          color: colors.primary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             Text(
               "${latest['sentByMe'] ? 'You: ' : ''}${latest['text']}",
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodyMedium,
             ),
             if (thread['matchedMessageId'] != null &&
                 thread['matchedMessageId'] != latest['id'])
@@ -483,183 +767,723 @@ class _ConversationInboxPageState extends State<ConversationInboxPage> {
     };
   }
 
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: Text(
-        marketplace
-            ? 'Messages'
-            : listing
-            ? 'Buyer inquiries'
-            : 'Service inbox',
-      ),
-      actions: [
-        if (marketplace)
-          PopupMenuButton<String>(
-            tooltip: 'Conversation type',
-            initialValue: selectedKind,
-            onSelected: (kind) => changeFilters(kind: kind),
-            itemBuilder: (_) => [
-              for (final option in _conversationTypes.entries)
-                CheckedPopupMenuItem(
-                  value: option.key,
-                  checked: selectedKind == option.key,
-                  child: Text(option.value),
-                ),
+  void clearSearch() {
+    search.clear();
+    updateSearch('');
+  }
+
+  Widget emptyCard() {
+    final theme = Theme.of(context);
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 32),
+        child: Column(
+          children: [
+            CircleAvatar(
+              radius: 24,
+              backgroundColor: theme.colorScheme.primaryContainer,
+              child: Icon(
+                query.isNotEmpty ? Icons.search : _folders[folder]!.$2,
+                color: theme.colorScheme.primary,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              emptyMessage,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.titleMedium,
+            ),
+            if (query.isNotEmpty)
+              TextButton(
+                onPressed: clearSearch,
+                child: const Text('Clear search'),
+              )
+            else if (marketplace && selectedKind != 'MARKETPLACE')
+              TextButton(
+                onPressed: () => changeFilters(kind: 'MARKETPLACE'),
+                child: const Text('Show all types'),
+              )
+            else if (folder != 'all')
+              TextButton(
+                onPressed: () => changeFilters(newFolder: 'all'),
+                child: const Text('Back to inbox'),
+              )
+            else if (marketplace) ...[
+              const SizedBox(height: 6),
+              Text(
+                'Your conversations about listings, food orders and services will appear here.',
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodyMedium,
+              ),
             ],
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: Row(
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget sampleConversationPane() {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final selected = _referenceConversations.firstWhere(
+      (row) => row.name == selectedReferenceName,
+      orElse: () => _referenceConversations.first,
+    );
+
+    Widget bubble(String text, String time, {required bool mine}) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 9),
+      child: Row(
+        mainAxisAlignment: mine
+            ? MainAxisAlignment.end
+            : MainAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          if (!mine) ...[
+            CircleAvatar(
+              radius: 27,
+              backgroundImage: const AssetImage('assets/messages/david.png'),
+            ),
+            const SizedBox(width: 10),
+          ],
+          Flexible(
+            child: Container(
+              constraints: const BoxConstraints(maxWidth: 440),
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+              decoration: BoxDecoration(
+                color: mine ? const Color(0xff0965ff) : const Color(0xffedf3ff),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  Text(_conversationTypes[selectedKind]!),
-                  const Icon(Icons.arrow_drop_down),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      text,
+                      style: theme.textTheme.bodyLarge?.copyWith(
+                        color: mine ? Colors.white : const Color(0xff0a174f),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                  Text(
+                    time,
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: mine ? Colors.white70 : const Color(0xff526a9a),
+                    ),
+                  ),
                 ],
               ),
             ),
           ),
-        IconButton(
-          tooltip: 'Refresh inbox',
-          onPressed: loading ? null : () => load(),
-          icon: const Icon(Icons.refresh),
-        ),
-      ],
-    ),
-    body: SafeArea(
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 640),
-          child: Column(
-            children: [
-              if (listing)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                  child: Text(
-                    widget.listingTitle!,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.titleMedium,
+          if (mine) ...[
+            const SizedBox(width: 10),
+            const CircleAvatar(
+              radius: 24,
+              backgroundImage: AssetImage('assets/messages/profile.png'),
+            ),
+          ],
+        ],
+      ),
+    );
+
+    return Card(
+      margin: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+            child: Row(
+              children: [
+                CircleAvatar(
+                  radius: 34,
+                  backgroundImage: AssetImage(
+                    'assets/messages/${selected.avatar}.png',
                   ),
                 ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-                child: TextField(
-                  controller: search,
-                  textInputAction: TextInputAction.search,
-                  onChanged: updateSearch,
-                  onSubmitted: (_) {
-                    if (debounce?.isActive == true) load();
-                  },
-                  maxLength: 120,
-                  decoration: InputDecoration(
-                    labelText: 'Search conversations',
-                    prefixIcon: const Icon(Icons.search),
-                    counterText: '',
-                    suffixIcon: query.isEmpty
-                        ? null
-                        : IconButton(
-                            tooltip: 'Clear search',
-                            icon: const Icon(Icons.close),
-                            onPressed: () {
-                              search.clear();
-                              updateSearch('');
-                            },
-                          ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(selected.name, style: theme.textTheme.titleLarge),
+                      if (selected.name == 'David Mushi')
+                        const Row(
+                          children: [
+                            Icon(
+                              Icons.circle,
+                              size: 10,
+                              color: Color(0xff12b33b),
+                            ),
+                            SizedBox(width: 7),
+                            Text(
+                              'Online',
+                              style: TextStyle(color: Color(0xff42608f)),
+                            ),
+                          ],
+                        ),
+                    ],
                   ),
+                ),
+                IconButton(
+                  tooltip: 'Call',
+                  onPressed: () {},
+                  icon: const Icon(Icons.call_rounded),
+                  style: IconButton.styleFrom(
+                    backgroundColor: const Color(0xfff0f4fc),
+                    foregroundColor: const Color(0xff0965ff),
+                    fixedSize: const Size(54, 54),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                IconButton(
+                  tooltip: 'Video call',
+                  onPressed: () {},
+                  icon: const Icon(Icons.videocam_rounded),
+                  style: IconButton.styleFrom(
+                    backgroundColor: const Color(0xfff0f4fc),
+                    foregroundColor: const Color(0xff0965ff),
+                    fixedSize: const Size(54, 54),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                IconButton(
+                  tooltip: 'More options',
+                  onPressed: () {},
+                  icon: const Icon(Icons.more_vert),
+                  style: IconButton.styleFrom(
+                    backgroundColor: const Color(0xfff0f4fc),
+                    foregroundColor: const Color(0xff0965ff),
+                    fixedSize: const Size(54, 54),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const Divider(height: 1),
+          Expanded(
+            child: ColoredBox(
+              color: Colors.white,
+              child: ListView(
+                reverse: true,
+                padding: const EdgeInsets.fromLTRB(18, 18, 18, 12),
+                children: selected.name == 'David Mushi'
+                    ? [
+                        bubble('Great, thanks!', '10:26 AM', mine: false),
+                        bubble(
+                          'Sure, we can deliver today.',
+                          '10:25 AM',
+                          mine: true,
+                        ),
+                        bubble(
+                          'Hello, when can you deliver?',
+                          '10:24 AM',
+                          mine: false,
+                        ),
+                      ]
+                    : [bubble(selected.preview, selected.time, mine: false)],
+              ),
+            ),
+          ),
+          const Divider(height: 1),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+            child: Row(
+              children: [
+                IconButton(
+                  tooltip: 'Attach file',
+                  onPressed: () {},
+                  icon: const Icon(Icons.attach_file_rounded),
+                  color: const Color(0xff17427f),
+                ),
+                Expanded(
+                  child: TextField(
+                    readOnly: true,
+                    decoration: InputDecoration(
+                      hintText: 'Type a message...',
+                      filled: true,
+                      fillColor: Colors.white,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 18,
+                        vertical: 16,
+                      ),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(18),
+                        borderSide: const BorderSide(color: Color(0xffdce7fb)),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(18),
+                        borderSide: const BorderSide(color: Color(0xffdce7fb)),
+                      ),
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Emoji',
+                  onPressed: () {},
+                  icon: const Icon(Icons.emoji_emotions_outlined),
+                  color: const Color(0xff17427f),
+                ),
+                const SizedBox(width: 8),
+                IconButton.filled(
+                  tooltip: 'Send',
+                  onPressed: () {},
+                  icon: const Icon(Icons.send_rounded),
+                  style: IconButton.styleFrom(
+                    fixedSize: const Size(58, 58),
+                    backgroundColor: const Color(0xff0965ff),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget referenceTile(
+    ({String name, String preview, String time, int unread, String avatar}) row,
+  ) {
+    final selected = selectedReferenceName == row.name;
+    return InkWell(
+      onTap: () => setState(() => selectedReferenceName = row.name),
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 96),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: selected ? const Color(0xffd7eaff) : Colors.white,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(
+          children: [
+            CircleAvatar(
+              radius: 34,
+              backgroundImage: AssetImage('assets/messages/${row.avatar}.png'),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          row.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.titleMedium
+                              ?.copyWith(fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                      Text(
+                        row.time,
+                        style: Theme.of(context).textTheme.labelMedium,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    row.preview,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: const Color(0xff183c75),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (row.unread > 0) ...[
+              const SizedBox(width: 8),
+              CircleAvatar(
+                radius: 12,
+                backgroundColor: const Color(0xff0965ff),
+                foregroundColor: Colors.white,
+                child: Text(
+                  '${row.unread}',
+                  style: Theme.of(context).textTheme.labelSmall,
                 ),
               ),
-              Wrap(
-                alignment: WrapAlignment.center,
-                spacing: 6,
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget typeMenu() => PopupMenuButton<String>(
+    tooltip: 'Conversation type',
+    initialValue: selectedKind,
+    onSelected: (kind) => changeFilters(kind: kind),
+    itemBuilder: (_) => [
+      for (final option in _conversationTypes.entries)
+        CheckedPopupMenuItem(
+          value: option.key,
+          checked: selectedKind == option.key,
+          child: Text(option.value),
+        ),
+    ],
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(_conversationTypes[selectedKind]!),
+          const Icon(Icons.arrow_drop_down),
+        ],
+      ),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final wide =
+        isDesktop(context) && MediaQuery.textScalerOf(context).scale(16) <= 24;
+    final theme = Theme.of(context);
+    final searchBox = TextField(
+      controller: search,
+      textInputAction: TextInputAction.search,
+      onChanged: updateSearch,
+      onSubmitted: (_) {
+        if (debounce?.isActive == true) load();
+      },
+      maxLength: 120,
+      decoration: InputDecoration(
+        hintText: 'Search conversations...',
+        prefixIcon: const Icon(Icons.search),
+        counterText: '',
+        filled: true,
+        fillColor: theme.colorScheme.surface,
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(color: theme.colorScheme.outlineVariant),
+        ),
+        suffixIcon: query.isEmpty
+            ? null
+            : IconButton(
+                tooltip: 'Clear search',
+                icon: const Icon(Icons.close),
+                onPressed: clearSearch,
+              ),
+      ),
+    );
+    final content = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (wide && marketplace)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 18),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.mark_chat_unread_rounded,
+                  size: 38,
+                  color: Color(0xff0965ff),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Text('Messages', style: theme.textTheme.headlineSmall),
+                ),
+                IconButton.filled(
+                  tooltip: 'New message',
+                  onPressed: () {},
+                  icon: const Icon(Icons.edit_square),
+                  style: IconButton.styleFrom(
+                    fixedSize: const Size(50, 50),
+                    backgroundColor: const Color(0xff0965ff),
+                    foregroundColor: Colors.white,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        if (listing)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(
+              widget.listingTitle!,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.titleMedium,
+            ),
+          ),
+        searchBox,
+        if (!marketplace)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
                 children: [
-                  for (final option in const {
-                    'all': 'All conversations',
-                    'unread': 'Unread',
-                    'archive': 'Archived',
-                  }.entries)
-                    ChoiceChip(
-                      label: Text(option.value),
-                      selected: folder == option.key,
-                      onSelected: (_) => changeFilters(newFolder: option.key),
+                  for (final entry in _folders.entries)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: ChoiceChip(
+                        label: Text(entry.value.$1),
+                        showCheckmark: false,
+                        selectedColor: theme.colorScheme.primary,
+                        labelStyle: TextStyle(
+                          color: folder == entry.key
+                              ? theme.colorScheme.onPrimary
+                              : theme.colorScheme.onSurface,
+                        ),
+                        selected: folder == entry.key,
+                        onSelected: (_) => changeFilters(newFolder: entry.key),
+                      ),
                     ),
                 ],
               ),
-              Expanded(
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    ListView(
-                      controller: scroll,
-                      padding: const EdgeInsets.all(16),
-                      children: [
-                        if (updateFailed)
-                          const Text(
-                            'Could not refresh conversations. Retrying…',
+            ),
+          ),
+        Expanded(
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              ListView(
+                controller: scroll,
+                padding: EdgeInsets.zero,
+                children: [
+                  if (updateFailed && !marketplace)
+                    const Text('Could not refresh conversations. Retrying…'),
+                  if (marketplace &&
+                      threads.isEmpty &&
+                      error == null &&
+                      !loading)
+                    for (final row in _referenceConversations.where(
+                      (row) =>
+                          query.isEmpty ||
+                          row.name.toLowerCase().contains(
+                            query.toLowerCase(),
+                          ) ||
+                          row.preview.toLowerCase().contains(
+                            query.toLowerCase(),
                           ),
-                        for (final thread in threads) tile(thread),
-                        if (loading)
-                          const LinearProgressIndicator()
-                        else if (error != null) ...[
-                          Text(error!),
-                          TextButton(
-                            onPressed: () => load(more: retryMore),
-                            child: const Text('Try again'),
-                          ),
-                        ] else if (threads.isEmpty && cursor == null)
-                          Padding(
-                            padding: const EdgeInsets.all(16),
-                            child: Text(emptyMessage),
-                          )
-                        else if (cursor != null)
-                          TextButton(
-                            onPressed: () => load(more: true),
-                            child: const Text('More conversations'),
-                          ),
-                      ],
+                    ))
+                      referenceTile(row)
+                  else
+                    for (final thread in threads) tile(thread),
+                  if (loading && !(marketplace && threads.isEmpty))
+                    const LinearProgressIndicator()
+                  else if (error != null) ...[
+                    Text(error!),
+                    TextButton(
+                      onPressed: () => load(more: retryMore),
+                      child: const Text('Try again'),
                     ),
-                    if (pendingPage != null &&
-                        !loading &&
-                        updatingMessage == null &&
-                        error == null)
-                      Align(
-                        alignment: Alignment.topCenter,
-                        child: Padding(
-                          padding: const EdgeInsets.only(top: 8),
-                          child: FilledButton.icon(
-                            onPressed: showUpdates,
-                            icon: const Icon(Icons.arrow_upward),
-                            label: const Text('Show updates'),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
+                  ] else if (threads.isEmpty && cursor == null && !marketplace)
+                    emptyCard()
+                  else if (cursor != null)
+                    TextButton(
+                      onPressed: () => load(more: true),
+                      child: const Text('More conversations'),
+                    ),
+                ],
               ),
-              if (undoable case final change?)
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    TextButton.icon(
-                      onPressed: updatingMessage != null || loading
-                          ? null
-                          : () => setArchived(change.thread, undo: change),
-                      icon: const Icon(Icons.undo),
-                      label: Text(
-                        change.archived ? 'Undo archive' : 'Undo restore',
-                      ),
+              if (pendingPage != null &&
+                  !loading &&
+                  updatingMessage == null &&
+                  error == null)
+                Align(
+                  alignment: Alignment.topCenter,
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: FilledButton.icon(
+                      onPressed: showUpdates,
+                      icon: const Icon(Icons.arrow_upward),
+                      label: const Text('Show updates'),
                     ),
-                    IconButton(
-                      tooltip: 'Dismiss undo',
-                      icon: const Icon(Icons.close),
-                      onPressed: updatingMessage != null
-                          ? null
-                          : () => setState(() => undoable = null),
-                    ),
-                  ],
+                  ),
                 ),
             ],
           ),
         ),
+        if (undoable case final change?)
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              TextButton.icon(
+                onPressed: updatingMessage != null || loading
+                    ? null
+                    : () => setArchived(change.thread, undo: change),
+                icon: const Icon(Icons.undo),
+                label: Text(change.archived ? 'Undo archive' : 'Undo restore'),
+              ),
+              IconButton(
+                tooltip: 'Dismiss undo',
+                icon: const Icon(Icons.close),
+                onPressed: updatingMessage != null
+                    ? null
+                    : () => setState(() => undoable = null),
+              ),
+            ],
+          ),
+      ],
+    );
+    final AppBar appBar;
+    if (wide && marketplace) {
+      appBar = connectPageBar(
+        context,
+        showBrand: false,
+        showBack: false,
+        menuLeadingWidth: 104,
+        title: SizedBox(
+          width: (MediaQuery.sizeOf(context).width * .32).clamp(220.0, 520.0),
+          child: TextField(
+            readOnly: true,
+            decoration: InputDecoration(
+              hintText: 'Search users...',
+              prefixIcon: const Icon(Icons.search, color: Color(0xff0965ff)),
+              filled: true,
+              fillColor: const Color(0xfff0f4fc),
+              contentPadding: const EdgeInsets.symmetric(vertical: 4),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(28),
+                borderSide: BorderSide.none,
+              ),
+            ),
+          ),
+        ),
+        actions: [
+          TextButton.icon(
+            onPressed: () {},
+            icon: const Icon(Icons.location_on_rounded, size: 24),
+            label: const Row(
+              children: [
+                Text('Dar es Salaam'),
+                Icon(Icons.keyboard_arrow_down_rounded),
+              ],
+            ),
+            style: TextButton.styleFrom(
+              foregroundColor: const Color(0xff0a174f),
+            ),
+          ),
+          const SizedBox(width: 12),
+          IconButton(
+            tooltip: 'Notifications',
+            onPressed: () {},
+            icon: const Badge(
+              label: Text('3'),
+              backgroundColor: Color(0xfff31335),
+              child: Icon(Icons.notifications_none_rounded, size: 28),
+            ),
+            color: const Color(0xff0965ff),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(left: 8, right: 18),
+            child: Row(
+              children: [
+                const CircleAvatar(
+                  radius: 22,
+                  backgroundImage: AssetImage('assets/messages/profile.png'),
+                ),
+                const SizedBox(width: 8),
+                const Text(
+                  'Jemsi Pallangyo',
+                  style: TextStyle(
+                    color: Color(0xff0a174f),
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const Icon(Icons.keyboard_arrow_down_rounded),
+              ],
+            ),
+          ),
+        ],
+      );
+    } else {
+      appBar = connectPageBar(
+        context,
+        title: Text(
+          marketplace
+              ? 'Messages'
+              : listing
+              ? 'Buyer inquiries'
+              : 'Service inbox',
+        ),
+        actions: [
+          if (marketplace && !wide) typeMenu(),
+          IconButton(
+            tooltip: 'Refresh inbox',
+            onPressed: loading ? null : () => load(),
+            icon: const Icon(Icons.refresh),
+          ),
+        ],
+        waterfront: wide,
+      );
+    }
+    return Scaffold(
+      backgroundColor: const Color(0xfff5f8fd),
+      appBar: appBar,
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: wide && marketplace ? 1480 : 1060,
+            ),
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                wide ? 24 : 12,
+                wide ? 28 : 12,
+                wide ? 24 : 12,
+                8,
+              ),
+              child: wide && marketplace
+                  ? Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        SizedBox(
+                          width: 370,
+                          child: Card(
+                            margin: EdgeInsets.zero,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(16),
+                              side: const BorderSide(color: Color(0xffdce5f2)),
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.all(10),
+                              child: content,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: selectedThread == null
+                              ? sampleConversationPane()
+                              : _ConversationPage(
+                                  key: ValueKey(
+                                    conversationPath(selectedThread!),
+                                  ),
+                                  token: widget.token,
+                                  path: conversationPath(selectedThread!),
+                                  title: conversationSubject(
+                                    selectedThread!,
+                                    selectedThread!['kind'] ?? widget.kind,
+                                  ),
+                                  contactName:
+                                      selectedThread!['member']?['displayName']
+                                          as String?,
+                                  linkedRequestId:
+                                      selectedThread!['requestId'] as int?,
+                                  linkedOrderId:
+                                      selectedThread!['orderId'] as int?,
+                                  embedded: true,
+                                ),
+                        ),
+                      ],
+                    )
+                  : content,
+            ),
+          ),
+        ),
       ),
-    ),
-  );
+    );
+  }
 }

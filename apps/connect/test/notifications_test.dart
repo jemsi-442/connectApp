@@ -14,11 +14,12 @@ void main() {
     (tester) async {
       final pages = <Map<String, String>>[];
       final writes = <String>[];
+      final eventDay = DateTime(2020, 5, 3, 12, 30);
       Map<String, dynamic> alert(int id, String type) => {
         'id': id,
         'type': type,
         'readAt': null,
-        'createdAt': '2026-12-04T12:00:00Z',
+        'createdAt': eventDay.toUtc().toIso8601String(),
         'requestId': 4,
         if (type == 'SERVICE_MESSAGE_RECEIVED') 'messageId': 67,
       };
@@ -35,8 +36,27 @@ void main() {
           );
           await tester.pumpAndSettle();
           await tap(find.text('Unread (2)'));
+          tester.view.devicePixelRatio = 1;
+          tester.view.physicalSize = const Size(1280, 800);
+          addTearDown(tester.view.resetPhysicalSize);
+          addTearDown(tester.view.resetDevicePixelRatio);
+          await tester.pumpAndSettle();
           await tap(find.text('Older notifications'));
-          await tap(find.text('New service message'));
+          final context = tester.element(find.byType(NotificationsPage));
+          expect(
+            find.text(
+              MaterialLocalizations.of(context).formatFullDate(eventDay),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.textContaining(
+              TimeOfDay.fromDateTime(eventDay).format(context),
+            ),
+            findsNWidgets(2),
+          );
+          expect(find.text('View request'), findsOneWidget);
+          await tap(find.text('View message'));
           expect(find.text('Please try again.'), findsOneWidget);
           expect(find.text('Unread (2)'), findsOneWidget);
           await tap(find.text('New service message'));
@@ -153,6 +173,17 @@ void main() {
         await tester.tap(find.text('Reply'));
         await tester.pumpAndSettle();
         expect(find.text('Order #4'), findsOneWidget);
+        final incoming = find.text('Dinner is ready.');
+        final outgoing = find.text('On my way.');
+        final day = DateTime.parse(
+          messages.first['createdAt'] as String,
+        ).toLocal();
+        final formatter = MaterialLocalizations.of(tester.element(incoming));
+        expect(find.text(formatter.formatFullDate(day)), findsOneWidget);
+        expect(
+          tester.getCenter(incoming).dx,
+          lessThan(tester.getCenter(outgoing).dx),
+        );
         await tester.enterText(
           find.widgetWithText(TextField, 'Message'),
           'Thanks.',

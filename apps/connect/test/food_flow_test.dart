@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -108,10 +109,31 @@ void main() {
             '7500.5',
           ]);
           expect(find.text('Order #18 placed'), findsOneWidget);
+          final clipboardWrites = <String>[];
+          final messenger = tester.binding.defaultBinaryMessenger;
+          messenger.setMockMethodCallHandler(SystemChannels.platform, (
+            call,
+          ) async {
+            if (call.method == 'Clipboard.setData') {
+              clipboardWrites.add(call.arguments['text'] as String);
+            }
+            return null;
+          });
+          addTearDown(
+            () => messenger.setMockMethodCallHandler(
+              SystemChannels.platform,
+              null,
+            ),
+          );
+          await tap(find.byTooltip('Copy order number'));
+          expect(clipboardWrites, ['18']);
+          expect(find.text('Copied to clipboard.'), findsOneWidget);
           if (foodPaymentSandbox) {
             await tap(find.text('Start sandbox payment'));
             await tap(find.text('Confirm sandbox payment'));
             expect(find.text('Sandbox payment: CONFIRMED'), findsOneWidget);
+            await tap(find.byTooltip('Copy payment reference'));
+            expect(clipboardWrites, ['18', 'sandbox-ref']);
           } else {
             expect(find.text('Start sandbox payment'), findsNothing);
           }

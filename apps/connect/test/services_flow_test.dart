@@ -25,6 +25,7 @@ void main() {
       Future<void> tap(String label) async {
         final target = find.text(label);
         await tester.ensureVisible(target);
+        await tester.pumpAndSettle();
         await tester.tap(target);
         await tester.pumpAndSettle();
       }
@@ -61,9 +62,10 @@ void main() {
           tester.view.physicalSize = const Size(1280, 800);
           await tester.pumpAndSettle();
           expect(
-            tester.getCenter(find.text('Provider profile')).dx,
+            tester.getCenter(find.text('River Plumbing')).dx,
             lessThan(tester.getCenter(find.text('Choose a service')).dx),
           );
+          expect(find.text('Central'), findsOneWidget);
           expect(detailReads, 1);
           await tap('Tap repair');
           expect(
@@ -71,6 +73,10 @@ void main() {
             lessThan(tester.getCenter(find.text('Job details')).dx),
           );
           await fill();
+          await tester.enterText(
+            find.widgetWithText(TextFormField, 'Preferred time (optional)'),
+            'Friday morning',
+          );
           tester.view.physicalSize = const Size(390, 800);
           await tester.pumpAndSettle();
           expect(find.text('Leaking tap'), findsOneWidget);
@@ -86,6 +92,11 @@ void main() {
           await tap('Tap repair');
           await tap('Retry request');
           expect(find.text('Request #19'), findsOneWidget);
+          expect(find.text('Friday morning'), findsOneWidget);
+          expect(find.text('TZS 4,500'), findsOneWidget);
+          await tap('Back to provider');
+          await tap('Tap repair');
+          expect(find.text('Leaking tap'), findsNothing);
           expect(writes.length, 3);
           expect(writes[1].url, writes[2].url);
           expect(writes[1].body, writes[2].body);

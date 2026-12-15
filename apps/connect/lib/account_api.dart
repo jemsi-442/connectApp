@@ -19,29 +19,58 @@ class AccountError implements Exception {
   final String message;
 }
 
-Future<String> authenticate(
-  String email,
-  String password, {
-  String? name,
-}) async {
+Future<http.Response> _identityRequest(
+  String method,
+  Map<String, Object> body,
+) {
   final base = _emulator.isEmpty
       ? 'https://identitytoolkit.googleapis.com'
       : '$_emulator/identitytoolkit.googleapis.com';
-  final method = name == null ? 'signInWithPassword' : 'signUp';
-  final response = await http
+  return http
       .post(
         Uri.parse(
           '$base/v1/accounts:$method',
         ).replace(queryParameters: {'key': _key}),
         headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({
-          'email': email,
-          'password': password,
-          'returnSecureToken': true,
-          if (name != null) 'displayName': name,
-        }),
+        body: jsonEncode(body),
       )
       .timeout(const Duration(seconds: 15));
+}
+
+Future<void> requestPasswordReset(String email) async {
+  final response = await _identityRequest('sendOobCode', {
+    'requestType': 'PASSWORD_RESET',
+    'email': email,
+  });
+  if (response.statusCode == 200) return;
+  final reason = jsonDecode(response.body)['error']?['message'];
+  if (reason == 'EMAIL_NOT_FOUND' || reason == 'USER_DISABLED') return;
+  throw AccountError(switch (reason) {
+    'INVALID_EMAIL' => 'Enter a valid email address.',
+    'TOO_MANY_ATTEMPTS_TRY_LATER' =>
+      'Too many requests. Please try again later.',
+    _ => 'Could not request a reset link. Please try again.',
+  });
+}
+
+Future<String> authenticate(
+  String email,
+  String password, {
+  String? name,
+}) async => (await authenticateWithRefresh(email, password, name: name)).token;
+
+Future<({String token, String refreshToken})> authenticateWithRefresh(
+  String email,
+  String password, {
+  String? name,
+}) async {
+  final response =
+      await _identityRequest(name == null ? 'signInWithPassword' : 'signUp', {
+        'email': email,
+        'password': password,
+        'returnSecureToken': true,
+        if (name != null) 'displayName': name,
+      });
   final data = jsonDecode(response.body);
   if (response.statusCode != 200) {
     final reason = data['error']?['message'];
@@ -55,7 +84,33 @@ Future<String> authenticate(
       _ => 'Could not complete this request. Please try again.',
     });
   }
-  return data['idToken'] as String;
+  return (
+    token: data['idToken'] as String,
+    refreshToken: data['refreshToken'] as String,
+  );
+}
+
+Future<({String token, String refreshToken})> refreshIdentityToken(
+  String refreshToken,
+) async {
+  final base = _emulator.isEmpty
+      ? 'https://securetoken.googleapis.com'
+      : '$_emulator/securetoken.googleapis.com';
+  final response = await http
+      .post(
+        Uri.parse('$base/v1/token').replace(queryParameters: {'key': _key}),
+        headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+        body: {'grant_type': 'refresh_token', 'refresh_token': refreshToken},
+      )
+      .timeout(const Duration(seconds: 15));
+  final data = jsonDecode(response.body);
+  if (response.statusCode != 200) {
+    throw const AccountError('Your session has expired. Sign in again.');
+  }
+  return (
+    token: data['id_token'] as String,
+    refreshToken: data['refresh_token'] as String,
+  );
 }
 
 Future<({String name, String memberId})> openProfile(

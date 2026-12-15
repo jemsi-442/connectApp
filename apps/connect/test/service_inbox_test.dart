@@ -318,6 +318,28 @@ void main() {
           expect(find.text('Older room'), findsNothing);
           expect(find.text('Balcony room'), findsNothing);
           expect(find.text('More conversations'), findsNothing);
+          tester.view.devicePixelRatio = 1;
+          tester.view.physicalSize = const Size(1200, 800);
+          addTearDown(tester.view.resetPhysicalSize);
+          addTearDown(tester.view.resetDevicePixelRatio);
+          await tester.pumpAndSettle();
+          expect(
+            tester
+                .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Unread'))
+                .selected,
+            isTrue,
+          );
+          expect(
+            find.descendant(
+              of: find.byTooltip('Conversation type'),
+              matching: find.text('Food orders'),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            tester.widget<TextField>(find.byType(TextField)).controller!.text,
+            'Friday',
+          );
           for (final (label, kind) in [
             ('Food orders', 'FOOD'),
             ('Services', 'SERVICE'),
@@ -330,6 +352,12 @@ void main() {
               'q': 'Friday',
             });
           }
+          await tester.tap(find.widgetWithText(TextButton, 'Clear search'));
+          await tester.pumpAndSettle();
+          expect(requests.last, {'kind': 'MARKETPLACE', 'folder': 'unread'});
+          await tester.tap(find.text('Back to inbox'));
+          await tester.pumpAndSettle();
+          expect(requests.last, {'kind': 'MARKETPLACE', 'folder': 'all'});
         },
         () => MockClient((req) async {
           final q = req.url.queryParameters;
@@ -347,6 +375,11 @@ void main() {
   testWidgets(
     'marketplace inbox searches and opens mixed conversations with overlapping message IDs',
     (tester) async {
+      // Keep the first page visible so archive exercises the full-folder refresh.
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(800, 900);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
       const rows = [
         {'kind': 'FOOD', 'orderId': 4, 'restaurantName': 'Lake Cafe'},
         {'kind': 'ASSET', 'conversationId': 6, 'listingTitle': 'Garden room'},

@@ -35,7 +35,13 @@ String _ratingSummary(Json ratings) {
 }
 
 class ServicesPage extends StatefulWidget {
-  const ServicesPage({super.key, required this.market, required this.token});
+  const ServicesPage({
+    super.key,
+    required this.market,
+    required this.token,
+    this.initialCategory = '',
+  });
+  final String initialCategory;
   final Market market;
   final String token;
   @override
@@ -45,7 +51,7 @@ class ServicesPage extends StatefulWidget {
 class _ServicesPageState extends State<ServicesPage> {
   final area = TextEditingController();
   final form = GlobalKey<FormState>();
-  String category = '';
+  late String category = widget.initialCategory;
   Map<String, String>? search;
   final items = <Json>[];
   int? next;
@@ -97,166 +103,314 @@ class _ServicesPageState extends State<ServicesPage> {
     }
   }
 
+  void broadenSearch() {
+    area.text = search!['area']!;
+    setState(() => category = '');
+    load();
+  }
+
+  Widget searchCard(bool wide) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final border = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(12),
+      borderSide: BorderSide(color: colors.outlineVariant),
+    );
+    final field = TextFormField(
+      controller: area,
+      maxLength: 120,
+      textInputAction: TextInputAction.search,
+      decoration: InputDecoration(
+        labelText: 'Service area',
+        hintText: 'Neighbourhood or town',
+        counterText: '',
+        prefixIcon: const Icon(Icons.place_outlined),
+        border: border,
+        enabledBorder: border,
+      ),
+      validator: (v) =>
+          (v ?? '').trim().isEmpty ? 'Enter your service area.' : null,
+      onFieldSubmitted: (_) => load(),
+    );
+    final button = FilledButton.icon(
+      onPressed: () => load(),
+      icon: const Icon(Icons.search),
+      label: const Text('Find providers'),
+    );
+    final choices = {'': ('All categories', Icons.apps), ...serviceCategories};
+    final controls = Padding(
+      padding: EdgeInsets.all(wide ? 24 : 16),
+      child: Form(
+        key: form,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Find a provider in ${widget.market.name}',
+              style: theme.textTheme.headlineSmall,
+            ),
+            const SizedBox(height: 20),
+            if (wide)
+              Row(
+                children: [
+                  Expanded(child: field),
+                  const SizedBox(width: 12),
+                  button,
+                ],
+              )
+            else
+              field,
+            const SizedBox(height: 16),
+            if (wide) ...[
+              Text('Service category', style: theme.textTheme.titleSmall),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                children: [
+                  for (final entry in choices.entries)
+                    ChoiceChip(
+                      avatar: Icon(
+                        entry.value.$2,
+                        size: 17,
+                        color: category == entry.key
+                            ? colors.onPrimary
+                            : colors.primary,
+                      ),
+                      label: Text(entry.value.$1),
+                      selected: category == entry.key,
+                      showCheckmark: false,
+                      selectedColor: colors.primary,
+                      labelStyle: TextStyle(
+                        color: category == entry.key
+                            ? colors.onPrimary
+                            : colors.onSurface,
+                      ),
+                      onSelected: (_) => setState(() => category = entry.key),
+                    ),
+                ],
+              ),
+            ] else ...[
+              DropdownButtonFormField<String>(
+                initialValue: category,
+                isExpanded: true,
+                decoration: InputDecoration(
+                  labelText: 'Service category',
+                  border: border,
+                  enabledBorder: border,
+                ),
+                items: [
+                  for (final entry in choices.entries)
+                    DropdownMenuItem(
+                      value: entry.key,
+                      child: Row(
+                        children: [
+                          Icon(entry.value.$2, size: 20, color: colors.primary),
+                          const SizedBox(width: 8),
+                          Flexible(child: Text(entry.value.$1)),
+                        ],
+                      ),
+                    ),
+                ],
+                onChanged: (v) => setState(() => category = v ?? ''),
+              ),
+              const SizedBox(height: 16),
+              button,
+            ],
+          ],
+        ),
+      ),
+    );
+    return Card(
+      margin: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
+      child: wide
+          ? Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(child: controls),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(0, 16, 16, 16),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(14),
+                    child: Image.asset(
+                      'assets/service-electrician.jpg',
+                      width: 196,
+                      height: 210,
+                      fit: BoxFit.cover,
+                      excludeFromSemantics: true,
+                    ),
+                  ),
+                ),
+              ],
+            )
+          : controls,
+    );
+  }
+
+  Widget providerCard(Json row) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final (label, icon) =
+        serviceCategories[row['category']] ?? ('Other', Icons.build_outlined);
+    return Card(
+      margin: const EdgeInsets.only(bottom: 8),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => _ProviderPage(
+              id: row['id'],
+              market: widget.market.code,
+              area: search!['area']!,
+              token: widget.token,
+            ),
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  CircleAvatar(
+                    backgroundColor: colors.primaryContainer,
+                    foregroundColor: colors.primary,
+                    child: Icon(icon),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          label,
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                        Text(row['name'], style: theme.textTheme.titleLarge),
+                      ],
+                    ),
+                  ),
+                  const Icon(Icons.chevron_right),
+                ],
+              ),
+              const Divider(height: 24),
+              Wrap(
+                spacing: 16,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(
+                    "From ${formatPrice(row['currency'], row['startingPrice'])}",
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      color: colors.primary,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  if (row['ratings'] case final Json ratings)
+                    Wrap(
+                      spacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        if (ratings['count'] != 0)
+                          Icon(
+                            Icons.star_rounded,
+                            size: 17,
+                            color: colors.onSurfaceVariant,
+                          ),
+                        Text(
+                          _ratingSummary(ratings),
+                          style: theme.textTheme.bodyMedium,
+                        ),
+                      ],
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final banner = MarketplaceBanner(
-      title: 'Find a provider in ${widget.market.name}',
-      photo: 'assets/service-electrician.jpg',
-    );
-    final filters = <Widget>[
-      Form(
-        key: form,
-        child: TextFormField(
-          controller: area,
-          maxLength: 120,
-          textInputAction: TextInputAction.search,
-          decoration: const InputDecoration(
-            labelText: 'Service area',
-            border: OutlineInputBorder(),
-            counterText: '',
-          ),
-          validator: (v) =>
-              (v ?? '').trim().isEmpty ? 'Enter your service area.' : null,
-          onFieldSubmitted: (_) => load(),
-        ),
-      ),
-      const SizedBox(height: 12),
-      if (isDesktop(context)) ...[
-        Text('Service category', style: Theme.of(context).textTheme.titleSmall),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 6,
-          runSpacing: 4,
-          children: [
-            for (final entry in {
-              '': ('All categories', Icons.apps),
-              ...serviceCategories,
-            }.entries)
-              ChoiceChip(
-                avatar: Icon(entry.value.$2, size: 16),
-                label: Text(entry.value.$1),
-                selected: category == entry.key,
-                showCheckmark: false,
-                onSelected: (_) => setState(() => category = entry.key),
-              ),
-          ],
-        ),
-      ] else
-        DropdownButtonFormField<String>(
-          initialValue: category,
-          decoration: const InputDecoration(
-            labelText: 'Service category',
-            border: OutlineInputBorder(),
-          ),
-          items: [
-            const DropdownMenuItem(value: '', child: Text('All categories')),
-            for (final entry in serviceCategories.entries)
-              DropdownMenuItem(
-                value: entry.key,
-                child: Row(
-                  children: [
-                    Icon(entry.value.$2),
-                    const SizedBox(width: 8),
-                    Text(entry.value.$1),
-                  ],
-                ),
-              ),
-          ],
-          onChanged: (v) => setState(() => category = v ?? ''),
-        ),
-      const SizedBox(height: 12),
-      FilledButton.icon(
-        onPressed: () => load(),
-        icon: const Icon(Icons.search),
-        label: const Text('Find providers'),
-      ),
-    ];
-    final results = <Widget>[
-      if (isDesktop(context) && search == null)
-        const Text('Enter a service area to find providers near you.'),
-      if (search != null) ...[
-        const SizedBox(height: 16),
-        Text(
-          'Providers in ${search!['area']}',
-          style: Theme.of(context).textTheme.titleMedium,
-        ),
-      ],
-      MarketplaceCards(
-        children: [
-          for (final row in items)
-            Card(
-              child: ListTile(
-                leading: Icon(
-                  serviceCategories[row['category']]?.$2 ??
-                      Icons.build_outlined,
-                ),
-                title: Text(row['name']),
-                subtitle: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      "${serviceCategories[row['category']]?.$1 ?? 'Other'} · From ${formatPrice(row['currency'], row['startingPrice'])}",
-                    ),
-                    if (row['ratings'] case final Json ratings)
-                      Text(_ratingSummary(ratings)),
-                  ],
-                ),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => _ProviderPage(
-                      id: row['id'],
-                      name: row['name'],
-                      market: widget.market.code,
-                      area: search!['area']!,
-                      token: widget.token,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
-      if (busy)
-        const LinearProgressIndicator()
-      else if (error != null) ...[
-        Text(error!),
-        TextButton(
-          onPressed: () => load(more: retryMore, retry: true),
-          child: const Text('Try again'),
-        ),
-      ] else if (next != null)
-        TextButton(
-          onPressed: () => load(more: true),
-          child: const Text('More providers'),
-        )
-      else if (search != null && items.isEmpty)
-        const Text('No providers found for this area and category.'),
-    ];
+    final theme = Theme.of(context);
+    final wide =
+        isDesktop(context) && MediaQuery.textScalerOf(context).scale(16) <= 22;
     return Scaffold(
-      appBar: AppBar(title: const Text('Services')),
+      backgroundColor: const Color(0xfff5f8fd),
+      appBar: connectPageBar(context, title: const Text('Services')),
       body: SafeArea(
-        child: isDesktop(context)
-            ? DesktopBrowse(
-                filterTitle: 'Find a service',
-                filters: filters,
-                heading: banner,
-                results: results,
-              )
-            : Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 640),
-                  child: ListView(
-                    padding: const EdgeInsets.all(16),
-                    children: [
-                      banner,
-                      const SizedBox(height: 16),
-                      ...filters,
-                      ...results,
-                    ],
-                  ),
-                ),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1100),
+            child: ListView(
+              padding: EdgeInsets.fromLTRB(
+                wide ? 24 : 14,
+                wide ? 24 : 16,
+                wide ? 24 : 14,
+                32,
               ),
+              children: [
+                searchCard(wide),
+                if (search != null) ...[
+                  const SizedBox(height: 24),
+                  Text(
+                    "Providers in ${search!['area']}",
+                    style: theme.textTheme.titleLarge,
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                if (items.isNotEmpty)
+                  MarketplaceCards(
+                    children: [for (final row in items) providerCard(row)],
+                  ),
+                if (busy)
+                  const LinearProgressIndicator()
+                else if (error != null) ...[
+                  Text(error!),
+                  TextButton(
+                    onPressed: () => load(more: retryMore, retry: true),
+                    child: const Text('Try again'),
+                  ),
+                ] else if (next != null)
+                  TextButton(
+                    onPressed: () => load(more: true),
+                    child: const Text('More providers'),
+                  )
+                else if (search != null && items.isEmpty)
+                  Card(
+                    margin: EdgeInsets.zero,
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        children: [
+                          Icon(
+                            Icons.search_off_outlined,
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                          const SizedBox(height: 8),
+                          const Text(
+                            'No providers found for this area and category.',
+                            textAlign: TextAlign.center,
+                          ),
+                          if (search!.containsKey('category'))
+                            TextButton(
+                              onPressed: broadenSearch,
+                              child: const Text('Search all categories'),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -304,13 +458,12 @@ class _ProviderLayout extends StatelessWidget {
 class _ProviderPage extends StatefulWidget {
   const _ProviderPage({
     required this.id,
-    required this.name,
     required this.market,
     required this.area,
     required this.token,
   });
   final int id;
-  final String name, market, area, token;
+  final String market, area, token;
   @override
   State<_ProviderPage> createState() => _ProviderPageState();
 }
@@ -343,9 +496,156 @@ class _ProviderPageState extends State<_ProviderPage> {
     if (mounted && changed == true) refresh();
   }
 
+  Widget providerSummary(Json provider) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final (category, icon) =
+        serviceCategories[provider['category']] ?? serviceCategories['OTHER']!;
+    final areas = (provider['areas'] as List)
+        .map((area) => area['name'])
+        .join(', ');
+    return Card(
+      margin: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ColoredBox(
+            color: colors.primaryContainer,
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(icon, color: colors.primary),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          category,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            color: colors.primary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    provider['name'],
+                    style: theme.textTheme.headlineMedium?.copyWith(
+                      color: colors.onPrimaryContainer,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(provider['description'], style: theme.textTheme.bodyLarge),
+                if (areas.isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  Text('Service areas', style: theme.textTheme.titleSmall),
+                  const SizedBox(height: 4),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(
+                        Icons.place_outlined,
+                        size: 19,
+                        color: colors.onSurfaceVariant,
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(areas, style: theme.textTheme.bodyMedium),
+                      ),
+                    ],
+                  ),
+                ],
+                const Divider(height: 24),
+              ],
+            ),
+          ),
+          ListTile(
+            contentPadding: const EdgeInsets.fromLTRB(20, 0, 16, 8),
+            leading: Icon(Icons.star_outline_rounded, color: colors.primary),
+            title: const Text('Customer reviews'),
+            subtitle: provider['ratings'] == null
+                ? null
+                : Text(_ratingSummary(provider['ratings'])),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => _ProviderReviews(
+                  id: widget.id,
+                  name: provider['name'],
+                  market: widget.market,
+                  area: widget.area,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget serviceOptions(Json provider) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final options = (provider['services'] as List).cast<Json>();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text('Choose a service', style: theme.textTheme.headlineSmall),
+        const SizedBox(height: 12),
+        if (options.isEmpty)
+          const Card(
+            margin: EdgeInsets.zero,
+            child: Padding(
+              padding: EdgeInsets.all(20),
+              child: Text('This provider has no services listed.'),
+            ),
+          ),
+        for (final option in options)
+          Card(
+            margin: const EdgeInsets.only(bottom: 10),
+            clipBehavior: Clip.antiAlias,
+            child: ListTile(
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 18,
+                vertical: 8,
+              ),
+              title: Text(option['name'], style: theme.textTheme.titleLarge),
+              subtitle: Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  "From ${formatPrice(provider['currency'], option['startingPrice'])}",
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    color: colors.primary,
+                  ),
+                ),
+              ),
+              trailing: Icon(
+                Icons.arrow_forward_rounded,
+                color: colors.primary,
+              ),
+              onTap: () => request(provider, option),
+            ),
+          ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(widget.name)),
+    backgroundColor: const Color(0xfff5f8fd),
+    appBar: connectPageBar(context, title: const Text('Provider profile')),
     body: SafeArea(
       child: FutureBuilder<Json>(
         future: profile,
@@ -367,68 +667,10 @@ class _ProviderPageState extends State<_ProviderPage> {
               ),
             );
           }
-          final p = snapshot.requireData;
-          final rating = p['ratings'];
-          return _ProviderLayout(
-            summaryTitle: 'Provider profile',
-            summary: [
-              Align(
-                alignment: Alignment.centerLeft,
-                child: CircleAvatar(
-                  child: Icon(
-                    serviceCategories[p['category']]?.$2 ??
-                        Icons.build_outlined,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                serviceCategories[p['category']]?.$1 ?? 'Other',
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              Text(p['description']),
-              const SizedBox(height: 8),
-              Text(
-                'Service areas · ${(p['areas'] as List).map((a) => a['name']).join(', ')}',
-              ),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.star_outline),
-                title: const Text('Customer reviews'),
-                subtitle: rating == null ? null : Text(_ratingSummary(rating)),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => _ProviderReviews(
-                      id: widget.id,
-                      name: widget.name,
-                      market: widget.market,
-                      area: widget.area,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-            contentTitle: 'Choose a service',
-            content: [
-              if ((p['services'] as List).isEmpty)
-                const Text('This provider has no services listed.'),
-              MarketplaceCards(
-                children: [
-                  for (final option in p['services'])
-                    Card(
-                      child: ListTile(
-                        title: Text(option['name']),
-                        subtitle: Text(
-                          "From ${formatPrice(p['currency'], option['startingPrice'])}",
-                        ),
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: () => request(p, option),
-                      ),
-                    ),
-                ],
-              ),
-            ],
+          final provider = snapshot.requireData;
+          return ServiceDetailLayout(
+            summary: providerSummary(provider),
+            content: serviceOptions(provider),
           );
         },
       ),
@@ -506,7 +748,8 @@ class _ProviderReviewsState extends State<_ProviderReviews> {
     final summary = ratings;
     final locale = MaterialLocalizations.of(context);
     return Scaffold(
-      appBar: AppBar(
+      appBar: connectPageBar(
+        context,
         title: const Text('Customer reviews'),
         actions: [
           IconButton(
@@ -693,6 +936,8 @@ class _JobFormState extends State<_JobForm> {
     bool optional = false,
     bool money = false,
   }) {
+    final colors = Theme.of(context).colorScheme;
+    final outline = OutlineInputBorder(borderRadius: BorderRadius.circular(12));
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: TextFormField(
@@ -705,7 +950,11 @@ class _JobFormState extends State<_JobForm> {
             : TextInputType.text,
         decoration: InputDecoration(
           labelText: label,
-          border: const OutlineInputBorder(),
+          alignLabelWithHint: key == 'description',
+          enabledBorder: outline.copyWith(
+            borderSide: BorderSide(color: colors.outlineVariant),
+          ),
+          border: outline,
           counterText: '',
         ),
         validator: (input) {
@@ -725,94 +974,210 @@ class _JobFormState extends State<_JobForm> {
     );
   }
 
+  Widget summaryCard(Json? saved, String currency) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final price =
+        saved?['startingPrice'] ??
+        widget.draft.pending?['expectedStartingPrice'] ??
+        widget.service['startingPrice'];
+    return Card(
+      margin: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ColoredBox(
+            color: colors.primaryContainer,
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(
+                        serviceCategories[widget.provider['category']]?.$2 ??
+                            Icons.handyman_outlined,
+                        color: colors.primary,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Selected service',
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            color: colors.primary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    saved?['serviceName'] ?? widget.service['name'],
+                    style: theme.textTheme.headlineSmall,
+                  ),
+                  Text(
+                    saved?['providerName'] ?? widget.provider['name'],
+                    style: theme.textTheme.bodyLarge,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Starting price', style: theme.textTheme.labelLarge),
+                Text(
+                  formatPrice(currency, price),
+                  style: theme.textTheme.titleLarge,
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Icon(
+                      Icons.place_outlined,
+                      size: 19,
+                      color: colors.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(child: Text(saved?['area'] ?? widget.area)),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget requestForm(String currency) {
+    final theme = Theme.of(context);
+    return Form(
+      key: form,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('Job details', style: theme.textTheme.headlineSmall),
+          const SizedBox(height: 20),
+          field('title', 'Job title', 120),
+          field('description', 'Job description', 2000),
+          field(
+            'preferredTime',
+            'Preferred time (optional)',
+            120,
+            optional: true,
+          ),
+          field(
+            'budget',
+            'Budget ($currency, optional)',
+            17,
+            optional: true,
+            money: true,
+          ),
+          if (error != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Semantics(
+                liveRegion: true,
+                child: Text(
+                  error!,
+                  style: TextStyle(color: theme.colorScheme.error),
+                ),
+              ),
+            ),
+          if (busy)
+            const LinearProgressIndicator(semanticsLabel: 'Sending request')
+          else
+            FilledButton.icon(
+              onPressed: review ? () => Navigator.pop(context, true) : submit,
+              icon: Icon(
+                review ? Icons.person_outline : Icons.send_outlined,
+                size: 18,
+              ),
+              label: Text(
+                review
+                    ? 'Review provider'
+                    : widget.draft.pending == null
+                    ? 'Send request'
+                    : 'Retry request',
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget confirmation(Json saved, String currency) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(Icons.check_circle_outline, color: theme.colorScheme.primary),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                "Request #${saved['id']}",
+                style: theme.textTheme.headlineSmall,
+              ),
+            ),
+          ],
+        ),
+        const Divider(height: 28),
+        Text(saved['title'], style: theme.textTheme.titleLarge),
+        const SizedBox(height: 6),
+        Text(saved['description'], style: theme.textTheme.bodyLarge),
+        if (saved['preferredTime'] != null) ...[
+          const SizedBox(height: 16),
+          Text('Preferred time', style: theme.textTheme.labelLarge),
+          Text(saved['preferredTime']),
+        ],
+        if (saved['budget'] != null) ...[
+          const SizedBox(height: 16),
+          Text('Budget', style: theme.textTheme.labelLarge),
+          Text(formatPrice(currency, saved['budget'])),
+        ],
+        const SizedBox(height: 20),
+        OutlinedButton.icon(
+          onPressed: () => Navigator.pop(context),
+          icon: const Icon(Icons.arrow_back, size: 18),
+          label: const Text('Back to provider'),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final saved = receipt;
-    final currency = widget.provider['currency'] as String;
+    final currency =
+        (saved?['currency'] ?? widget.provider['currency']) as String;
     return PopScope(
       canPop: !busy,
       child: Scaffold(
-        appBar: AppBar(
+        backgroundColor: const Color(0xfff5f8fd),
+        appBar: connectPageBar(
+          context,
           title: Text(saved == null ? 'Request service' : 'Request received'),
         ),
         body: SafeArea(
-          child: _ProviderLayout(
-            summaryTitle: 'Selected service',
-            summary: [
-              Text(
-                saved?['serviceName'] ?? widget.service['name'],
-                style: Theme.of(context).textTheme.titleLarge,
+          child: ServiceDetailLayout(
+            summary: summaryCard(saved, currency),
+            content: Card(
+              margin: EdgeInsets.zero,
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: saved == null
+                    ? requestForm(currency)
+                    : confirmation(saved, currency),
               ),
-              Text(saved?['providerName'] ?? widget.provider['name']),
-              Text(
-                "Starting price · ${formatPrice(currency, saved?['startingPrice'] ?? widget.draft.pending?['expectedStartingPrice'] ?? widget.service['startingPrice'])}",
-              ),
-              Text(saved?['area'] ?? widget.area),
-            ],
-            contentTitle: saved == null
-                ? 'Job details'
-                : "Request #${saved['id']}",
-            content: [
-              Card(
-                elevation: 0,
-                margin: EdgeInsets.zero,
-                color: Theme.of(context).colorScheme.surface,
-                child: Padding(
-                  padding: EdgeInsets.all(isDesktop(context) ? 24 : 16),
-                  child: Form(
-                    key: form,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        if (saved != null) ...[
-                          Text(saved['title']),
-                          Text(saved['description']),
-                          if (saved['preferredTime'] != null)
-                            Text("Preferred time · ${saved['preferredTime']}"),
-                          if (saved['budget'] != null)
-                            Text(
-                              "Budget · ${formatPrice(currency, saved['budget'])}",
-                            ),
-                        ] else ...[
-                          field('title', 'Job title', 120),
-                          field('description', 'Job description', 2000),
-                          field(
-                            'preferredTime',
-                            'Preferred time (optional)',
-                            120,
-                            optional: true,
-                          ),
-                          field(
-                            'budget',
-                            'Budget ($currency, optional)',
-                            17,
-                            optional: true,
-                            money: true,
-                          ),
-                          if (error != null) Text(error!),
-                          if (busy)
-                            const LinearProgressIndicator()
-                          else if (review)
-                            FilledButton(
-                              onPressed: () => Navigator.pop(context, true),
-                              child: const Text('Review provider'),
-                            )
-                          else
-                            FilledButton(
-                              onPressed: submit,
-                              child: Text(
-                                widget.draft.pending == null
-                                    ? 'Send request'
-                                    : 'Retry request',
-                              ),
-                            ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),

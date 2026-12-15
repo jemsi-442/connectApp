@@ -7,6 +7,75 @@ import 'package:jaytrix_connect/service_requests_page.dart';
 
 void main() {
   testWidgets(
+    'request status applies to both folders and survives a page retry',
+    (tester) async {
+      final queries = <Uri>[];
+      var attempts = 0;
+      await http.runWithClient(
+        () async {
+          await tester.pumpWidget(
+            const MaterialApp(home: ServiceRequestsPage(token: 'customer')),
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(find.byTooltip('Filter by status'));
+          await tester.pumpAndSettle();
+          await tester.tap(
+            find.widgetWithText(CheckedPopupMenuItem<String>, 'Completed'),
+          );
+          await tester.pumpAndSettle();
+          expect(find.text('No requests with this status.'), findsOneWidget);
+          await tester.tap(find.text('Incoming'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('More requests'));
+          await tester.pumpAndSettle();
+          expect(find.text('Sink repair'), findsOneWidget);
+          await tester.tap(find.text('Try again'));
+          await tester.pumpAndSettle();
+          expect(find.text('Drain repair'), findsOneWidget);
+          expect(queries.map((url) => url.pathSegments.last), [
+            'requests',
+            'requests',
+            'incoming-requests',
+            'incoming-requests',
+            'incoming-requests',
+          ]);
+          expect(queries.map((url) => url.queryParameters), [
+            {},
+            {'status': 'COMPLETED'},
+            {'status': 'COMPLETED'},
+            {'status': 'COMPLETED', 'before': '12'},
+            {'status': 'COMPLETED', 'before': '12'},
+          ]);
+        },
+        () => MockClient((req) async {
+          queries.add(req.url);
+          final incoming = req.url.path.endsWith('/incoming-requests');
+          final older = req.url.queryParameters.containsKey('before');
+          if (older && ++attempts == 1) return http.Response('{}', 503);
+          return http.Response(
+            jsonEncode({
+              'items': [
+                if (incoming)
+                  {
+                    'id': older ? 9 : 12,
+                    'status': 'COMPLETED',
+                    'title': older ? 'Drain repair' : 'Sink repair',
+                    'serviceName': 'Plumbing',
+                    'area': 'Central',
+                    'startingPrice': '4000',
+                    'currency': 'TZS',
+                  },
+              ],
+              'nextCursor': incoming && !older ? 12 : null,
+            }),
+            200,
+          );
+        }),
+      );
+    },
+  );
+
+  testWidgets(
     'a stale confirmation reloads the current revision in the service time zone',
     (tester) async {
       final start = DateTime.utc(DateTime.now().year + 1, 1, 8, 7);
@@ -33,10 +102,28 @@ void main() {
           await tester.tap(find.text('Sink repair'));
           await tester.pumpAndSettle();
           expect(find.textContaining('10:00'), findsOneWidget);
+          expect(find.text('Time proposed by provider'), findsOneWidget);
+          expect(
+            tester.getTopLeft(find.text('Sink repair')).dx,
+            lessThan(tester.getTopLeft(find.text('Service visit')).dx),
+          );
+          tester.view.devicePixelRatio = 1;
+          tester.view.physicalSize = const Size(390, 844);
+          addTearDown(tester.view.resetPhysicalSize);
+          addTearDown(tester.view.resetDevicePixelRatio);
+          await tester.pumpAndSettle();
+          expect(
+            tester.getTopLeft(find.text('Sink repair')).dy,
+            lessThan(tester.getTopLeft(find.text('Service visit')).dy),
+          );
+          await tester.ensureVisible(find.text('Confirm visit'));
+          await tester.pumpAndSettle();
           await tester.tap(find.text('Confirm visit'));
           await tester.pumpAndSettle();
           expect(find.text('The proposal changed.'), findsOneWidget);
           expect(find.textContaining('11:00'), findsOneWidget);
+          await tester.ensureVisible(find.text('Confirm visit'));
+          await tester.pumpAndSettle();
           await tester.tap(find.text('Confirm visit'));
           await tester.pumpAndSettle();
           expect(find.text('Visit confirmed'), findsOneWidget);
@@ -95,6 +182,196 @@ void main() {
   );
 
   testWidgets(
+    'a provider can choose a service zone for the first proposal and sends its canonical time',
+    (tester) async {
+      const job = {
+        'id': 15,
+        'marketCode': 'KE',
+        'providerName': 'Pipe Shop',
+        'serviceName': 'Inspection',
+        'title': 'Leaking pipe',
+        'area': 'Westlands',
+        'currency': 'KES',
+        'startingPrice': '2000',
+        'description': 'Inspect the pipe.',
+      };
+      Map<String, dynamic>? sent;
+      await http.runWithClient(
+        () async {
+          await tester.pumpWidget(
+            const MaterialApp(home: ServiceRequestsPage(token: 'provider')),
+          );
+          await tester.pumpAndSettle();
+          Future<void> tap(String text) async {
+            final target = find.text(text);
+            await tester.ensureVisible(target);
+            await tester.pumpAndSettle();
+            await tester.tap(target);
+            await tester.pumpAndSettle();
+          }
+
+          await tap('Incoming');
+          await tap('Leaking pipe');
+          await tap('Propose a visit');
+          expect(find.text('UTC'), findsOneWidget);
+          await tap('Service time zone');
+          await tester.enterText(find.byType(TextField), 'dar es salaam');
+          await tester.pumpAndSettle();
+          await tap('Africa/Dar_es_Salaam');
+          await tester.enterText(
+            find.widgetWithText(TextField, 'Visit note (optional)'),
+            '  Use the side door.  ',
+          );
+          await tap('Send proposal');
+          expect(sent!['timeZone'], 'Africa/Dar_es_Salaam');
+          expect(DateTime.parse(sent!['startsAt']).toUtc().hour, 6);
+          expect(sent!['note'], 'Use the side door.');
+          await tap('Suggest another time');
+          expect(find.text('Current proposal'), findsOneWidget);
+          expect(
+            tester
+                .widget<ListTile>(
+                  find.widgetWithText(ListTile, 'Service time zone'),
+                )
+                .onTap,
+            isNull,
+          );
+        },
+        () => MockClient((req) async {
+          final status = sent == null ? 'RECEIVED' : 'AWAITING_CUSTOMER';
+          if (req.url.path.endsWith('/requests') ||
+              req.url.path.endsWith('/incoming-requests')) {
+            return http.Response(
+              jsonEncode({
+                'items': [
+                  if (req.url.path.endsWith('/incoming-requests'))
+                    {...job, 'status': status},
+                ],
+              }),
+              200,
+            );
+          }
+          if (req.method == 'PUT') {
+            expect(
+              req.url.path,
+              endsWith('/conversations/15/visit-proposals/1'),
+            );
+            sent = jsonDecode(req.body);
+            return http.Response('{}', 200);
+          }
+          return http.Response(
+            jsonEncode({
+              'viewerRole': 'PROVIDER',
+              'request': {
+                ...job,
+                'status': status,
+                'visitProposals': [
+                  if (sent != null)
+                    {...sent!, 'revision': 1, 'proposedBy': 'PROVIDER'},
+                ],
+              },
+            }),
+            200,
+          );
+        }),
+      );
+    },
+  );
+
+  testWidgets(
+    'provider completes the selected visit after resizing the report',
+    (tester) async {
+      const job = {
+        'id': 18,
+        'title': 'Sink repair',
+        'serviceName': 'Plumbing',
+        'providerName': 'River Repairs',
+        'description': 'Fix the tap.',
+        'area': 'Central',
+        'marketCode': 'TZ',
+        'startingPrice': '4000',
+        'currency': 'TZS',
+      };
+      String? saved;
+      await http.runWithClient(
+        () async {
+          await tester.pumpWidget(
+            const MaterialApp(home: ServiceRequestsPage(token: 'provider')),
+          );
+          await tester.pumpAndSettle();
+          Future<void> tap(String text) async {
+            final target = find.text(text);
+            await tester.ensureVisible(target);
+            await tester.pumpAndSettle();
+            await tester.tap(target);
+            await tester.pumpAndSettle();
+          }
+
+          await tap('Incoming');
+          await tap('Sink repair');
+          await tap('Complete visit');
+          expect(find.text('Request #18'), findsOneWidget);
+          await tap('Save completion');
+          expect(find.text('Describe the work you completed.'), findsOneWidget);
+          expect(saved, isNull);
+          await tester.enterText(
+            find.widgetWithText(TextFormField, 'Work summary'),
+            '  Replaced the washer.  ',
+          );
+          tester.view.devicePixelRatio = 1;
+          tester.view.physicalSize = const Size(390, 844);
+          addTearDown(tester.view.resetPhysicalSize);
+          addTearDown(tester.view.resetDevicePixelRatio);
+          await tester.pumpAndSettle();
+          await tap('Save completion');
+          expect(saved, 'Replaced the washer.');
+          expect(find.text('Completed'), findsOneWidget);
+          expect(find.text(saved!), findsOneWidget);
+        },
+        () => MockClient((req) async {
+          final status = saved == null ? 'VISIT_CONFIRMED' : 'COMPLETED';
+          if (req.url.path.endsWith('/requests') ||
+              req.url.path.endsWith('/incoming-requests')) {
+            return http.Response(
+              jsonEncode({
+                'items': [
+                  if (req.url.path.endsWith('/incoming-requests'))
+                    {...job, 'status': status},
+                ],
+              }),
+              200,
+            );
+          }
+          if (req.method == 'PUT') {
+            expect(req.url.path, endsWith('/incoming-requests/18/completion'));
+            saved = jsonDecode(req.body)['workSummary'];
+            return http.Response('{}', 200);
+          }
+          return http.Response(
+            jsonEncode({
+              'viewerRole': 'PROVIDER',
+              'request': {
+                ...job,
+                'status': status,
+                'workSummary': saved,
+                'visitProposals': [
+                  {
+                    'revision': 1,
+                    'startsAt': '2020-01-08T07:00:00Z',
+                    'timeZone': 'Africa/Dar_es_Salaam',
+                    'proposedBy': 'PROVIDER',
+                  },
+                ],
+              },
+            }),
+            200,
+          );
+        }),
+      );
+    },
+  );
+
+  testWidgets(
     'a customer can retry a rating-only review after checking the visit',
     (tester) async {
       const job = {
@@ -128,6 +405,8 @@ void main() {
           await tap('Sink repair');
           expect(find.text('Replaced the washer.'), findsOneWidget);
           await tap('Review service');
+          expect(find.text('Request #17'), findsOneWidget);
+          expect(find.text('Replaced the washer.'), findsOneWidget);
           await tap('Publish review');
           expect(find.text('Choose a rating.'), findsOneWidget);
           expect(bodies, isEmpty);

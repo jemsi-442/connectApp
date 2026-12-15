@@ -27,6 +27,8 @@ model Profile {
   reports     MemberReport[] @relation("SubmittedReports")
   reportedBy  MemberReport[] @relation("ReceivedReports")
   firebaseUid String   @id @map("firebase_uid")
+  suspended   Boolean  @default(false)
+  moderatorOverride Boolean? @map("moderator_override")
   displayName String   @map("display_name")
   createdAt   DateTime @default(now()) @map("created_at")
 
@@ -563,4 +565,16 @@ model AssetMessage {
   @@index([conversationId, id])
   @@index([senderUid, createdAt])
   @@map("asset_messages")
+}
+
+model AdminAction {
+  id        Int      @id @default(autoincrement())
+  actorUid  String   @map("actor_uid")
+  action    String
+  target    String
+  previous  Boolean?
+  enabled   Boolean
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@map("admin_actions")
 }

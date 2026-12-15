@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'desktop_layout.dart' show connectPageBar;
 import 'package:http/http.dart' as http;
 
 import 'account_api.dart';
@@ -123,7 +124,8 @@ class _RestaurantCatalogState extends State<RestaurantCatalog> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
+    appBar: connectPageBar(
+      context,
       title: Text(menu ? widget.restaurant!['name'] : 'My restaurants'),
       actions: [
         IconButton(
@@ -319,7 +321,8 @@ class _CatalogEditorState extends State<_CatalogEditor> {
     return PopScope(
       canPop: !saving,
       child: Scaffold(
-        appBar: AppBar(
+        appBar: connectPageBar(
+          context,
           title: Text("${widget.existing == null ? 'Add' : 'Edit'} $entity"),
         ),
         body: SafeArea(

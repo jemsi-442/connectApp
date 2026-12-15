@@ -33,6 +33,9 @@ jobs:
       - name: Run API integration tests
         run: docker compose exec -T api npm run test:api
 
+      - name: Test administrator access
+        run: docker compose exec -T api node --require ./env.cjs --test test/database/admin-access.test.cjs
+
       - name: Test delayed notification delivery
         run: docker compose exec -T api node --require ./env.cjs --test test/database/notification-delivery.test.cjs
 

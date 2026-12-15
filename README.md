@@ -8,6 +8,8 @@ The backend reads its local configuration from `.env` at the repository root. Fo
 
 Keep local credentials in `.env`. The example is tracked and the local file is ignored by Git. Use single quotes around values containing spaces, `#` or `$` so Compose and Node read them literally. Keep Flutter’s public build settings separate from the backend credentials.
 
+`WEB_ORIGIN` accepts a comma-separated list of exact browser origins. The development settings allow both `http://localhost:8080` and `http://127.0.0.1:8080`. Restart the API after changing this value.
+
 Start Docker Compose v2 from the repository root:
 
 ```sh
@@ -751,7 +753,7 @@ A block in either direction stops new food orders, service requests, messages, v
 
 ### Reviewing reports
 
-Moderator routes require a verified Firebase ID token with the boolean custom claim `moderator: true`, assigned through Firebase Admin. Members can view their own submission receipts. Moderators can inspect and decide reports about other members, excluding cases in which they are the reporter or the reported person.
+Moderator routes require a verified Firebase ID token and moderator access. The API uses the existing Firebase `moderator: true` claim until an administrator explicitly grants or withdraws moderator access in ConnectApp. Members can view their own submission receipts. Moderators can inspect and decide reports about other members, excluding cases in which they are the reporter or the reported person.
 
 | Moderator route | Purpose |
 |---|---|
@@ -760,6 +762,21 @@ Moderator routes require a verified Firebase ID token with the boolean custom cl
 | `PUT /api/v1/moderation/reports/:id/decision` | Close the report with `{"status":"RESOLVED","note":"Reviewed the report."}` or `DISMISSED` |
 
 The decision note accepts 1–1,000 characters. The database records the reviewer, decision and timestamp alongside the original report. The same moderator can retry an identical decision. A conflicting decision returns HTTP 409. Closing a report records its disposition. Account sanctions require a separate action.
+
+### Platform administration
+
+Set `ADMIN_FIREBASE_UIDS` in the server environment to the comma-separated Firebase UIDs of your designated administrators and restart the API. The default is empty. Use the Firebase UID of a verified account, distinct from its public ConnectApp member ID. Administrator access and report moderation are independent permissions. Business activities such as selling, providing services and operating a restaurant use the same member account.
+
+| Method and path under `/api/v1` | Purpose |
+| --- | --- |
+| `GET /me/access` | Return the signed-in member's effective `admin` and `moderator` flags. |
+| `GET /admin/members/:memberId` | Look up a profile by its public UUID and inspect its suspension and moderator override. A null override means Firebase determines moderation access. |
+| `PUT /admin/members/:memberId/moderator` | Send `{"enabled":true}` to grant access or `{"enabled":false}` to withdraw it. |
+| `PUT /admin/members/:memberId/suspension` | Send `{"enabled":true}` to suspend access to member routes or `{"enabled":false}` to restore it. |
+| `PUT /admin/markets/:code` | Activate a market with its two-letter country code, name and three-letter currency. For example, send `{"name":"Kenya","currency":"KES"}` to `/admin/markets/KE`. Subsequent calls must match the stored name and currency. |
+| `GET /admin/audit` | Page through changes in descending ID order using `limit` and `before`. |
+
+Changes to member access apply on the next authenticated request, including requests using an existing token. Administrator accounts are protected from changes through the member management endpoints. Suspension preserves existing listings, orders and history. Each state change and its audit entry commit together. An entry records the administrator UID, target member ID or market code, action, previous and new values, and timestamp. Repeating an identical update does not add a second entry.
 
 ## Run the Assets integration test
 

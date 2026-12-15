@@ -7,10 +7,12 @@ class ListingInquiryPage extends StatefulWidget {
     required this.listingId,
     required this.title,
     required this.ownerId,
+    this.ownerName,
   });
 
   final String token, title, ownerId;
   final int listingId;
+  final String? ownerName;
 
   @override
   State<ListingInquiryPage> createState() => _ListingInquiryPageState();
@@ -105,7 +107,7 @@ class _ListingInquiryPageState extends State<ListingInquiryPage> {
       );
     }
     return Scaffold(
-      appBar: AppBar(title: const Text('Message owner')),
+      appBar: connectPageBar(context, title: const Text('Message owner')),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -113,41 +115,86 @@ class _ListingInquiryPageState extends State<ListingInquiryPage> {
             child: ListView(
               padding: const EdgeInsets.all(20),
               children: [
-                Text(
-                  widget.title,
-                  style: Theme.of(context).textTheme.titleLarge,
+                Card(
+                  margin: EdgeInsets.zero,
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (widget.ownerName != null) ...[
+                          Row(
+                            children: [
+                              const CircleAvatar(
+                                child: Icon(Icons.person_outline),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Text(
+                                  'To ${widget.ownerName}',
+                                  style: Theme.of(
+                                    context,
+                                  ).textTheme.titleMedium,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const Divider(height: 32),
+                        ],
+                        Semantics(
+                          header: true,
+                          child: Text(
+                            widget.title,
+                            style: Theme.of(context).textTheme.headlineSmall,
+                          ),
+                        ),
+                        const SizedBox(height: 24),
+                        if (busy) const LinearProgressIndicator(),
+                        if (loaded)
+                          TextField(
+                            controller: composer,
+                            readOnly: busy,
+                            minLines: 3,
+                            maxLines: 5,
+                            maxLength: 2000,
+                            decoration: const InputDecoration(
+                              labelText: 'Message',
+                              border: OutlineInputBorder(),
+                            ),
+                          ),
+                        if (error != null)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 8),
+                            child: Semantics(
+                              liveRegion: true,
+                              child: Text(
+                                error!,
+                                style: TextStyle(
+                                  color: Theme.of(context).colorScheme.error,
+                                ),
+                              ),
+                            ),
+                          ),
+                        if (loaded)
+                          ValueListenableBuilder(
+                            valueListenable: composer,
+                            builder: (_, value, _) => FilledButton.icon(
+                              onPressed: busy || value.text.trim().isEmpty
+                                  ? null
+                                  : send,
+                              icon: const Icon(Icons.send),
+                              label: const Text('Send message'),
+                            ),
+                          )
+                        else if (!busy)
+                          TextButton(
+                            onPressed: findConversation,
+                            child: const Text('Try again'),
+                          ),
+                      ],
+                    ),
+                  ),
                 ),
-                const SizedBox(height: 16),
-                if (busy) const LinearProgressIndicator(),
-                if (loaded)
-                  TextField(
-                    controller: composer,
-                    readOnly: busy,
-                    minLines: 2,
-                    maxLines: 5,
-                    maxLength: 2000,
-                    decoration: const InputDecoration(
-                      labelText: 'Message',
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                if (error != null) Text(error!),
-                if (loaded)
-                  ValueListenableBuilder(
-                    valueListenable: composer,
-                    builder: (_, value, _) => FilledButton.icon(
-                      onPressed: busy || value.text.trim().isEmpty
-                          ? null
-                          : send,
-                      icon: const Icon(Icons.send),
-                      label: const Text('Send message'),
-                    ),
-                  )
-                else if (!busy)
-                  TextButton(
-                    onPressed: findConversation,
-                    child: const Text('Try again'),
-                  ),
               ],
             ),
           ),

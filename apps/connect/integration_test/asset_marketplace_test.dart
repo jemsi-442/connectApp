@@ -100,9 +100,10 @@ void main() {
     await enter('Price (TZS)', '350000');
     await enter('Description', description);
     await tap(find.text('Save draft'));
-    await waitFor(find.widgetWithText(ListTile, title));
+    await waitFor(find.text(title));
     await waitFor(decodedCover);
-    expect(find.textContaining('Mikocheni · Draft'), findsOneWidget);
+    expect(find.text('Mikocheni'), findsOneWidget);
+    expect(find.text('Draft · Only you'), findsOneWidget);
 
     await tester.pageBack();
     await tap(find.text('Browse assets'));
@@ -113,17 +114,17 @@ void main() {
     await tester.pumpAndSettle();
     await tester.pageBack();
     await tap(find.text('My listings'));
-    await tap(find.widgetWithText(ListTile, title));
+    await tap(find.text(title));
     await tap(find.text('Draft · Only you'));
     await tap(find.text('Published · Visible to everyone').last);
     await tap(find.text('Save and publish'));
-    await waitFor(find.textContaining('Mikocheni · Published'));
+    await waitFor(find.text('Published'));
     await tester.pageBack();
     await tap(find.text('Sign out'));
     await tap(find.text('Browse assets by market'));
     await tap(find.text('Tanzania'));
     await search();
-    await tap(find.widgetWithText(ListTile, title));
+    await tap(find.text(title));
     await waitFor(decodedCover);
     await waitFor(find.text(description));
     expect(find.text('TZS 350,000'), findsOneWidget);

@@ -1,286 +1,418 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'browser_text_selection.dart';
+import 'browser_session.dart';
 
-import 'assets_api.dart' show categories;
+import 'assets_api.dart' show categories, Listing, Json;
+import 'listing_cover.dart';
+import 'listing_editor.dart' show ListingEditor;
+import 'food_orders_page.dart' show FoodTrackingPage, foodOrderStatus;
+import 'service_requests_page.dart'
+    show
+        HomeInboxEntry,
+        InboxReadNotification,
+        readMemberPage,
+        notificationTitle,
+        conversationSubject,
+        openMemberConversation;
+import 'service_categories.dart' show serviceCategories;
+
+part 'desktop_welcome.dart';
+part 'web_style.dart';
+part 'member_dashboard.dart';
+part 'member_workspace.dart';
 
 const _ink = Color(0xff102b40);
 const _paper = Color(0xfff6f7f4);
-const _accent = Color(0xffb9edbb);
+const _blue = Color(0xff095edc);
 const _city = 'assets/dar-es-salaam-waterfront.jpg';
 
 bool isDesktop(BuildContext context) => MediaQuery.sizeOf(context).width >= 900;
 
 class DesktopBrand extends StatelessWidget {
-  const DesktopBrand({super.key});
+  const DesktopBrand({super.key, this.inverse = false});
+  final bool inverse;
 
   @override
   Widget build(BuildContext context) => Row(
     mainAxisSize: MainAxisSize.min,
     children: [
-      ClipOval(
-        child: Image.asset(
-          'assets/jaytrix-official-icon.png',
-          width: 40,
-          height: 40,
+      CircleAvatar(
+        radius: 19,
+        backgroundColor: Colors.white,
+        child: ClipOval(
+          child: Image.asset(
+            'assets/jaytrix-official-icon.png',
+            width: 34,
+            height: 34,
+          ),
         ),
       ),
-      const SizedBox(width: 12),
-      const Text(
-        'JAYTRIX Connect',
-        style: TextStyle(
-          color: _ink,
-          fontSize: 22,
-          fontWeight: FontWeight.w800,
-          letterSpacing: -.7,
+      const SizedBox(width: 8),
+      Flexible(
+        child: Text.rich(
+          TextSpan(
+            children: [
+              const TextSpan(text: 'JAYTRIX '),
+              TextSpan(
+                text: 'Connect',
+                style: TextStyle(
+                  color: inverse ? const Color(0xff71cbff) : _blue,
+                ),
+              ),
+            ],
+          ),
+          style: TextStyle(
+            color: inverse ? Colors.white : _ink,
+            fontSize: 21,
+            fontWeight: FontWeight.w800,
+            letterSpacing: -.8,
+          ),
         ),
       ),
     ],
   );
 }
 
-class DesktopWelcome extends StatelessWidget {
-  const DesktopWelcome({
-    super.key,
-    required this.onAccount,
-    required this.onBrowse,
-  });
-  final ValueChanged<bool> onAccount;
-  final ValueChanged<String?> onBrowse;
+class _ListingSearch extends StatefulWidget {
+  const _ListingSearch(this.onSearch, {this.textStyle});
+  final TextStyle? textStyle;
+  final ValueChanged<String> onSearch;
+  @override
+  State<_ListingSearch> createState() => _ListingSearchState();
+}
+
+class _ListingSearchState extends State<_ListingSearch> {
+  final controller = TextEditingController();
+  @override
+  void dispose() {
+    controller.dispose();
+    super.dispose();
+  }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: _paper,
-    body: SafeArea(
-      child: SingleChildScrollView(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1360),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(48, 22, 48, 40),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      const DesktopBrand(),
-                      const Spacer(),
-                      TextButton(
-                        onPressed: () => onAccount(false),
-                        child: const Text('Sign in'),
-                      ),
-                      const SizedBox(width: 14),
-                      FilledButton(
-                        style: FilledButton.styleFrom(
-                          backgroundColor: _ink,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 26,
-                            vertical: 18,
-                          ),
-                        ),
-                        onPressed: () => onAccount(true),
-                        child: const Text('Create account'),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 24),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(30),
-                    child: Stack(
-                      children: [
-                        Positioned.fill(
-                          child: Image.asset(
-                            _city,
-                            fit: BoxFit.cover,
-                            alignment: const Alignment(0, -.15),
-                          ),
-                        ),
-                        const Positioned.fill(
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                colors: [
-                                  Color(0xff102b40),
-                                  Color(0xf0102b40),
-                                  Color(0x40102b40),
-                                  Color(0x00102b40),
-                                ],
-                                stops: [0, .25, .67, 1],
-                              ),
-                            ),
-                          ),
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 46,
-                            vertical: 52,
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text(
-                                'Homes, food\nand local services.',
-                                style: TextStyle(
-                                  fontSize: 59,
-                                  height: 1.04,
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: -2.5,
-                                  color: Colors.white,
-                                ),
-                              ),
-                              const SizedBox(height: 22),
-                              const Text(
-                                'Explore listings in your market. Sign in to order food,\nrequest a service or message a seller.',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 17,
-                                  height: 1.5,
-                                ),
-                              ),
-                              const SizedBox(height: 28),
-                              FilledButton.icon(
-                                onPressed: () => onBrowse(null),
-                                style: FilledButton.styleFrom(
-                                  backgroundColor: _accent,
-                                  foregroundColor: _ink,
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 24,
-                                    vertical: 19,
-                                  ),
-                                ),
-                                icon: const Icon(Icons.travel_explore),
-                                label: const Text('Browse assets by market'),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 32),
-                  const Text(
-                    'Browse by category',
-                    style: TextStyle(
-                      color: _ink,
-                      fontSize: 27,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: -.8,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      for (final (key, icon, tint) in const [
-                        ('HOME', Icons.home_outlined, Color(0xffdbecdc)),
-                        ('ROOM', Icons.bed_outlined, Color(0xffe3eafa)),
-                        (
-                          'CAR',
-                          Icons.directions_car_outlined,
-                          Color(0xfffae6d5),
-                        ),
-                        ('LAND', Icons.landscape_outlined, Color(0xffe9e3f0)),
-                      ]) ...[
-                        if (key != 'HOME') const SizedBox(width: 14),
-                        Expanded(
-                          child: Card(
-                            elevation: 0,
-                            color: Colors.white,
-                            margin: EdgeInsets.zero,
-                            clipBehavior: Clip.antiAlias,
-                            child: InkWell(
-                              onTap: () => onBrowse(key),
-                              child: Padding(
-                                padding: const EdgeInsets.all(18),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    CircleAvatar(
-                                      backgroundColor: tint,
-                                      foregroundColor: _ink,
-                                      child: Icon(icon),
-                                    ),
-                                    const SizedBox(height: 18),
-                                    Row(
-                                      children: [
-                                        Expanded(
-                                          child: Text(
-                                            categories[key]!,
-                                            style: const TextStyle(
-                                              color: _ink,
-                                              fontSize: 18,
-                                              fontWeight: FontWeight.w600,
-                                            ),
-                                          ),
-                                        ),
-                                        const Icon(
-                                          Icons.arrow_forward,
-                                          size: 18,
-                                          color: _ink,
-                                        ),
-                                      ],
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ],
-              ),
+  Widget build(BuildContext context) => TextField(
+    controller: controller,
+    style: widget.textStyle,
+    maxLength: 120,
+    textInputAction: TextInputAction.search,
+    onSubmitted: (value) => widget.onSearch(value.trim()),
+    decoration: InputDecoration(
+      hintText: 'Search listings',
+      hintStyle: widget.textStyle,
+      counterText: '',
+      filled: true,
+      fillColor: const Color(0xfff1f5fc),
+      isDense: true,
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide.none,
+      ),
+      suffixIcon: IconButton(
+        tooltip: 'Search listings',
+        icon: const Icon(Icons.search, color: _blue),
+        onPressed: () => widget.onSearch(controller.text.trim()),
+      ),
+    ),
+  );
+}
+
+class _WaterfrontHero extends StatelessWidget {
+  const _WaterfrontHero({
+    required this.child,
+    this.alignment = const Alignment(0, -.22),
+  });
+  final Alignment alignment;
+  final Widget child;
+  @override
+  Widget build(BuildContext context) => Stack(
+    children: [
+      Positioned.fill(
+        child: Image.asset(
+          _city,
+          fit: BoxFit.cover,
+          alignment: alignment,
+          excludeFromSemantics: true,
+        ),
+      ),
+      const Positioned.fill(
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: [
+                Color(0xff061a40),
+                Color(0xfa092859),
+                Color(0x64063068),
+                Color(0x29052258),
+              ],
+              stops: [0, .34, .72, 1],
             ),
           ),
         ),
       ),
-    ),
+      child,
+    ],
   );
 }
 
-class DesktopCitySplit extends StatelessWidget {
-  const DesktopCitySplit({super.key, required this.child});
-  final Widget child;
+class DesktopAccountLayout extends StatelessWidget {
+  const DesktopAccountLayout({super.key, required this.form});
+  final Widget form;
 
   @override
-  Widget build(BuildContext context) => Center(
-    child: ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 1260),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(36, 12, 36, 32),
-        child: Row(
-          children: [
-            Expanded(
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(26),
-                child: SizedBox.expand(
-                  child: Image.asset(_city, fit: BoxFit.cover),
+  Widget build(BuildContext context) {
+    final wide = MediaQuery.sizeOf(context).width >= 1160;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        Image.asset(_city, fit: BoxFit.cover, excludeFromSemantics: true),
+        const DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color(0xffdcecff), Color(0xf1dcecff), Color(0xbe2585ed)],
+              stops: [0, .55, 1],
+            ),
+          ),
+        ),
+        Center(
+          child: Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: wide ? 44 : 20,
+              vertical: wide ? 28 : 16,
+            ),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1440, maxHeight: 900),
+              child: Card(
+                margin: EdgeInsets.zero,
+                color: Colors.white,
+                elevation: 10,
+                shadowColor: const Color(0x55244072),
+                clipBehavior: Clip.antiAlias,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(26),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      flex: 52,
+                      child: LayoutBuilder(
+                        builder: (context, panel) {
+                          final inset = (panel.maxWidth * .075).clamp(
+                            20.0,
+                            54.0,
+                          );
+                          return ColoredBox(
+                            color: const Color(0xff076bd5),
+                            child: SingleChildScrollView(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Container(
+                                    constraints: BoxConstraints(
+                                      minHeight:
+                                          panel.maxHeight -
+                                          panel.maxWidth * 428 / 750,
+                                    ),
+                                    decoration: const BoxDecoration(
+                                      gradient: LinearGradient(
+                                        begin: Alignment.topCenter,
+                                        end: Alignment.bottomCenter,
+                                        colors: [
+                                          Color(0xff031c51),
+                                          Color(0xff052666),
+                                          Color(0xff076bd5),
+                                        ],
+                                        stops: [0, .6, 1],
+                                      ),
+                                    ),
+                                    padding: EdgeInsets.fromLTRB(
+                                      inset,
+                                      22,
+                                      inset,
+                                      12,
+                                    ),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.spaceEvenly,
+                                      children: [
+                                        Row(
+                                          children: [
+                                            IconButton(
+                                              tooltip: 'Back',
+                                              color: Colors.white,
+                                              onPressed: () =>
+                                                  Navigator.maybePop(context),
+                                              icon: const Icon(
+                                                Icons.arrow_back,
+                                              ),
+                                            ),
+                                            const SizedBox(width: 8),
+                                            const Flexible(
+                                              child: FittedBox(
+                                                fit: BoxFit.scaleDown,
+                                                alignment: Alignment.centerLeft,
+                                                child: _HomeWordmark(
+                                                  inverse: true,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 20),
+                                        Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              'Welcome to',
+                                              style: _homeHeading.copyWith(
+                                                color: Colors.white,
+                                                fontSize: wide ? 40 : 30,
+                                                height: 1.1,
+                                              ),
+                                            ),
+                                            Text.rich(
+                                              const TextSpan(
+                                                children: [
+                                                  TextSpan(text: 'JAYTRIX '),
+                                                  TextSpan(
+                                                    text: 'Connect',
+                                                    style: TextStyle(
+                                                      color: Color(0xff22b9ff),
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                              style: _homeHeading.copyWith(
+                                                color: Colors.white,
+                                                fontSize: (panel.maxWidth * .09)
+                                                    .clamp(36.0, 65.0),
+                                                height: 1.08,
+                                                letterSpacing: -1.5,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 12),
+                                            Text(
+                                              'Find local services, browse listings and order food with one account.',
+                                              style: _homeCopy.copyWith(
+                                                color: Colors.white,
+                                                fontSize: wide ? 22 : 18,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 20),
+                                        Row(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            for (final (icon, label) in const [
+                                              (
+                                                Icons.shopping_cart_outlined,
+                                                'Marketplace',
+                                              ),
+                                              (
+                                                Icons.delivery_dining,
+                                                'Food delivery',
+                                              ),
+                                              (
+                                                Icons.handyman_outlined,
+                                                'Services',
+                                              ),
+                                              (
+                                                Icons.forum_outlined,
+                                                'Messages',
+                                              ),
+                                            ])
+                                              Expanded(
+                                                child: Column(
+                                                  children: [
+                                                    Icon(
+                                                      icon,
+                                                      color: Colors.white,
+                                                      size: 26,
+                                                    ),
+                                                    const SizedBox(height: 5),
+                                                    Text(
+                                                      label,
+                                                      textAlign:
+                                                          TextAlign.center,
+                                                      style: _homeControl
+                                                          .copyWith(
+                                                            color: Colors.white,
+                                                            fontSize: wide
+                                                                ? 15
+                                                                : 13,
+                                                          ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                          ],
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  AspectRatio(
+                                    aspectRatio: 750 / 428,
+                                    child: ShaderMask(
+                                      blendMode: BlendMode.dstIn,
+                                      shaderCallback: (bounds) =>
+                                          const LinearGradient(
+                                            begin: Alignment.topCenter,
+                                            end: Alignment.bottomCenter,
+                                            colors: [
+                                              Colors.transparent,
+                                              Colors.white,
+                                            ],
+                                            stops: [0, .07],
+                                          ).createShader(bounds),
+                                      child: Image.asset(
+                                        'assets/account/waterfront.webp',
+                                        fit: BoxFit.cover,
+                                        semanticLabel:
+                                            'A professional by the Dar es Salaam waterfront',
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                    Expanded(flex: 48, child: form),
+                  ],
                 ),
               ),
             ),
-            const SizedBox(width: 32),
-            Expanded(child: child),
-          ],
+          ),
         ),
-      ),
-    ),
-  );
+      ],
+    );
+  }
 }
 
 class HomeDestination {
-  const HomeDestination(
-    this.title,
-    this.icon,
-    this.page, {
-    this.description,
-    this.photo,
-  });
+  const HomeDestination(this.title, this.icon, this.page, {this.description});
   final String title;
   final IconData icon;
   final Widget Function() page;
-  final String? description, photo;
+  final String? description;
 
-  void open(BuildContext context) =>
-      Navigator.of(context).push(MaterialPageRoute(builder: (_) => page()));
+  void open(BuildContext context, {HomeArea? section}) =>
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          settings: RouteSettings(name: section?.name, arguments: section),
+          builder: (_) => page(),
+        ),
+      );
 
   Widget tile(BuildContext context) => Card(
     child: ListTile(
@@ -289,128 +421,6 @@ class HomeDestination {
       subtitle: description == null ? null : Text(description!),
       trailing: const Icon(Icons.chevron_right),
       onTap: () => open(context),
-    ),
-  );
-}
-
-class DesktopHome extends StatelessWidget {
-  const DesktopHome({
-    super.key,
-    required this.name,
-    required this.destinations,
-    required this.inbox,
-  });
-  final String name;
-  final List<HomeDestination> destinations;
-  final Widget inbox;
-
-  @override
-  Widget build(BuildContext context) => ColoredBox(
-    color: _paper,
-    child: ListView(
-      padding: const EdgeInsets.fromLTRB(36, 28, 36, 48),
-      children: [
-        Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1280),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SizedBox(
-                  width: 260,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(
-                        'My activity',
-                        style: Theme.of(context).textTheme.titleLarge,
-                      ),
-                      const SizedBox(height: 12),
-                      inbox,
-                      for (final item in destinations.where(
-                        (item) => item.photo == null,
-                      ))
-                        item.tile(context),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 32),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Welcome, $name',
-                        style: Theme.of(context).textTheme.headlineLarge,
-                      ),
-                      const SizedBox(height: 22),
-                      LayoutBuilder(
-                        builder: (context, constraints) {
-                          final columns = constraints.maxWidth < 740 ? 2 : 3;
-                          return Wrap(
-                            spacing: 14,
-                            runSpacing: 14,
-                            children: [
-                              for (final item in destinations.where(
-                                (item) => item.photo != null,
-                              ))
-                                SizedBox(
-                                  width:
-                                      (constraints.maxWidth -
-                                          (columns - 1) * 14) /
-                                      columns,
-                                  child: Card(
-                                    margin: EdgeInsets.zero,
-                                    clipBehavior: Clip.antiAlias,
-                                    color: Colors.white,
-                                    elevation: 0,
-                                    child: InkWell(
-                                      onTap: () => item.open(context),
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.stretch,
-                                        children: [
-                                          AspectRatio(
-                                            aspectRatio: 1.7,
-                                            child: Image.asset(
-                                              item.photo!,
-                                              fit: BoxFit.cover,
-                                            ),
-                                          ),
-                                          Padding(
-                                            padding: const EdgeInsets.all(16),
-                                            child: Column(
-                                              crossAxisAlignment:
-                                                  CrossAxisAlignment.start,
-                                              children: [
-                                                Text(
-                                                  item.title,
-                                                  style: Theme.of(
-                                                    context,
-                                                  ).textTheme.titleLarge,
-                                                ),
-                                                const SizedBox(height: 6),
-                                                Text(item.description!),
-                                              ],
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          );
-                        },
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ],
     ),
   );
 }
@@ -472,6 +482,48 @@ class MarketplaceBanner extends StatelessWidget {
   );
 }
 
+class ServiceDetailLayout extends StatelessWidget {
+  const ServiceDetailLayout({
+    super.key,
+    required this.summary,
+    required this.content,
+  });
+  final Widget summary, content;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 1100),
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final wide =
+              box.maxWidth >= 780 &&
+              MediaQuery.textScalerOf(context).scale(16) <= 22;
+          return ListView(
+            padding: EdgeInsets.all(wide ? 24 : 16),
+            children: [
+              if (wide)
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(flex: 4, child: summary),
+                    const SizedBox(width: 24),
+                    Expanded(flex: 6, child: content),
+                  ],
+                )
+              else
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [summary, const SizedBox(height: 16), content],
+                ),
+            ],
+          );
+        },
+      ),
+    ),
+  );
+}
+
 class MarketplaceCards extends StatelessWidget {
   const MarketplaceCards({super.key, required this.children});
   final List<Widget> children;
@@ -528,7 +580,7 @@ class DesktopBrowse extends StatelessWidget {
       ],
     );
     return ColoredBox(
-      color: _paper,
+      color: kIsWeb ? _webCanvas : _paper,
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 1320),
@@ -547,6 +599,9 @@ class DesktopBrowse extends StatelessWidget {
                       color: Colors.white,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(22),
+                        side: kIsWeb
+                            ? const BorderSide(color: _webBorder)
+                            : BorderSide.none,
                       ),
                       child: Padding(
                         padding: const EdgeInsets.all(20),

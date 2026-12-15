@@ -23,7 +23,22 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  fonts:
+    - family: Roboto Home
+      fonts:
+        - asset: assets/fonts/Roboto-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Roboto-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/Roboto-Black.ttf
+          weight: 900
   assets:
+    - assets/fonts/Roboto-LICENSE.txt
+    - assets/account/waterfront.webp
+    - assets/homepage/
+    - assets/dashboard/
+    - assets/marketplace/
+    - assets/messages/
     - assets/dar-es-salaam-waterfront.jpg
     - assets/house-exterior.jpg
     - assets/dar-salaam-phone-background.jpg

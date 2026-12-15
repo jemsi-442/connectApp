@@ -80,6 +80,7 @@ services:
       <<: *db-client
       FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID:?Set FIREBASE_PROJECT_ID in .env}
       FIREBASE_AUTH_EMULATOR_HOST: auth:9099
+      ADMIN_FIREBASE_UIDS: ${ADMIN_FIREBASE_UIDS:-}
       FOOD_PAYMENT_SANDBOX: ${FOOD_PAYMENT_SANDBOX:-false}
       NODE_ENV: ${NODE_ENV:-development}
       MEDIA_DIR: /app/media

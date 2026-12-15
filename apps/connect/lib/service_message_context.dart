@@ -26,7 +26,7 @@ class _MessageContextState extends State<_MessageContext> {
   final center = GlobalKey();
   // Both lists grow away from the selected message, so loading a page keeps it in place.
   final earlier = <Json>[], following = <Json>[];
-  int? before, after, readThrough;
+  int? before, after, readThrough, listingId;
   bool savingProgress = false;
   String role = '';
   String? listingTitle, peerName;
@@ -69,6 +69,7 @@ class _MessageContextState extends State<_MessageContext> {
         }
         role = pages.last['viewerRole'] as String? ?? '';
         listingTitle = pages.last['listingTitle'];
+        listingId = pages.last['listingId'];
         peerName = listingTitle == null
             ? null
             : pages.last['member']['displayName'];
@@ -160,7 +161,8 @@ class _MessageContextState extends State<_MessageContext> {
   Widget build(BuildContext context) => PopScope(
     canPop: !savingProgress,
     child: Scaffold(
-      appBar: AppBar(
+      appBar: connectPageBar(
+        context,
         title: Text(
           widget.resumeUnread ? 'Unread messages' : 'Message context',
         ),
@@ -198,16 +200,17 @@ class _MessageContextState extends State<_MessageContext> {
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 640),
+            constraints: BoxConstraints(
+              maxWidth: listingTitle == null ? 640 : 760,
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Text(
-                    listingTitle ?? widget.title,
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
+                _ConversationHeading(
+                  path: widget.path,
+                  title: listingTitle ?? widget.title,
+                  peerName: peerName,
+                  listingId: listingId,
                 ),
                 if (busy || savingProgress) const LinearProgressIndicator(),
                 if (error != null) ...[

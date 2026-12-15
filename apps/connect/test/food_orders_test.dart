@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:jaytrix_connect/food_checkout.dart' show foodPaymentSandbox;
 import 'package:jaytrix_connect/food_orders_page.dart';
 
 void main() {
@@ -15,6 +16,8 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       var reads = 0;
+      var receiptReads = 0;
+      var paymentReads = 0;
       await http.runWithClient(
         () async {
           await tester.pumpWidget(
@@ -48,8 +51,68 @@ void main() {
           await tester.pumpAndSettle();
           expect(find.text('Delivered'), findsOneWidget);
           expect(reads, 2);
+          expect(receiptReads, 0);
+          await tester.tap(find.text('View receipt'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Try again'));
+          await tester.pumpAndSettle();
+          expect(find.text('Order receipt'), findsOneWidget);
+          expect(find.text('2 × TZS 3,000'), findsOneWidget);
+          expect(find.text('TZS 7,250'), findsOneWidget);
+          expect(find.text('Garden Road'), findsOneWidget);
+          if (foodPaymentSandbox) {
+            await tester.ensureVisible(find.text('Retry payment details'));
+            await tester.tap(find.text('Retry payment details'));
+            await tester.pumpAndSettle();
+            expect(find.text('saved-ref-7'), findsOneWidget);
+            expect(find.byTooltip('Copy payment reference'), findsOneWidget);
+          }
+          tester.view.physicalSize = const Size(1280, 800);
+          await tester.pumpAndSettle();
+          expect(find.text('Pilau'), findsOneWidget);
+          expect(receiptReads, 2);
+          expect(paymentReads, foodPaymentSandbox ? 2 : 0);
+          await tester.pageBack();
+          await tester.pumpAndSettle();
+          expect(find.text('Order history'), findsOneWidget);
+          expect(reads, 2);
         },
         () => MockClient((request) async {
+          if (foodPaymentSandbox &&
+              request.url.path == '/api/v1/me/food/orders/7/sandbox-payment') {
+            expect(request.method, 'GET');
+            expect(request.headers['Authorization'], 'Bearer buyer');
+            if (++paymentReads == 1) return http.Response('', 503);
+            return http.Response(
+              '{"status":"CONFIRMED","reference":"saved-ref-7"}',
+              200,
+            );
+          }
+          if (request.url.path == '/api/v1/me/food/orders/7') {
+            expect(request.method, 'GET');
+            expect(request.headers['Authorization'], 'Bearer buyer');
+            if (++receiptReads == 1) return http.Response('', 503);
+            return http.Response(
+              jsonEncode({
+                'restaurantName': 'Harbour Kitchen',
+                'createdAt': '2026-12-01T10:00:00Z',
+                'currency': 'TZS',
+                'deliveryAddress': 'Garden Road',
+                'subtotal': '6000',
+                'deliveryFee': '1250',
+                'total': '7250',
+                'items': [
+                  {
+                    'name': 'Pilau',
+                    'quantity': 2,
+                    'unitPrice': '3000',
+                    'lineTotal': '6000',
+                  },
+                ],
+              }),
+              200,
+            );
+          }
           expect(request.url.path, '/api/v1/me/food/orders/7/tracking');
           reads++;
           final statuses = [

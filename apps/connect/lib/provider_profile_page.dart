@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'desktop_layout.dart' show connectPageBar;
 import 'package:http/http.dart' as http;
 
 import 'account_api.dart';
@@ -382,7 +383,7 @@ class _ProviderProfilePageState extends State<ProviderProfilePage> {
   Widget build(BuildContext context) => PopScope(
     canPop: !saving,
     child: Scaffold(
-      appBar: AppBar(title: const Text('My provider profile')),
+      appBar: connectPageBar(context, title: const Text('My provider profile')),
       body: SafeArea(
         child: loading
             ? const Center(child: CircularProgressIndicator())

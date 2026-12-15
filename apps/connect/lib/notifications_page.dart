@@ -14,11 +14,27 @@ const _notificationTitles = {
   'FOOD_MESSAGE_RECEIVED': 'New food order message',
 };
 
+String notificationTitle(String type) =>
+    _notificationTitles[type] ?? 'Account update';
+
+class InboxReadNotification extends Notification {
+  const InboxReadNotification();
+}
+
 class HomeInboxEntry extends StatefulWidget {
   const HomeInboxEntry.notifications({super.key, required this.token})
-    : messages = false;
+    : messages = false,
+      badgeRevision = null;
   const HomeInboxEntry.messages({super.key, required this.token})
-    : messages = true;
+    : messages = true,
+      badgeRevision = null;
+  const HomeInboxEntry.badge({
+    super.key,
+    required this.token,
+    required this.messages,
+    required int revision,
+  }) : badgeRevision = revision;
+  final int? badgeRevision;
   final bool messages;
   final String token;
 
@@ -59,6 +75,8 @@ class _HomeInboxEntryState extends State<HomeInboxEntry> {
       revision++;
       count = null;
       refresh();
+    } else if (widget.badgeRevision != oldWidget.badgeRevision) {
+      refresh();
     }
   }
 
@@ -93,6 +111,10 @@ class _HomeInboxEntryState extends State<HomeInboxEntry> {
     final messages = widget.messages;
     Navigator.of(context).push(
       MaterialPageRoute(
+        settings: RouteSettings(
+          name: messages ? HomeArea.messages.name : HomeArea.notifications.name,
+          arguments: messages ? HomeArea.messages : HomeArea.notifications,
+        ),
         builder: (_) => messages
             ? ConversationInboxPage.marketplace(token: token)
             : NotificationsPage(
@@ -111,7 +133,21 @@ class _HomeInboxEntryState extends State<HomeInboxEntry> {
   Widget build(BuildContext context) {
     final label = widget.messages
         ? (count == 1 ? '1 unread conversation' : '$count unread conversations')
-        : '$count unread notifications';
+        : (count == 1
+              ? '1 unread notification'
+              : '$count unread notifications');
+    if (widget.badgeRevision != null) {
+      if ((count ?? 0) <= 0) return const SizedBox.shrink();
+      return Semantics(
+        label: label,
+        excludeSemantics: true,
+        child: Badge.count(
+          count: count!,
+          backgroundColor: const Color(0xffed3444),
+          textColor: Colors.white,
+        ),
+      );
+    }
     final icon = Semantics(
       label: count == null ? null : label,
       excludeSemantics: true,
@@ -210,7 +246,10 @@ class _NotificationsPageState extends State<NotificationsPage> {
         'notifications/$boundary/read-through',
         body: {},
       );
-      if (mounted) await load();
+      if (mounted) {
+        const InboxReadNotification().dispatch(context);
+        await load();
+      }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(
@@ -260,6 +299,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
     }
     if (n['type'] == 'FOOD_ORDER_PLACED' ||
         n['type'] == 'FOOD_ORDER_STATUS_CHANGED') {
+      if (n['orderId'] is! int) return null;
       return FoodTrackingPage(
         token: widget.token,
         orderId: n['orderId'],
@@ -286,6 +326,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
           if ((unreadCount ?? 0) > 0) unreadCount = unreadCount! - 1;
         });
         widget.onUnreadChanged?.call(unreadCount!);
+        const InboxReadNotification().dispatch(context);
       } catch (e) {
         if (mounted) {
           ScaffoldMessenger.of(
@@ -306,41 +347,123 @@ class _NotificationsPageState extends State<NotificationsPage> {
     }
   }
 
-  Widget tile(Json n) {
+  Iterable<Widget> notificationRows(
+    BuildContext context, {
+    required bool wide,
+  }) sync* {
+    final now = DateTime.now();
+    final yesterday = DateTime(now.year, now.month, now.day - 1);
+    DateTime? previous;
+    for (final item in items) {
+      final at = DateTime.parse(item['createdAt']).toLocal();
+      if (!DateUtils.isSameDay(previous, at)) {
+        final label = DateUtils.isSameDay(now, at)
+            ? 'Today'
+            : DateUtils.isSameDay(yesterday, at)
+            ? 'Yesterday'
+            : MaterialLocalizations.of(context).formatFullDate(at);
+        yield Padding(
+          padding: const EdgeInsets.fromLTRB(4, 12, 4, 8),
+          child: Semantics(
+            header: true,
+            child: Text(label, style: Theme.of(context).textTheme.titleMedium),
+          ),
+        );
+      }
+      previous = at;
+      yield tile(item, at, wide: wide);
+    }
+  }
+
+  Widget tile(Json n, DateTime at, {required bool wide}) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final unread = n['readAt'] == null;
-    final at = DateTime.parse(n['createdAt']).toLocal();
-    final locale = MaterialLocalizations.of(context);
+    final type = n['type'];
+    final icon = switch (type) {
+      'SERVICE_VISIT_PROPOSED' ||
+      'SERVICE_VISIT_CONFIRMED' => Icons.event_outlined,
+      'SERVICE_REVIEW_RECEIVED' => Icons.star_outline,
+      'FOOD_ORDER_PLACED' ||
+      'FOOD_ORDER_STATUS_CHANGED' => Icons.restaurant_outlined,
+      'ASSET_MESSAGE_RECEIVED' => Icons.sell_outlined,
+      'SERVICE_MESSAGE_RECEIVED' ||
+      'FOOD_MESSAGE_RECEIVED' ||
+      'FRIENDS_MESSAGE_RECEIVED' => Icons.chat_bubble_outline,
+      'SERVICE_COMPLETED' ||
+      'SERVICE_REQUEST_RECEIVED' => Icons.home_repair_service_outlined,
+      _ => Icons.notifications_outlined,
+    };
     final detail = [
       if (n['requestId'] != null) "Request #${n['requestId']}",
       if (n['orderId'] != null) "Order #${n['orderId']}",
       if (n['status'] != null)
         (n['status'] as String).toLowerCase().replaceAll('_', ' '),
-      locale.formatShortDate(at),
-      locale.formatTimeOfDay(
-        TimeOfDay.fromDateTime(at),
-        alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
-      ),
+      TimeOfDay.fromDateTime(at).format(context),
     ].join(' · ');
     final target = destination(n);
     final enabled = !loading && !writing;
+    final title = notificationTitle(type);
+    final openLabel = switch (target) {
+      _MessageContext() => 'View message',
+      FoodTrackingPage() => 'View order',
+      _VisitPage() => 'View request',
+      _ => null,
+    };
     return Card(
+      margin: const EdgeInsets.only(bottom: 8),
+      clipBehavior: Clip.antiAlias,
       child: ListTile(
-        title: Text(
-          _notificationTitles[n['type']] ?? 'Account update',
-          style: TextStyle(
-            fontWeight: unread ? FontWeight.bold : FontWeight.normal,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
+        leading: CircleAvatar(
+          foregroundColor: unread ? colors.primary : colors.onSurfaceVariant,
+          backgroundColor: unread
+              ? colors.primaryContainer
+              : colors.surfaceContainerLow,
+          child: Badge(
+            isLabelVisible: unread,
+            backgroundColor: colors.primary,
+            child: Icon(icon, size: 21),
           ),
         ),
-        subtitle: Text(detail),
-        trailing: unread
-            ? IconButton(
-                tooltip: 'Mark as read',
-                icon: const Icon(Icons.mark_email_read_outlined),
-                onPressed: enabled ? () => select(n) : null,
+        title: Semantics(
+          label: unread ? 'Unread, $title' : null,
+          excludeSemantics: unread,
+          child: Text(
+            title,
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: unread ? FontWeight.w800 : FontWeight.w500,
+            ),
+          ),
+        ),
+        subtitle: Text(
+          detail,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: colors.onSurfaceVariant,
+          ),
+        ),
+        trailing: unread || target != null
+            ? Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (wide && openLabel != null)
+                    TextButton(
+                      onPressed: enabled
+                          ? () => select(n, target: target)
+                          : null,
+                      child: Text(openLabel),
+                    ),
+                  if (unread)
+                    IconButton(
+                      tooltip: 'Mark as read',
+                      icon: const Icon(Icons.mark_email_read_outlined),
+                      onPressed: enabled ? () => select(n) : null,
+                    )
+                  else if (!wide)
+                    const Icon(Icons.chevron_right),
+                ],
               )
-            : target == null
-            ? null
-            : const Icon(Icons.chevron_right),
+            : null,
         onTap: enabled && (unread || target != null)
             ? () => select(n, target: target)
             : null,
@@ -349,91 +472,118 @@ class _NotificationsPageState extends State<NotificationsPage> {
   }
 
   @override
-  Widget build(BuildContext context) => PopScope(
-    canPop: !writing,
-    child: Scaffold(
-      appBar: AppBar(
-        title: const Text('Notifications'),
-        actions: [
-          IconButton(
-            tooltip: 'Refresh notifications',
-            icon: const Icon(Icons.refresh),
-            onPressed: loading || writing ? null : () => load(),
-          ),
-        ],
-      ),
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 640),
-            child: Column(
-              children: [
-                SegmentedButton<bool>(
-                  segments: [
-                    const ButtonSegment(value: false, label: Text('All')),
-                    ButtonSegment(
-                      value: true,
-                      label: Text(
-                        unreadCount == null
-                            ? 'Unread'
-                            : 'Unread ($unreadCount)',
+  Widget build(BuildContext context) {
+    final wide =
+        isDesktop(context) && MediaQuery.textScalerOf(context).scale(16) <= 24;
+    return PopScope(
+      canPop: !writing,
+      child: Scaffold(
+        appBar: connectPageBar(
+          context,
+          title: const Text('Notifications'),
+          waterfront: wide,
+          actions: [
+            IconButton(
+              tooltip: 'Refresh notifications',
+              icon: const Icon(Icons.refresh),
+              onPressed: loading || writing ? null : () => load(),
+            ),
+          ],
+        ),
+        body: SafeArea(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: wide ? 920 : 640),
+              child: Column(
+                children: [
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(16, wide ? 24 : 12, 16, 8),
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 8,
+                        runSpacing: 4,
+                        children: [
+                          SegmentedButton<bool>(
+                            segments: [
+                              const ButtonSegment(
+                                value: false,
+                                label: Text('All'),
+                              ),
+                              ButtonSegment(
+                                value: true,
+                                label: Text(
+                                  unreadCount == null
+                                      ? 'Unread'
+                                      : 'Unread ($unreadCount)',
+                                ),
+                              ),
+                            ],
+                            selected: {unreadOnly},
+                            onSelectionChanged: writing
+                                ? null
+                                : (selection) {
+                                    if (selection.single == unreadOnly) return;
+                                    setState(() {
+                                      unreadOnly = selection.single;
+                                      items.clear();
+                                      cursor = null;
+                                    });
+                                    load();
+                                  },
+                          ),
+                          if ((unreadCount ?? 0) > 0 && readThroughId != null)
+                            TextButton.icon(
+                              onPressed: loading || writing || error != null
+                                  ? null
+                                  : markAllRead,
+                              icon: const Icon(Icons.done_all),
+                              label: const Text('Mark all as read'),
+                            ),
+                        ],
                       ),
                     ),
-                  ],
-                  selected: {unreadOnly},
-                  onSelectionChanged: writing
-                      ? null
-                      : (selection) {
-                          if (selection.single == unreadOnly) return;
-                          setState(() {
-                            unreadOnly = selection.single;
-                            items.clear();
-                            cursor = null;
-                          });
-                          load();
-                        },
-                ),
-                if ((unreadCount ?? 0) > 0 && readThroughId != null)
-                  TextButton.icon(
-                    onPressed: loading || writing || error != null
-                        ? null
-                        : markAllRead,
-                    icon: const Icon(Icons.done_all),
-                    label: const Text('Mark all as read'),
                   ),
-                if (loading || writing) const LinearProgressIndicator(),
-                Expanded(
-                  child: ListView(
-                    padding: const EdgeInsets.all(16),
-                    children: [
-                      for (final n in items) tile(n),
-                      if (error != null) ...[
-                        Text(error!),
-                        TextButton(
-                          onPressed: writing
-                              ? null
-                              : () => load(more: retryMore),
-                          child: const Text('Try again'),
-                        ),
-                      ] else if (!loading && cursor != null)
-                        TextButton(
-                          onPressed: writing ? null : () => load(more: true),
-                          child: const Text('Older notifications'),
-                        )
-                      else if (!loading && items.isEmpty)
-                        Text(
-                          unreadOnly
-                              ? 'No unread notifications.'
-                              : 'No notifications yet.',
-                        ),
-                    ],
+                  if (loading || writing) const LinearProgressIndicator(),
+                  Expanded(
+                    child: ListView(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+                      children: [
+                        ...notificationRows(context, wide: wide),
+                        if (error != null) ...[
+                          Text(error!),
+                          TextButton(
+                            onPressed: writing
+                                ? null
+                                : () => load(more: retryMore),
+                            child: const Text('Try again'),
+                          ),
+                        ] else if (!loading && cursor != null)
+                          TextButton(
+                            onPressed: writing ? null : () => load(more: true),
+                            child: const Text('Older notifications'),
+                          )
+                        else if (!loading && items.isEmpty)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 32),
+                            child: Text(
+                              unreadOnly
+                                  ? 'No unread notifications.'
+                                  : 'No notifications yet.',
+                              textAlign: TextAlign.center,
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }

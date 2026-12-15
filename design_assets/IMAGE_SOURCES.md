@@ -26,3 +26,11 @@ The design crop follows the opening-screen composition in the supplied `view.jpg
 The Services category tiles use simple vector icons drawn by `service_icon()` in `build_jaytrix_screens.py` (plumbing pipe, electrical bolt, carpenter's hammer, cleaning sparkle, technician's wrench, paint brush, moving truck and More dots). The Food filters use matching code-drawn icons for local food, fast food, drinks and vegan options. These are vector shapes, not third-party image assets.
 
 The supplied `view.jpg` informed the broad navigation and content areas. Its sample location and listings are not used as the product's market definition. The supplied JAYTRIX SYSTEMS logo is used on the PDF cover. Its JT mark is adapted as a compact circular app icon on the splash screen.
+
+The desktop homepage uses the supplied `view2.png` for the waterfront portrait and six illustrated service icons in `apps/connect/assets/homepage/`.
+
+The full-height desktop hero uses `waterfront-tall.webp`, an AI-assisted vertical extension of the supplied waterfront banner artwork.
+
+The account panel uses the waterfront illustration from the lower left of the supplied `view4.png` (`apps/connect/assets/account/waterfront.webp`).
+
+The signed-in dashboard uses the skyline illustration, community waterfront photo, profile overview banner and three meal photos (burger, pilau and chips with chicken) from the supplied `view3.png`. The sidebar and homepage share the same wordmark and circular JT icon. The icon comes from `JAYTRIX SYSTEMS LOGO.png`.
