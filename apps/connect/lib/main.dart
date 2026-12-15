@@ -1453,7 +1453,7 @@ class _MemberAccountPage extends StatelessWidget {
                 children: [
                   if (wide)
                     Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Expanded(flex: 6, child: faqPanel),
                         const SizedBox(width: 16),
@@ -1468,7 +1468,7 @@ class _MemberAccountPage extends StatelessWidget {
                   const SizedBox(height: 16),
                   if (wide)
                     Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Expanded(
                           flex: 5,
@@ -1669,8 +1669,7 @@ class _MemberAccountPage extends StatelessWidget {
         child: Center(
           child: ConstrainedBox(
             constraints: BoxConstraints(
-              maxWidth:
-                  area == HomeArea.help || area == HomeArea.settings
+              maxWidth: area == HomeArea.help || area == HomeArea.settings
                   ? 1480
                   : 1080,
             ),

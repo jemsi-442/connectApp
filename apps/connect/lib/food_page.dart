@@ -206,36 +206,10 @@ class _FoodPageState extends State<FoodPage> {
   }
 
   Future<void> askDeliveryArea(_FeaturedRestaurant restaurant) async {
-    final controller = TextEditingController(text: area.text);
     final place = await showDialog<String>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Where should we deliver?'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          textInputAction: TextInputAction.done,
-          onSubmitted: (value) => Navigator.pop(dialogContext, value.trim()),
-          decoration: const InputDecoration(
-            labelText: 'Delivery area',
-            hintText: 'Enter your neighbourhood or town',
-            prefixIcon: Icon(Icons.place_outlined),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () =>
-                Navigator.pop(dialogContext, controller.text.trim()),
-            child: const Text('Find restaurants'),
-          ),
-        ],
-      ),
+      builder: (_) => _DeliveryAreaDialog(initialArea: area.text),
     );
-    controller.dispose();
     if (!mounted || place == null || place.trim().isEmpty) return;
     area.text = place.trim();
     search();
@@ -248,6 +222,50 @@ class _FoodPageState extends State<FoodPage> {
       ),
     );
   }
+}
+
+class _DeliveryAreaDialog extends StatefulWidget {
+  const _DeliveryAreaDialog({required this.initialArea});
+
+  final String initialArea;
+
+  @override
+  State<_DeliveryAreaDialog> createState() => _DeliveryAreaDialogState();
+}
+
+class _DeliveryAreaDialogState extends State<_DeliveryAreaDialog> {
+  late final controller = TextEditingController(text: widget.initialArea);
+
+  @override
+  void dispose() {
+    controller.dispose();
+    super.dispose();
+  }
+
+  void submit() => Navigator.of(context).pop(controller.text.trim());
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Where should we deliver?'),
+    content: TextField(
+      controller: controller,
+      autofocus: true,
+      textInputAction: TextInputAction.done,
+      onSubmitted: (_) => submit(),
+      decoration: const InputDecoration(
+        labelText: 'Delivery area',
+        hintText: 'Enter your neighbourhood or town',
+        prefixIcon: Icon(Icons.place_outlined),
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.of(context).pop(),
+        child: const Text('Cancel'),
+      ),
+      FilledButton(onPressed: submit, child: const Text('Find restaurants')),
+    ],
+  );
 }
 
 class _FeaturedRestaurant {

@@ -105,7 +105,7 @@ AppBar connectPageBar(
                   IconButton(
                     tooltip: 'Back',
                     icon: const Icon(Icons.arrow_back_rounded),
-                    onPressed: menu!.goBack,
+                    onPressed: menu.goBack,
                   ),
                 menuButton(),
               ],

@@ -225,12 +225,15 @@ void main() {
           await tester.pumpAndSettle();
           await tester.pageBack();
           await tester.pumpAndSettle();
-          expect(find.text('Welcome, Alex'), findsOneWidget);
+          expect(find.text('Recent activity'), findsOneWidget);
         },
         () => MockClient((request) async {
           final path = request.url.path;
           if (path.endsWith('signInWithPassword')) {
-            return http.Response('{"idToken":"test"}', 200);
+            return http.Response(
+              '{"idToken":"test","refreshToken":"refresh"}',
+              200,
+            );
           }
           if (path.endsWith('/me')) {
             return http.Response(
@@ -310,7 +313,10 @@ void main() {
         () => MockClient((request) async {
           final path = request.url.path;
           if (path.endsWith('signInWithPassword')) {
-            return http.Response('{"idToken":"test"}', 200);
+            return http.Response(
+              '{"idToken":"test","refreshToken":"refresh"}',
+              200,
+            );
           }
           if (path.endsWith('/me')) {
             return http.Response(
@@ -619,14 +625,17 @@ void main() {
         }
         expect(find.widgetWithText(ListTile, 'Service requests'), findsNothing);
         await openPreview('Settings');
-        expect(find.text('Reset password'), findsOneWidget);
+        expect(find.text('Change Password'), findsOneWidget);
+        expect(tester.takeException(), isNull);
         await back();
         await openPreview('Help & Support');
-        await openPreview('How do I check a service visit?');
-        expect(
-          find.widgetWithText(ListTile, 'Service requests'),
-          findsOneWidget,
-        );
+        expect(find.text('Contact Information'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await openPreview('How do I place an order?');
+        await openPreview('Food');
+        expect(find.text('Choose a market'), findsOneWidget);
+        await back();
+        expect(find.text('Contact Information'), findsOneWidget);
         await back();
         expect(find.text('Recent activity'), findsOneWidget);
         expect(find.text('Is this apartment available?'), findsOneWidget);
@@ -772,6 +781,41 @@ void main() {
       }),
     );
   });
+
+  testWidgets(
+    'Help & Support lays out and scrolls at desktop, tablet and phone widths',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+
+      for (final size in [
+        const Size(1672, 941),
+        const Size(800, 900),
+        const Size(390, 844),
+      ]) {
+        tester.view.physicalSize = size;
+        await tester.pumpWidget(
+          const MaterialApp(
+            home: HomePage(
+              name: 'Alex',
+              token: 'test',
+              initialArea: HomeArea.help,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Help & Support').first, findsOneWidget);
+        final contactInfo = find.text('Contact Information');
+        await tester.ensureVisible(contactInfo);
+        await tester.pumpAndSettle();
+        expect(contactInfo, findsOneWidget);
+        expect(tester.takeException(), isNull);
+      }
+    },
+  );
+
   testWidgets(
     'desktop delivery search retains loaded pages and basket quantities across resize',
     (tester) async {
@@ -797,9 +841,30 @@ void main() {
               ),
             ),
           );
-          await tester.enterText(find.byType(TextFormField), 'Central');
-          await tester.tap(find.text('Find restaurants'));
+          final orderButton = find.text('Order Now').first;
+          await tester.ensureVisible(orderButton);
+          await tester.tap(orderButton);
           await tester.pumpAndSettle();
+          await tester.enterText(find.byType(TextField), 'Cancelled area');
+          await tester.tap(find.text('Cancel'));
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+
+          await tester.tap(orderButton);
+          await tester.pumpAndSettle();
+          await tester.enterText(find.byType(TextField), 'Dismissed area');
+          await tester.binding.handlePopRoute();
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+
+          await tester.tap(orderButton);
+          await tester.pumpAndSettle();
+          await tester.enterText(find.byType(TextField), 'Central');
+          await tester.tap(
+            find.widgetWithText(FilledButton, 'Find restaurants'),
+          );
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
           await tester.tap(find.text('More restaurants'));
           await tester.pumpAndSettle();
           expect(visits.last.queryParameters, {
