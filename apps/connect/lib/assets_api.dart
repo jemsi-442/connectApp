@@ -11,6 +11,18 @@ const categories = {
   'ROOM': 'Rooms',
   'LAND': 'Land',
   'CAR': 'Cars',
+  'ELECTRONICS': 'Electronics',
+  'FURNITURE': 'Furniture',
+  'EQUIPMENT': 'Equipment',
+  'OTHER': 'Other',
+};
+const browseCategories = {
+  'REAL_ESTATE': 'Real Estate',
+  'CAR': 'Vehicles',
+  'ELECTRONICS': 'Electronics',
+  'FURNITURE': 'Furniture',
+  'EQUIPMENT': 'Equipment',
+  'OTHER': 'Others',
 };
 const terms = {
   'SALE': 'For sale',
@@ -143,6 +155,37 @@ Future<({List<Listing> items, int? next})> fetchListings({
 Future<Listing> fetchListing(int id) async => Listing.fromJson(
   _read(await http.get(_uri('assets/$id')).timeout(_timeout)),
 );
+
+Future<Set<int>> fetchSavedAssetIds(String token, List<int> listingIds) async {
+  if (listingIds.isEmpty) return {};
+  final data =
+      _read(
+            await http
+                .get(
+                  _uri('me/saved/assets/status', {'ids': listingIds.join(',')}),
+                  headers: {'Authorization': 'Bearer $token'},
+                )
+                .timeout(_timeout),
+          )
+          as Json;
+  return (data['savedListingIds'] as List).cast<int>().toSet();
+}
+
+Future<void> setSavedAsset(
+  String token,
+  int listingId, {
+  required bool saved,
+}) async {
+  final uri = _uri('me/saved/assets/$listingId');
+  final response = saved
+      ? await http
+            .put(uri, headers: {'Authorization': 'Bearer $token'})
+            .timeout(_timeout)
+      : await http
+            .delete(uri, headers: {'Authorization': 'Bearer $token'})
+            .timeout(_timeout);
+  _read(response);
+}
 
 String newClientKey() {
   final random = Random.secure();

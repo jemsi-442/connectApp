@@ -10,7 +10,8 @@ import 'assets_api.dart';
 import 'account_page.dart';
 import 'account_api.dart';
 import 'browser_session.dart';
-import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
+import 'package:flutter/foundation.dart'
+    show defaultTargetPlatform, kDebugMode, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart'
     show BrowserContextMenu, Clipboard, ClipboardData;
@@ -26,6 +27,8 @@ Future<void> main() async {
   runApp(const ConnectApp());
 }
 
+const _assetPreviewEnabled = bool.fromEnvironment('ASSET_PREVIEW');
+
 class ConnectApp extends StatelessWidget {
   const ConnectApp({super.key});
 
@@ -39,7 +42,20 @@ class ConnectApp extends StatelessWidget {
             colorSchemeSeed: const Color(0xff1178ed),
             useMaterial3: true,
           ),
-    home: const WelcomePage(),
+    home:
+        (kDebugMode || _assetPreviewEnabled) &&
+            Uri.base.queryParameters['preview'] == 'assets'
+        ? HomePage(
+            name: 'Jemsi Pallangyo',
+            token: 'asset-preview-token',
+            memberId: 'asset-preview-member',
+            initialArea: HomeArea.assets,
+            initialPage: (_) => const AssetsMarketEntry(
+              previewMode: true,
+              displayName: 'Jemsi Pallangyo',
+            ),
+          )
+        : const WelcomePage(),
   );
 }
 
@@ -170,15 +186,13 @@ class _WelcomePageState extends State<WelcomePage> {
     MemberSession? session;
     await navigator.push<void>(
       MaterialPageRoute(
-        builder: (_) => MarketsPage(
-          openMarket: (market) => AssetsPage.browse(
-            market: market,
-            token: session?.token,
-            memberId: session?.memberId,
-            onSignedIn: (member) => session = member,
-            initialCategory: category,
-            initialQuery: query,
-          ),
+        builder: (_) => AssetsMarketEntry(
+          token: session?.token,
+          memberId: session?.memberId,
+          displayName: session?.name,
+          onSignedIn: (member) => session = member,
+          initialCategory: category,
+          initialQuery: query,
         ),
       ),
     );
@@ -362,12 +376,10 @@ class _HomePageState extends State<HomePage> {
       HomeArea.assets: HomeDestination(
         'Browse assets',
         Icons.public,
-        () => MarketsPage(
-          openMarket: (market) => AssetsPage.browse(
-            market: market,
-            token: token,
-            memberId: memberId,
-          ),
+        () => AssetsMarketEntry(
+          token: token,
+          memberId: memberId,
+          displayName: name,
         ),
         description: 'Homes, rooms, land and cars',
       ),
@@ -484,13 +496,11 @@ class _HomePageState extends State<HomePage> {
           onSearch: (query) => Navigator.of(inner).push(
             MaterialPageRoute(
               settings: const RouteSettings(arguments: HomeArea.assets),
-              builder: (_) => MarketsPage(
-                openMarket: (market) => AssetsPage.browse(
-                  market: market,
-                  token: token,
-                  memberId: memberId,
-                  initialQuery: query,
-                ),
+              builder: (_) => AssetsMarketEntry(
+                token: token,
+                memberId: memberId,
+                displayName: name,
+                initialQuery: query,
               ),
             ),
           ),

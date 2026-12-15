@@ -95,7 +95,12 @@ void main() {
         }
 
         Future<void> back() async {
-          await tester.pageBack();
+          final button = find.byTooltip('Back');
+          if (button.evaluate().isNotEmpty) {
+            await tester.tap(button.first);
+          } else {
+            await tester.binding.handlePopRoute();
+          }
           await tester.pumpAndSettle();
         }
 
@@ -144,7 +149,6 @@ void main() {
             );
             await back();
             await back();
-            await back();
             expect(find.text('Welcome, Member'), findsOneWidget);
             await tapText('Sign out');
             expect(find.text('Browse assets by market'), findsOneWidget);
@@ -164,7 +168,10 @@ void main() {
             }
             if (path.endsWith('/assets/1')) return json(listing);
             if (path.endsWith(':signInWithPassword')) {
-              return json({'idToken': 'test-token'});
+              return json({
+                'idToken': 'test-token',
+                'refreshToken': 'test-refresh-token',
+              });
             }
             expect(req.headers['Authorization'], 'Bearer test-token');
             if (path.endsWith('/me')) {
@@ -242,7 +249,7 @@ void main() {
               expect(find.text('Sign in to message owner'), findsNothing);
               expect(find.text('Message owner'), findsNothing);
             }
-            await tester.pageBack();
+            await tester.tap(find.byTooltip('Back'));
             await tester.pumpAndSettle();
             expect(
               tester.widget<TextField>(reply).controller!.text,

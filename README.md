@@ -224,9 +224,9 @@ Generate one UUID per new listing and reuse it for retries and edits. Send the c
 }
 ```
 
-Prices travel as decimal strings. The API assigns the currency from the selected market and returns it with the price. Categories are `HOME`, `ROOM`, `LAND` and `CAR`. Terms are `SALE`, `MONTHLY_RENT` and `DAILY_RENT`.
+Prices travel as decimal strings. The API assigns the currency from the selected market and returns it with the price. Categories are `HOME`, `ROOM`, `LAND`, `CAR`, `ELECTRONICS`, `FURNITURE`, `EQUIPMENT` and `OTHER`. The browse-only `REAL_ESTATE` filter groups homes, rooms and land. Terms are `SALE`, `MONTHLY_RENT` and `DAILY_RENT`.
 
-Public browsing accepts optional `category`, `terms`, `area` and `q` filters. Area matches the full area name. Search matches text in the title or description. Both list routes return `items` and `nextCursor` in descending ID order. Pass the cursor as `before` with the same filters to fetch the next page. A null cursor marks the last page. Page size defaults to 20 and accepts `limit` from 1 to 50.
+Public browsing accepts optional `category`, `terms`, `area` and `q` filters. Area matches a case-insensitive literal substring of the area name. Search matches text in the title or description. Both list routes return `items` and `nextCursor` in descending ID order. Pass the cursor as `before` with the same filters to fetch the next page. A null cursor marks the last page. Page size defaults to 20 and accepts `limit` from 1 to 50.
 
 ### Saved asset listings
 

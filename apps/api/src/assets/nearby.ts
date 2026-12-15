@@ -2,6 +2,7 @@ import { Prisma } from '@prisma/client';
 import { Database } from '../database';
 import type { PublicListing } from './listings';
 import { nearbyInput } from './inputs';
+import { escapeLike } from '../input';
 
 export async function nearbyListings(db: Database, input: ReturnType<typeof nearbyInput>) {
   const { marketCode, category, terms, area, term, latitude, longitude, radiusMeters, after, limit } = input;
@@ -11,9 +12,11 @@ export async function nearbyListings(db: Database, input: ReturnType<typeof near
     Prisma.sql`l.market_code = ${marketCode}`,
     Prisma.sql`ST_DWithin(l.location, ${origin}, ${radiusMeters}::float8)`,
   ];
-  if (category) predicates.push(Prisma.sql`l.category = ${category}::"AssetCategory"`);
+  if (category?.length) {
+    predicates.push(Prisma.sql`l.category IN (${Prisma.join(category.map(value => Prisma.sql`${value}::"AssetCategory"`))})`);
+  }
   if (terms) predicates.push(Prisma.sql`l.terms = ${terms}::"AssetTerms"`);
-  if (area) predicates.push(Prisma.sql`l.area ILIKE ${area}`);
+  if (area) predicates.push(Prisma.sql`l.area ILIKE ${`%${escapeLike(area)}%`}`);
   if (term) {
     const pattern = `%${term}%`;
     predicates.push(Prisma.sql`(l.title ILIKE ${pattern} OR l.description ILIKE ${pattern})`);

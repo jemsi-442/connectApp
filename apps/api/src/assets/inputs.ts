@@ -10,11 +10,16 @@ function option<T extends string>(value: unknown, choices: T[], field: string): 
 }
 
 export function filters(query: Fields) {
+  const category = query.category === undefined
+    ? undefined
+    : query.category === 'REAL_ESTATE'
+      ? [AssetCategory.HOME, AssetCategory.ROOM, AssetCategory.LAND]
+      : [option(query.category, Object.values(AssetCategory), 'category')];
   return {
     marketCode: market(query.market),
-    category: query.category === undefined ? undefined : option(query.category, Object.values(AssetCategory), 'category'),
+    category,
     terms: query.terms === undefined ? undefined : option(query.terms, Object.values(AssetTerms), 'terms'),
-    area: query.area === undefined ? undefined : escapeLike(text(query.area, 'area', 120)),
+    area: query.area === undefined ? undefined : text(query.area, 'area', 120),
     term: query.q === undefined ? undefined : escapeLike(text(query.q, 'search term', 120)),
   };
 }

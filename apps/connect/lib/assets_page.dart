@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'assets_api.dart';
 import 'account_page.dart';
@@ -5,7 +6,7 @@ import 'desktop_layout.dart';
 import 'listing_editor.dart';
 import 'listing_cover.dart';
 import 'service_requests_page.dart'
-    show ConversationInboxPage, ListingInquiryPage;
+    show ConversationInboxPage, ListingInquiryPage, HomeInboxEntry;
 
 const _icons = {
   'HOME': Icons.house_outlined,
@@ -18,6 +19,7 @@ typedef _AssetExample = ({
   String title,
   String area,
   String price,
+  String description,
   String details,
   IconData specIcon,
   IconData? extraIcon,
@@ -31,45 +33,52 @@ const _assetExamples = <_AssetExample>[
     title: 'Modern House in Kigamboni',
     area: 'Kigamboni, Dar es Salaam',
     price: 'TZS 120,000,000',
+    description:
+        'A modern family home with generous living space, four bedrooms and a 250 m² area.',
     details: '250 m²',
     specIcon: Icons.home_work_outlined,
     extraIcon: Icons.bed_outlined,
     extraDetails: '4 Beds',
     category: 'HOME',
-    image: 'assets/marketplace/sample-house.webp',
+    image: 'assets/marketplace/sample-house-hq.webp',
   ),
   (
     title: 'Toyota Prado 150',
     area: 'Dar es Salaam',
     price: 'TZS 25,000,000',
+    description: 'A seven-seat Toyota Prado with automatic transmission.',
     details: 'Automatic',
     specIcon: Icons.directions_car_outlined,
     extraIcon: Icons.groups_2_outlined,
     extraDetails: '7 Seats',
     category: 'CAR',
-    image: 'assets/marketplace/sample-prado.webp',
+    image: 'assets/marketplace/sample-prado-hq.webp',
   ),
   (
     title: 'HP EliteBook Laptop',
     area: 'Dar es Salaam',
     price: 'TZS 1,200,000',
+    description:
+        'HP EliteBook laptop with an Intel Core i5 processor, 16 GB memory and 512 GB SSD storage.',
     details: 'i5, 16GB, 512GB SSD',
     specIcon: Icons.laptop_outlined,
     extraIcon: null,
     extraDetails: null,
     category: 'ELECTRONICS',
-    image: 'assets/marketplace/sample-laptop.webp',
+    image: 'assets/marketplace/sample-laptop-hq.webp',
   ),
   (
     title: 'Yamaha YBR 125',
     area: 'Dar es Salaam',
     price: 'TZS 1,500,000',
+    description:
+        'Yamaha YBR motorcycle with a 125cc engine, in excellent condition.',
     details: '125cc, Excellent',
     specIcon: Icons.two_wheeler_rounded,
     extraIcon: null,
     extraDetails: null,
     category: 'CAR',
-    image: 'assets/marketplace/sample-motorcycle.webp',
+    image: 'assets/marketplace/sample-motorcycle-hq.webp',
   ),
 ];
 
@@ -86,25 +95,136 @@ class AssetsPage extends StatefulWidget {
     required Market this.market,
     this.token,
     this.memberId,
+    this.displayName,
     this.onSignedIn,
     this.initialCategory,
     this.initialQuery = '',
+    this.previewMode = false,
   });
   const AssetsPage.mine({super.key, required String this.token})
     : market = null,
       memberId = null,
+      displayName = null,
       onSignedIn = null,
       initialCategory = null,
-      initialQuery = '';
+      initialQuery = '',
+      previewMode = false;
   final Market? market;
   final String? token;
   final String? memberId;
+  final String? displayName;
   final ValueChanged<MemberSession>? onSignedIn;
   final String? initialCategory;
   final String initialQuery;
+  final bool previewMode;
 
   @override
   State<AssetsPage> createState() => _AssetsPageState();
+}
+
+/// Loads the currently available default market and opens Assets directly.
+/// Market choice belongs in the location control on the Assets page, not in
+/// a separate interstitial screen.
+class AssetsMarketEntry extends StatefulWidget {
+  const AssetsMarketEntry({
+    super.key,
+    this.token,
+    this.memberId,
+    this.displayName,
+    this.onSignedIn,
+    this.initialCategory,
+    this.initialQuery = '',
+    this.previewMode = false,
+  });
+
+  final String? token, memberId, displayName;
+  final ValueChanged<MemberSession>? onSignedIn;
+  final String? initialCategory;
+  final String initialQuery;
+  final bool previewMode;
+
+  @override
+  State<AssetsMarketEntry> createState() => _AssetsMarketEntryState();
+}
+
+class _AssetsMarketEntryState extends State<AssetsMarketEntry> {
+  late Future<List<Market>> markets = fetchMarkets();
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.previewMode) {
+      return AssetsPage.browse(
+        market: (code: 'TZ', name: 'Tanzania', currency: 'TZS'),
+        token: widget.token,
+        memberId: widget.memberId,
+        displayName: widget.displayName,
+        onSignedIn: widget.onSignedIn,
+        initialCategory: widget.initialCategory,
+        initialQuery: widget.initialQuery,
+        previewMode: true,
+      );
+    }
+    return FutureBuilder<List<Market>>(
+      future: markets,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const Scaffold(
+            body: Center(child: CircularProgressIndicator()),
+          );
+        }
+        if (kDebugMode && (snapshot.hasError || snapshot.data!.isEmpty)) {
+          return AssetsPage.browse(
+            market: (code: 'TZ', name: 'Tanzania', currency: 'TZS'),
+            token: widget.token,
+            memberId: widget.memberId,
+            displayName: widget.displayName,
+            onSignedIn: widget.onSignedIn,
+            initialCategory: widget.initialCategory,
+            initialQuery: widget.initialQuery,
+            previewMode: true,
+          );
+        }
+        if (snapshot.hasError || snapshot.data!.isEmpty) {
+          return Scaffold(
+            appBar: connectPageBar(context, title: const Text('Assets')),
+            body: Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    snapshot.hasError
+                        ? 'Could not load assets right now.'
+                        : 'Assets are not available in this market yet.',
+                  ),
+                  const SizedBox(height: 12),
+                  FilledButton.icon(
+                    onPressed: () => setState(() => markets = fetchMarkets()),
+                    icon: const Icon(Icons.refresh_rounded),
+                    label: const Text('Try again'),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }
+        final available = snapshot.requireData;
+        final market = available.firstWhere(
+          (candidate) => candidate.code == 'TZ',
+          orElse: () => available.first,
+        );
+        return AssetsPage.browse(
+          market: market,
+          token: widget.token,
+          memberId: widget.memberId,
+          displayName: widget.displayName,
+          onSignedIn: widget.onSignedIn,
+          initialCategory: widget.initialCategory,
+          initialQuery: widget.initialQuery,
+          previewMode: widget.previewMode,
+        );
+      },
+    );
+  }
 }
 
 class _AssetsPageState extends State<AssetsPage> {
@@ -117,6 +237,10 @@ class _AssetsPageState extends State<AssetsPage> {
   late String query = widget.initialQuery;
   String selectedArea = '';
   List<Listing> rows = [];
+  final savedListingIds = <int>{};
+  final savingListingIds = <int>{};
+  final sampleFavorites = <String>{};
+  bool showAllListings = false, loadingAllListings = false;
   int? next;
   int revision = 0;
   bool busy = true;
@@ -125,7 +249,15 @@ class _AssetsPageState extends State<AssetsPage> {
   @override
   void initState() {
     super.initState();
-    load();
+    if (widget.market?.code == 'TZ') {
+      selectedArea = 'Dar es Salaam';
+      area.text = selectedArea;
+    }
+    if (widget.previewMode) {
+      busy = false;
+    } else {
+      load();
+    }
   }
 
   @override
@@ -137,6 +269,18 @@ class _AssetsPageState extends State<AssetsPage> {
   }
 
   Future<void> load({bool more = false}) async {
+    if (widget.previewMode) {
+      setState(() {
+        busy = false;
+        error = null;
+        if (!more) {
+          rows = [];
+          next = null;
+          showAllListings = false;
+        }
+      });
+      return;
+    }
     final request = ++revision;
     final cursor = more ? next : null;
     setState(() {
@@ -144,7 +288,9 @@ class _AssetsPageState extends State<AssetsPage> {
       error = null;
       if (!more) {
         rows = [];
+        savedListingIds.clear();
         next = null;
+        showAllListings = false;
       }
     });
     try {
@@ -153,7 +299,8 @@ class _AssetsPageState extends State<AssetsPage> {
         before: cursor,
         filters: {
           if (!mine) 'market': widget.market!.code,
-          if (category != null && categories.containsKey(category))
+          if (category != null &&
+              (categories.containsKey(category) || category == 'REAL_ESTATE'))
             'category': category!,
           if (term != null) 'terms': term!,
           if (query.isNotEmpty) 'q': query,
@@ -161,8 +308,22 @@ class _AssetsPageState extends State<AssetsPage> {
         },
       );
       if (!mounted || request != revision) return;
+      final token = signedIn?.token ?? widget.token;
+      var savedIds = <int>{};
+      if (token != null && page.items.isNotEmpty) {
+        try {
+          savedIds = await fetchSavedAssetIds(
+            token,
+            page.items.map((listing) => listing.id).toList(),
+          );
+        } catch (_) {
+          // Browsing remains available if saved-list status cannot be loaded.
+        }
+      }
+      if (!mounted || request != revision) return;
       setState(() {
         rows = [...rows, ...page.items];
+        savedListingIds.addAll(savedIds);
         next = page.next;
         busy = false;
       });
@@ -181,6 +342,228 @@ class _AssetsPageState extends State<AssetsPage> {
     load();
   }
 
+  Future<void> chooseAssetLocation() async {
+    final controller = TextEditingController(text: selectedArea);
+    final picked = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Choose a location'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          maxLength: 120,
+          textInputAction: TextInputAction.done,
+          onSubmitted: (value) => Navigator.pop(dialogContext, value.trim()),
+          decoration: const InputDecoration(
+            labelText: 'City or area',
+            hintText: 'Enter a city or neighbourhood',
+            prefixIcon: Icon(Icons.location_on_outlined),
+            counterText: '',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, ''),
+            child: const Text('Clear location'),
+          ),
+          FilledButton(
+            onPressed: () =>
+                Navigator.pop(dialogContext, controller.text.trim()),
+            child: const Text('Apply'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (!mounted || picked == null) return;
+    area.text = picked;
+    selectedArea = picked;
+    await load();
+  }
+
+  Future<void> toggleSavedListing(Listing listing) async {
+    if (savingListingIds.contains(listing.id)) return;
+    final token = await ensureSignedIn();
+    if (!mounted || token == null) return;
+    final save = !savedListingIds.contains(listing.id);
+    setState(() => savingListingIds.add(listing.id));
+    try {
+      await setSavedAsset(token, listing.id, saved: save);
+      if (!mounted) return;
+      setState(() {
+        if (save) {
+          savedListingIds.add(listing.id);
+        } else {
+          savedListingIds.remove(listing.id);
+        }
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            save ? 'Asset saved.' : 'Asset removed from saved assets.',
+          ),
+        ),
+      );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(assetMessage(error))));
+      }
+    } finally {
+      if (mounted) setState(() => savingListingIds.remove(listing.id));
+    }
+  }
+
+  Future<void> contactListingOwner(Listing listing) async {
+    var token = signedIn?.token ?? widget.token;
+    if (token == null) {
+      final session = await AccountPage.open(
+        context,
+        listingTitle: listing.title,
+      );
+      if (!mounted || session == null) return;
+      setState(() => signedIn = session);
+      widget.onSignedIn?.call(session);
+      token = session.token;
+    }
+
+    final ownerId = listing.ownerId;
+    if (ownerId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Owner contact is unavailable.')),
+      );
+      return;
+    }
+    if ((signedIn?.memberId ?? widget.memberId) == ownerId) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('This is your listing.')));
+      return;
+    }
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        settings: const RouteSettings(arguments: HomeArea.messages),
+        builder: (_) => ListingInquiryPage(
+          token: token!,
+          listingId: listing.id,
+          title: listing.title,
+          ownerId: ownerId,
+          ownerName: listing.owner,
+        ),
+      ),
+    );
+  }
+
+  void toggleSampleFavorite(_AssetExample sample) {
+    setState(() {
+      if (!sampleFavorites.add(sample.title)) {
+        sampleFavorites.remove(sample.title);
+      }
+    });
+  }
+
+  void showSampleContact(_AssetExample sample) {
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Contact owner'),
+        content: Text(
+          'This ${sample.title} card is preview content. Contact details will appear here when a real owner publishes the listing.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void showSampleOwner(String name, int count, String image) {
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Asset owner preview'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            CircleAvatar(radius: 42, backgroundImage: AssetImage(image)),
+            const SizedBox(height: 12),
+            Text(
+              name,
+              style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 4),
+            Text('$count sample assets'),
+            const SizedBox(height: 8),
+            const Text('Profile preview based on the supplied design example.'),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void showAllSampleOwners() {
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Top Asset Owners'),
+        content: SizedBox(
+          width: 420,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final owner in _assetOwnerExamples)
+                ListTile(
+                  leading: CircleAvatar(backgroundImage: AssetImage(owner.$3)),
+                  title: Text(owner.$1),
+                  subtitle: Text('${owner.$2} sample assets'),
+                  onTap: () {
+                    Navigator.pop(context);
+                    showSampleOwner(owner.$1, owner.$2, owner.$3);
+                  },
+                ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> viewAllListings() async {
+    if (loadingAllListings) return;
+    setState(() {
+      showAllListings = true;
+      loadingAllListings = true;
+    });
+    try {
+      while (mounted && next != null) {
+        await load(more: true);
+        if (error != null) break;
+      }
+    } finally {
+      if (mounted) setState(() => loadingAllListings = false);
+    }
+  }
+
   Future<String?> ensureSignedIn() async {
     final existing = signedIn?.token ?? widget.token;
     if (existing != null) return existing;
@@ -188,6 +571,8 @@ class _AssetsPageState extends State<AssetsPage> {
     if (!mounted || session == null) return null;
     setState(() => signedIn = session);
     widget.onSignedIn?.call(session);
+    await load();
+    if (!mounted) return null;
     return session.token;
   }
 
@@ -216,40 +601,56 @@ class _AssetsPageState extends State<AssetsPage> {
 
   Widget desktopMarketplace() {
     final market = widget.market!;
+    const assetCardHeight = 380.0;
+    final showPreviewContent = widget.previewMode || kDebugMode;
+    bool categorySelected(String code) => code == 'REAL_ESTATE'
+        ? const {'HOME', 'ROOM', 'LAND'}.contains(category)
+        : category == code;
 
-    Widget categoryTile(String label, IconData icon, String? code) => Expanded(
-      child: Material(
-        color: const Color(0xfff1f6ff),
+    Widget categoryTile(String label, IconData icon, String code) => Material(
+      color: categorySelected(code)
+          ? const Color(0xff075cf0)
+          : const Color(0xffe7efff),
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
         borderRadius: BorderRadius.circular(14),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(14),
-          onTap: () {
-            category = code;
-            applyFilters();
-          },
-          child: Container(
-            height: 116,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: const Color(0xffe4edfb)),
-            ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(icon, color: const Color(0xff0965ff), size: 42),
-                const SizedBox(height: 10),
-                Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Color(0xff08194e),
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ],
-            ),
+        onTap: () {
+          category = code;
+          applyFilters();
+        },
+        child: Container(
+          height: 116,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: const Color(0xffc7d9fb)),
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                icon,
+                color: categorySelected(code)
+                    ? Colors.white
+                    : const Color(0xff0965ff),
+                size: 46,
+              ),
+              const SizedBox(height: 10),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style:
+                    const TextStyle(
+                      color: Color(0xff08194e),
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                    ).copyWith(
+                      color: categorySelected(code)
+                          ? Colors.white
+                          : const Color(0xff08194e),
+                    ),
+              ),
+            ],
           ),
         ),
       ),
@@ -257,6 +658,8 @@ class _AssetsPageState extends State<AssetsPage> {
 
     Widget categoriesPanel() => Card(
       margin: EdgeInsets.zero,
+      elevation: 2,
+      shadowColor: const Color(0x1c174b91),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(14, 13, 14, 14),
         child: Column(
@@ -275,7 +678,7 @@ class _AssetsPageState extends State<AssetsPage> {
                     'Assets Categories',
                     style: TextStyle(
                       color: Color(0xff08194e),
-                      fontSize: 21,
+                      fontSize: 23,
                       fontWeight: FontWeight.w800,
                     ),
                   ),
@@ -292,28 +695,45 @@ class _AssetsPageState extends State<AssetsPage> {
               ],
             ),
             const SizedBox(height: 5),
-            Row(
-              children: [
-                categoryTile('Real Estate', Icons.home_rounded, 'HOME'),
-                const SizedBox(width: 10),
-                categoryTile(
-                  'Vehicles',
-                  Icons.directions_car_filled_rounded,
-                  'CAR',
-                ),
-                const SizedBox(width: 10),
-                categoryTile(
-                  'Electronics',
-                  Icons.laptop_chromebook_rounded,
-                  'ELECTRONICS',
-                ),
-                const SizedBox(width: 10),
-                categoryTile('Furniture', Icons.weekend_rounded, 'FURNITURE'),
-                const SizedBox(width: 10),
-                categoryTile('Equipment', Icons.build_rounded, 'EQUIPMENT'),
-                const SizedBox(width: 10),
-                categoryTile('Others', Icons.more_horiz_rounded, 'OTHERS'),
-              ],
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final tileWidth = ((constraints.maxWidth - 50) / 6).clamp(
+                  132.0,
+                  220.0,
+                );
+                return SizedBox(
+                  height: 116,
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        for (final (index, item) in [
+                          ('Real Estate', Icons.home_rounded, 'REAL_ESTATE'),
+                          (
+                            'Vehicles',
+                            Icons.directions_car_filled_rounded,
+                            'CAR',
+                          ),
+                          (
+                            'Electronics',
+                            Icons.laptop_chromebook_rounded,
+                            'ELECTRONICS',
+                          ),
+                          ('Furniture', Icons.weekend_rounded, 'FURNITURE'),
+                          ('Equipment', Icons.build_rounded, 'EQUIPMENT'),
+                          ('Others', Icons.more_horiz_rounded, 'OTHER'),
+                        ].indexed) ...[
+                          if (index > 0) const SizedBox(width: 10),
+                          SizedBox(
+                            width: tileWidth,
+                            child: categoryTile(item.$1, item.$2, item.$3),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                );
+              },
             ),
           ],
         ),
@@ -326,7 +746,7 @@ class _AssetsPageState extends State<AssetsPage> {
       String subtitle,
       VoidCallback onTap,
     ) => Material(
-      color: const Color(0xfff0f5fd),
+      color: const Color(0xffe8f0ff),
       borderRadius: BorderRadius.circular(13),
       child: InkWell(
         borderRadius: BorderRadius.circular(13),
@@ -350,14 +770,14 @@ class _AssetsPageState extends State<AssetsPage> {
                       style: const TextStyle(
                         color: Color(0xff075ce5),
                         fontWeight: FontWeight.w800,
-                        fontSize: 13,
+                        fontSize: 14,
                       ),
                     ),
                     Text(
                       subtitle,
                       style: const TextStyle(
-                        color: Color(0xff17427f),
-                        fontSize: 12,
+                        color: Color(0xff2d4b75),
+                        fontSize: 13,
                       ),
                     ),
                   ],
@@ -372,6 +792,8 @@ class _AssetsPageState extends State<AssetsPage> {
 
     Widget quickActions() => Card(
       margin: EdgeInsets.zero,
+      elevation: 2,
+      shadowColor: const Color(0x1c174b91),
       child: Padding(
         padding: const EdgeInsets.all(12),
         child: Column(
@@ -381,12 +803,16 @@ class _AssetsPageState extends State<AssetsPage> {
               children: [
                 Icon(Icons.bolt_rounded, color: Color(0xff0965ff), size: 27),
                 SizedBox(width: 8),
-                Text(
-                  'Quick Actions',
-                  style: TextStyle(
-                    color: Color(0xff08194e),
-                    fontSize: 20,
-                    fontWeight: FontWeight.w800,
+                Expanded(
+                  child: Text(
+                    'Quick Actions',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: Color(0xff08194e),
+                      fontSize: 22,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
                 ),
               ],
@@ -417,173 +843,19 @@ class _AssetsPageState extends State<AssetsPage> {
       ),
     );
 
-    Widget sampleAsset(_AssetExample sample) => Card(
-      margin: EdgeInsets.zero,
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          AspectRatio(
-            aspectRatio: 1.86,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                Image.asset(sample.image, fit: BoxFit.cover),
-                Positioned(
-                  top: 9,
-                  right: 9,
-                  child: CircleAvatar(
-                    radius: 17,
-                    backgroundColor: Colors.white,
-                    child: IconButton(
-                      padding: EdgeInsets.zero,
-                      iconSize: 21,
-                      onPressed: () {},
-                      color: const Color(0xff0965ff),
-                      icon: const Icon(Icons.favorite_border_rounded),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(11, 9, 9, 9),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    sample.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Color(0xff08194e),
-                      fontSize: 16,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Row(
-                    children: [
-                      const Icon(
-                        Icons.location_on_rounded,
-                        size: 17,
-                        color: Color(0xff2264c6),
-                      ),
-                      const SizedBox(width: 3),
-                      Expanded(
-                        child: Text(
-                          sample.area,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Color(0xff244c87),
-                            fontSize: 13,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 7),
-                  Text(
-                    sample.price,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Color(0xff0965ff),
-                      fontSize: 19,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                  const SizedBox(height: 5),
-                  Row(
-                    children: [
-                      Icon(
-                        sample.specIcon,
-                        size: 17,
-                        color: const Color(0xff596171),
-                      ),
-                      const SizedBox(width: 4),
-                      Expanded(
-                        child: Text(
-                          sample.details,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Color(0xff08194e),
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                      if (sample.extraDetails != null) ...[
-                        const SizedBox(width: 9),
-                        Icon(
-                          sample.extraIcon,
-                          size: 17,
-                          color: const Color(0xff596171),
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          sample.extraDetails!,
-                          style: const TextStyle(
-                            color: Color(0xff08194e),
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                  const Spacer(),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: FilledButton.icon(
-                          onPressed: () => _SampleAssetCard(
-                            sample: sample,
-                          ).showDetails(context),
-                          icon: const Icon(Icons.visibility_rounded, size: 18),
-                          label: const Text('View Details'),
-                          style: FilledButton.styleFrom(
-                            minimumSize: const Size(0, 40),
-                            backgroundColor: const Color(0xff0965ff),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            padding: const EdgeInsets.symmetric(horizontal: 5),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 7),
-                      IconButton(
-                        tooltip: 'Contact owner',
-                        onPressed: () {},
-                        icon: const Icon(Icons.call_rounded),
-                        style: IconButton.styleFrom(
-                          fixedSize: const Size(44, 40),
-                          foregroundColor: const Color(0xff0965ff),
-                          side: const BorderSide(color: Color(0xffd5e4ff)),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
+    Widget sampleAsset(_AssetExample sample) => _SampleAssetCard(
+      sample: sample,
+      favorite: sampleFavorites.contains(sample.title),
+      onFavorite: () => toggleSampleFavorite(sample),
+      onContact: () => showSampleContact(sample),
     );
 
     Widget liveAsset(Listing listing) => _DesktopAssetCard(
       listing: listing,
-      marketName: market.name,
+      favorite: savedListingIds.contains(listing.id),
+      saving: savingListingIds.contains(listing.id),
+      onSave: () => toggleSavedListing(listing),
+      onContact: () => contactListingOwner(listing),
       onOpen: () => Navigator.of(context).push(
         MaterialPageRoute(
           settings: const RouteSettings(arguments: HomeArea.assets),
@@ -601,10 +873,55 @@ class _AssetsPageState extends State<AssetsPage> {
       ),
     );
 
+    Widget emptyAssets() => Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 30),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xffe6edf8)),
+      ),
+      child: Column(
+        children: [
+          const Icon(
+            Icons.search_off_rounded,
+            size: 38,
+            color: Color(0xff7c91b1),
+          ),
+          const SizedBox(height: 9),
+          const Text(
+            'No assets match these filters',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: Color(0xff102859),
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'Try another category, keyword or location.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: Color(0xff3c567b), fontSize: 13),
+          ),
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            onPressed: () {
+              category = null;
+              term = null;
+              search.clear();
+              area.clear();
+              applyFilters();
+            },
+            icon: const Icon(Icons.filter_alt_off_rounded, size: 18),
+            label: const Text('Clear filters'),
+          ),
+        ],
+      ),
+    );
+
     Widget featuredCards(double width) {
-      final liveRows = category != null && !categories.containsKey(category)
-          ? rows.where((item) => item.category == category).toList()
-          : rows;
+      final liveRows = rows;
       if (liveRows.isNotEmpty) {
         return GridView.count(
           crossAxisCount: 4,
@@ -612,13 +929,28 @@ class _AssetsPageState extends State<AssetsPage> {
           mainAxisSpacing: 12,
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
-          childAspectRatio: (width / 4) / 350,
-          children: [for (final item in liveRows.take(4)) liveAsset(item)],
+          childAspectRatio: ((width - 36) / 4) / assetCardHeight,
+          children: [
+            for (final item in liveRows.take(
+              showAllListings ? liveRows.length : 4,
+            ))
+              liveAsset(item),
+          ],
         );
       }
-      if (market.code == 'TZ') {
+      if (showPreviewContent && market.code == 'TZ') {
         final examples = _assetExamples.where((sample) {
-          if (category != null && sample.category != category) return false;
+          final isRealEstate = const {
+            'HOME',
+            'ROOM',
+            'LAND',
+          }.contains(sample.category);
+          if (category == 'REAL_ESTATE' && !isRealEstate) return false;
+          if (category != null &&
+              category != 'REAL_ESTATE' &&
+              sample.category != category) {
+            return false;
+          }
           if (term != null && term != 'SALE') return false;
           final queryMatches =
               query.isEmpty ||
@@ -630,25 +962,27 @@ class _AssetsPageState extends State<AssetsPage> {
               sample.area.toLowerCase().contains(selectedArea.toLowerCase());
           return queryMatches && areaMatches;
         }).toList();
-        if (examples.isEmpty) return const Text('No featured assets.');
+        if (examples.isEmpty) return emptyAssets();
         return GridView.count(
           crossAxisCount: 4,
           crossAxisSpacing: 12,
           mainAxisSpacing: 12,
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
-          childAspectRatio: (width / 4) / 350,
+          childAspectRatio: ((width - 36) / 4) / assetCardHeight,
           children: [for (final sample in examples) sampleAsset(sample)],
         );
       }
       if (busy) return const LinearProgressIndicator();
       if (error != null) return Text(error!);
-      return const Text('No featured assets.');
+      return emptyAssets();
     }
 
     Widget ownerCard(String name, int count, String image) => Card(
       margin: EdgeInsets.zero,
-      color: const Color(0xfff8faff),
+      color: const Color(0xfff0f5ff),
+      elevation: 1,
+      shadowColor: const Color(0x17174b91),
       child: SizedBox(
         height: 136,
         child: Padding(
@@ -671,7 +1005,7 @@ class _AssetsPageState extends State<AssetsPage> {
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
                               color: Color(0xff08194e),
-                              fontSize: 16,
+                              fontSize: 17,
                               fontWeight: FontWeight.w800,
                             ),
                           ),
@@ -688,7 +1022,7 @@ class _AssetsPageState extends State<AssetsPage> {
                       '($count Assets)',
                       style: const TextStyle(
                         color: Color(0xff244c87),
-                        fontSize: 14,
+                        fontSize: 15,
                       ),
                     ),
                     const SizedBox(height: 6),
@@ -696,7 +1030,7 @@ class _AssetsPageState extends State<AssetsPage> {
                       width: double.infinity,
                       height: 35,
                       child: FilledButton(
-                        onPressed: () {},
+                        onPressed: () => showSampleOwner(name, count, image),
                         style: FilledButton.styleFrom(
                           backgroundColor: const Color(0xffedf4ff),
                           foregroundColor: const Color(0xff0965ff),
@@ -721,7 +1055,7 @@ class _AssetsPageState extends State<AssetsPage> {
     );
 
     return ColoredBox(
-      color: const Color(0xfff5f8fd),
+      color: const Color(0xfff0f4fb),
       child: SafeArea(
         child: LayoutBuilder(
           builder: (context, box) {
@@ -757,31 +1091,69 @@ class _AssetsPageState extends State<AssetsPage> {
                                   'Featured Assets',
                                   style: TextStyle(
                                     color: Color(0xff08194e),
-                                    fontSize: 21,
+                                    fontSize: 23,
                                     fontWeight: FontWeight.w800,
                                   ),
                                 ),
                               ),
-                              TextButton.icon(
-                                onPressed: () {
-                                  if (next != null) {
-                                    load(more: true);
-                                  } else {
-                                    load();
-                                  }
-                                },
-                                label: const Text('View All'),
-                                iconAlignment: IconAlignment.end,
-                                icon: const Icon(
-                                  Icons.arrow_forward_rounded,
-                                  size: 19,
+                              if (!showAllListings ||
+                                  next != null ||
+                                  error != null)
+                                TextButton.icon(
+                                  onPressed: () {
+                                    if (error != null && next == null) {
+                                      load();
+                                    } else {
+                                      viewAllListings();
+                                    }
+                                  },
+                                  label: Text(
+                                    loadingAllListings
+                                        ? 'Loading…'
+                                        : error != null
+                                        ? 'Try Again'
+                                        : showAllListings
+                                        ? 'Load More'
+                                        : 'View All',
+                                  ),
+                                  iconAlignment: IconAlignment.end,
+                                  icon: const Icon(
+                                    Icons.arrow_forward_rounded,
+                                    size: 19,
+                                  ),
                                 ),
-                              ),
                             ],
                           ),
+                          if (error != null)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 4, bottom: 6),
+                              child: Row(
+                                children: [
+                                  const Icon(
+                                    Icons.cloud_off_outlined,
+                                    size: 17,
+                                    color: Color(0xff64748b),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  const Expanded(
+                                    child: Text(
+                                      'Live listings could not be refreshed.',
+                                      style: TextStyle(
+                                        color: Color(0xff3c567b),
+                                        fontSize: 13,
+                                      ),
+                                    ),
+                                  ),
+                                  TextButton(
+                                    onPressed: load,
+                                    child: const Text('Retry'),
+                                  ),
+                                ],
+                              ),
+                            ),
                           const SizedBox(height: 4),
                           SizedBox(
-                            height: 350,
+                            height: showAllListings ? null : assetCardHeight,
                             child: featuredCards(listingWidth),
                           ),
                         ],
@@ -793,10 +1165,12 @@ class _AssetsPageState extends State<AssetsPage> {
                     ],
                   ],
                 ),
-                if (market.code == 'TZ') ...[
+                if (showPreviewContent && market.code == 'TZ') ...[
                   const SizedBox(height: 18),
                   Card(
                     margin: EdgeInsets.zero,
+                    elevation: 2,
+                    shadowColor: const Color(0x1c174b91),
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
                       child: Column(
@@ -814,13 +1188,13 @@ class _AssetsPageState extends State<AssetsPage> {
                                   'Top Asset Owners',
                                   style: TextStyle(
                                     color: Color(0xff08194e),
-                                    fontSize: 21,
+                                    fontSize: 23,
                                     fontWeight: FontWeight.w800,
                                   ),
                                 ),
                               ),
                               TextButton.icon(
-                                onPressed: () {},
+                                onPressed: showAllSampleOwners,
                                 label: const Text('View All'),
                                 iconAlignment: IconAlignment.end,
                                 icon: const Icon(
@@ -831,20 +1205,32 @@ class _AssetsPageState extends State<AssetsPage> {
                             ],
                           ),
                           const SizedBox(height: 6),
-                          Row(
-                            children: [
-                              for (final (index, owner)
-                                  in _assetOwnerExamples.indexed) ...[
-                                if (index > 0) const SizedBox(width: 10),
-                                Expanded(
-                                  child: ownerCard(
-                                    owner.$1,
-                                    owner.$2,
-                                    owner.$3,
-                                  ),
-                                ),
-                              ],
-                            ],
+                          LayoutBuilder(
+                            builder: (context, constraints) {
+                              final columns = constraints.maxWidth >= 1080
+                                  ? 4
+                                  : constraints.maxWidth >= 640
+                                  ? 2
+                                  : 1;
+                              final cardWidth =
+                                  (constraints.maxWidth - (columns - 1) * 10) /
+                                  columns;
+                              return Wrap(
+                                spacing: 10,
+                                runSpacing: 10,
+                                children: [
+                                  for (final owner in _assetOwnerExamples)
+                                    SizedBox(
+                                      width: cardWidth,
+                                      child: ownerCard(
+                                        owner.$1,
+                                        owner.$2,
+                                        owner.$3,
+                                      ),
+                                    ),
+                                ],
+                              );
+                            },
                           ),
                         ],
                       ),
@@ -866,6 +1252,8 @@ class _AssetsPageState extends State<AssetsPage> {
     final desktop = market != null && isDesktop(context);
     final AppBar appBar;
     if (desktop) {
+      final token = signedIn?.token ?? widget.token;
+      final displayName = signedIn?.name ?? widget.displayName;
       appBar = connectPageBar(
         context,
         showBrand: false,
@@ -898,7 +1286,7 @@ class _AssetsPageState extends State<AssetsPage> {
         ),
         actions: [
           TextButton.icon(
-            onPressed: () {},
+            onPressed: chooseAssetLocation,
             icon: const Icon(
               Icons.location_on_rounded,
               size: 24,
@@ -906,7 +1294,13 @@ class _AssetsPageState extends State<AssetsPage> {
             ),
             label: Row(
               children: [
-                Text(market.code == 'TZ' ? 'Dar es Salaam' : market.name),
+                Text(
+                  selectedArea.isNotEmpty
+                      ? selectedArea
+                      : market.code == 'TZ'
+                      ? 'Tanzania'
+                      : market.name,
+                ),
                 const Icon(Icons.keyboard_arrow_down_rounded),
               ],
             ),
@@ -915,36 +1309,64 @@ class _AssetsPageState extends State<AssetsPage> {
             ),
           ),
           const SizedBox(width: 12),
-          IconButton(
-            tooltip: 'Notifications',
-            onPressed: () {},
-            icon: const Badge(
-              label: Text('3'),
-              backgroundColor: Color(0xfff31335),
-              child: Icon(Icons.notifications_none_rounded, size: 28),
+          if (token == null)
+            IconButton(
+              tooltip: 'Sign in to view notifications',
+              onPressed: ensureSignedIn,
+              color: const Color(0xff0965ff),
+              icon: const Icon(Icons.notifications_none_rounded, size: 28),
+            )
+          else
+            IconTheme(
+              data: IconThemeData(color: Color(0xff0965ff), size: 28),
+              child: HomeInboxEntry.notifications(token: token),
             ),
-            color: const Color(0xff0965ff),
-          ),
-          Padding(
-            padding: const EdgeInsets.only(left: 8, right: 18),
-            child: Row(
-              children: [
-                const CircleAvatar(
-                  radius: 22,
-                  backgroundImage: AssetImage('assets/messages/profile.png'),
+          if (displayName == null)
+            Padding(
+              padding: const EdgeInsets.only(left: 8, right: 18),
+              child: TextButton.icon(
+                onPressed: ensureSignedIn,
+                icon: const Icon(Icons.account_circle_outlined),
+                label: const Text('Sign in'),
+              ),
+            )
+          else
+            Padding(
+              padding: const EdgeInsets.only(left: 8, right: 18),
+              child: PopupMenuButton<String>(
+                tooltip: 'Account options',
+                onSelected: (value) {
+                  if (value == 'listings') openMyListings();
+                },
+                itemBuilder: (_) => const [
+                  PopupMenuItem(value: 'listings', child: Text('My listings')),
+                ],
+                child: Row(
+                  children: [
+                    const CircleAvatar(
+                      radius: 22,
+                      backgroundImage: AssetImage(
+                        'assets/messages/profile.png',
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 160),
+                      child: Text(
+                        displayName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Color(0xff0a174f),
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    const Icon(Icons.keyboard_arrow_down_rounded),
+                  ],
                 ),
-                const SizedBox(width: 8),
-                const Text(
-                  'Jemsi Pallangyo',
-                  style: TextStyle(
-                    color: Color(0xff0a174f),
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const Icon(Icons.keyboard_arrow_down_rounded),
-              ],
+              ),
             ),
-          ),
         ],
       );
     } else {
@@ -1433,41 +1855,90 @@ class _BrowseListingCard extends StatelessWidget {
 class _DesktopAssetCard extends StatelessWidget {
   const _DesktopAssetCard({
     required this.listing,
-    required this.marketName,
+    required this.favorite,
+    required this.saving,
+    required this.onSave,
+    required this.onContact,
     required this.onOpen,
   });
 
   final Listing listing;
-  final String marketName;
+  final bool favorite, saving;
+  final VoidCallback onSave, onContact;
   final VoidCallback onOpen;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final categoryLabel =
+        listing.category == 'HOME' ||
+            listing.category == 'ROOM' ||
+            listing.category == 'LAND'
+        ? browseCategories['REAL_ESTATE']!
+        : categories[listing.category] ?? 'Asset';
+    final termLabel = terms[listing.term] ?? listing.term;
     return Card(
       margin: EdgeInsets.zero,
+      elevation: 5,
+      shadowColor: const Color(0x301047a3),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: const BorderSide(color: Color(0xffdce8fa)),
+      ),
       clipBehavior: Clip.antiAlias,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           AspectRatio(
-            aspectRatio: 1.62,
-            child: listing.coverId != null
-                ? ListingCover(listing: listing)
-                : DecoratedBox(
-                    decoration: const BoxDecoration(
-                      gradient: LinearGradient(
-                        colors: [Color(0xffeaf2ff), Color(0xfff4f7fd)],
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
+            aspectRatio: 1.95,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                listing.coverId != null
+                    ? ListingCover(listing: listing)
+                    : DecoratedBox(
+                        decoration: const BoxDecoration(
+                          gradient: LinearGradient(
+                            colors: [Color(0xffeaf2ff), Color(0xfff4f7fd)],
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                          ),
+                        ),
+                        child: Icon(
+                          _icons[listing.category] ?? Icons.category_outlined,
+                          color: const Color(0xff075ce5),
+                          size: 54,
+                        ),
                       ),
-                    ),
-                    child: Icon(
-                      _icons[listing.category] ?? Icons.category_outlined,
-                      color: const Color(0xff075ce5),
-                      size: 54,
+                Positioned(
+                  top: 8,
+                  right: 8,
+                  child: CircleAvatar(
+                    radius: 18,
+                    backgroundColor: Colors.white,
+                    child: IconButton(
+                      tooltip: favorite
+                          ? 'Remove from saved assets'
+                          : 'Save asset',
+                      padding: EdgeInsets.zero,
+                      onPressed: saving ? null : onSave,
+                      icon: saving
+                          ? const SizedBox.square(
+                              dimension: 17,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : Icon(
+                              favorite
+                                  ? Icons.favorite
+                                  : Icons.favorite_border_rounded,
+                              color: const Color(0xff0965ff),
+                              size: 21,
+                            ),
                     ),
                   ),
+                ),
+              ],
+            ),
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(15, 14, 15, 15),
@@ -1476,14 +1947,14 @@ class _DesktopAssetCard extends StatelessWidget {
               children: [
                 Text(
                   listing.title,
-                  maxLines: 2,
+                  maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.titleMedium?.copyWith(
                     color: const Color(0xff102859),
                     fontWeight: FontWeight.w800,
                   ),
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 4),
                 Row(
                   children: [
                     const Icon(
@@ -1494,17 +1965,17 @@ class _DesktopAssetCard extends StatelessWidget {
                     const SizedBox(width: 4),
                     Expanded(
                       child: Text(
-                        '${listing.area} · $marketName',
+                        listing.area,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.bodyMedium?.copyWith(
-                          color: const Color(0xff526580),
+                          color: const Color(0xff3c567b),
                         ),
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 7),
                 Text(
                   listing.formattedPrice,
                   maxLines: 1,
@@ -1514,30 +1985,66 @@ class _DesktopAssetCard extends StatelessWidget {
                     fontWeight: FontWeight.w900,
                   ),
                 ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    Chip(
-                      visualDensity: VisualDensity.compact,
-                      label: Text(categories[listing.category] ?? 'Asset'),
-                      backgroundColor: const Color(0xffedf4ff),
-                      side: BorderSide.none,
+                const SizedBox(height: 4),
+                if (listing.description.isNotEmpty)
+                  Text(
+                    listing.description,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: const Color(0xff3c567b),
                     ),
-                    Chip(
-                      visualDensity: VisualDensity.compact,
-                      label: Text(terms[listing.term] ?? listing.term),
-                      backgroundColor: const Color(0xfff1f4f8),
-                      side: BorderSide.none,
+                  ),
+                const SizedBox(height: 4),
+                Row(
+                  children: [
+                    Icon(
+                      _icons[listing.category] ?? Icons.sell_outlined,
+                      size: 16,
+                      color: const Color(0xff3c567b),
+                    ),
+                    const SizedBox(width: 5),
+                    Expanded(
+                      child: Text(
+                        '$categoryLabel · $termLabel',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: const Color(0xff3c567b),
+                        ),
+                      ),
                     ),
                   ],
                 ),
                 const SizedBox(height: 4),
-                FilledButton.icon(
-                  onPressed: onOpen,
-                  icon: const Icon(Icons.visibility_outlined, size: 18),
-                  label: const Text('View details'),
+                Row(
+                  children: [
+                    Expanded(
+                      child: FilledButton.icon(
+                        onPressed: onOpen,
+                        icon: const Icon(Icons.visibility_outlined, size: 18),
+                        label: const Text('View details'),
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(0, 40),
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    IconButton(
+                      tooltip: 'Contact owner',
+                      onPressed: onContact,
+                      icon: const Icon(Icons.call_rounded),
+                      style: IconButton.styleFrom(
+                        fixedSize: const Size(44, 40),
+                        foregroundColor: const Color(0xff0965ff),
+                        side: const BorderSide(color: Color(0xffd5e4ff)),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -1549,53 +2056,36 @@ class _DesktopAssetCard extends StatelessWidget {
 }
 
 class _SampleAssetCard extends StatelessWidget {
-  const _SampleAssetCard({required this.sample});
+  const _SampleAssetCard({
+    required this.sample,
+    required this.favorite,
+    required this.onFavorite,
+    required this.onContact,
+  });
   final _AssetExample sample;
+  final bool favorite;
+  final VoidCallback onFavorite, onContact;
 
   Future<void> showDetails(BuildContext context) => showDialog<void>(
     context: context,
-    builder: (context) => AlertDialog(
-      title: Text(sample.title),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(12),
-            child: Image.asset(
-              sample.image,
-              width: double.infinity,
-              height: 170,
-              fit: BoxFit.cover,
-            ),
-          ),
-          const SizedBox(height: 14),
-          Text(sample.area),
-          const SizedBox(height: 4),
-          Text(
-            sample.price,
-            style: const TextStyle(
-              color: Color(0xff075ce5),
-              fontWeight: FontWeight.w800,
-              fontSize: 18,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(sample.details),
-        ],
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Close'),
-        ),
-      ],
+    builder: (dialogContext) => _SampleAssetDetailsDialog(
+      sample: sample,
+      onContact: () {
+        Navigator.of(dialogContext).pop();
+        onContact();
+      },
     ),
   );
 
   @override
   Widget build(BuildContext context) => Card(
     margin: EdgeInsets.zero,
+    elevation: 5,
+    shadowColor: const Color(0x301047a3),
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(18),
+      side: const BorderSide(color: Color(0xffdce8fa)),
+    ),
     clipBehavior: Clip.antiAlias,
     child: InkWell(
       onTap: () => showDetails(context),
@@ -1603,31 +2093,33 @@ class _SampleAssetCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           AspectRatio(
-            aspectRatio: 1.62,
+            aspectRatio: 1.95,
             child: Stack(
               fit: StackFit.expand,
               children: [
-                Image.asset(sample.image, fit: BoxFit.cover),
+                Image.asset(
+                  sample.image,
+                  fit: BoxFit.cover,
+                  filterQuality: FilterQuality.high,
+                ),
                 Positioned(
-                  left: 10,
-                  top: 10,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(30),
-                    ),
-                    child: const Padding(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 5,
-                      ),
-                      child: Text(
-                        'Sample',
-                        style: TextStyle(
-                          color: Color(0xff075ce5),
-                          fontSize: 12,
-                          fontWeight: FontWeight.w800,
-                        ),
+                  top: 8,
+                  right: 8,
+                  child: CircleAvatar(
+                    radius: 18,
+                    backgroundColor: Colors.white,
+                    child: IconButton(
+                      tooltip: favorite
+                          ? 'Remove from favorites'
+                          : 'Save asset example',
+                      padding: EdgeInsets.zero,
+                      onPressed: onFavorite,
+                      icon: Icon(
+                        favorite
+                            ? Icons.favorite
+                            : Icons.favorite_border_rounded,
+                        color: const Color(0xff0965ff),
+                        size: 21,
                       ),
                     ),
                   ),
@@ -1642,11 +2134,11 @@ class _SampleAssetCard extends StatelessWidget {
               children: [
                 Text(
                   sample.title,
-                  maxLines: 2,
+                  maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     color: Color(0xff102859),
-                    fontSize: 16,
+                    fontSize: 17,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
@@ -1665,8 +2157,8 @@ class _SampleAssetCard extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                          color: Color(0xff526580),
-                          fontSize: 13,
+                          color: Color(0xff3c567b),
+                          fontSize: 14,
                         ),
                       ),
                     ),
@@ -1677,7 +2169,7 @@ class _SampleAssetCard extends StatelessWidget {
                   sample.price,
                   style: const TextStyle(
                     color: Color(0xff075ce5),
-                    fontSize: 18,
+                    fontSize: 20,
                     fontWeight: FontWeight.w900,
                   ),
                 ),
@@ -1687,21 +2179,426 @@ class _SampleAssetCard extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    color: Color(0xff526580),
-                    fontSize: 13,
+                    color: Color(0xff3c567b),
+                    fontSize: 14,
                   ),
                 ),
-                const SizedBox(height: 12),
-                OutlinedButton.icon(
-                  onPressed: () => showDetails(context),
-                  icon: const Icon(Icons.visibility_outlined, size: 17),
-                  label: const Text('Preview example'),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: FilledButton.icon(
+                        onPressed: () => showDetails(context),
+                        icon: const Icon(Icons.visibility_outlined, size: 17),
+                        label: const Text('View Details'),
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(0, 40),
+                          backgroundColor: const Color(0xff0965ff),
+                          textStyle: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                          ),
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    IconButton(
+                      tooltip: 'Contact owner',
+                      onPressed: onContact,
+                      icon: const Icon(Icons.call_rounded),
+                      style: IconButton.styleFrom(
+                        fixedSize: const Size(44, 40),
+                        foregroundColor: const Color(0xff0965ff),
+                        side: const BorderSide(color: Color(0xffd5e4ff)),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
           ),
         ],
       ),
+    ),
+  );
+}
+
+class _SampleAssetDetailsDialog extends StatelessWidget {
+  const _SampleAssetDetailsDialog({
+    required this.sample,
+    required this.onContact,
+  });
+
+  final _AssetExample sample;
+  final VoidCallback onContact;
+
+  void openPhoto(BuildContext context) => showDialog<void>(
+    context: context,
+    builder: (context) => Dialog.fullscreen(
+      child: Scaffold(
+        backgroundColor: const Color(0xff07152f),
+        appBar: AppBar(
+          backgroundColor: const Color(0xff07152f),
+          foregroundColor: Colors.white,
+          leading: const CloseButton(),
+          title: Text(
+            sample.title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+        body: SafeArea(
+          child: SizedBox.expand(
+            child: InteractiveViewer(
+              minScale: 0.8,
+              maxScale: 4,
+              child: Image.asset(
+                sample.image,
+                fit: BoxFit.contain,
+                filterQuality: FilterQuality.high,
+                semanticLabel: sample.title,
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) => Dialog(
+    insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+    clipBehavior: Clip.antiAlias,
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 1020, maxHeight: 820),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final wide = constraints.maxWidth >= 720;
+          final photo = _DepthPhotoFrame(
+            child: AspectRatio(
+              aspectRatio: wide ? 1.48 : 1.72,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  Image.asset(
+                    sample.image,
+                    fit: BoxFit.cover,
+                    filterQuality: FilterQuality.high,
+                    semanticLabel: sample.title,
+                  ),
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [
+                              Colors.white.withValues(alpha: 0.18),
+                              Colors.transparent,
+                              const Color(0xff061a44).withValues(alpha: 0.12),
+                            ],
+                            stops: const [0, 0.36, 1],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    right: 12,
+                    bottom: 12,
+                    child: IconButton.filled(
+                      tooltip: 'Expand photo',
+                      onPressed: () => openPhoto(context),
+                      style: IconButton.styleFrom(
+                        backgroundColor: Colors.white,
+                        foregroundColor: const Color(0xff075ce5),
+                      ),
+                      icon: const Icon(Icons.fullscreen_rounded),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+          final info = Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: const Color(0xffeaf2ff),
+                  borderRadius: BorderRadius.circular(30),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 7,
+                  ),
+                  child: Text(
+                    categories[sample.category] ?? 'Asset',
+                    style: const TextStyle(
+                      color: Color(0xff075ce5),
+                      fontWeight: FontWeight.w800,
+                      fontSize: 13,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Text(
+                sample.title,
+                style: const TextStyle(
+                  color: Color(0xff0a174f),
+                  fontSize: 26,
+                  height: 1.15,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(
+                    Icons.location_on_rounded,
+                    color: Color(0xff0965ff),
+                    size: 20,
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      sample.area,
+                      style: const TextStyle(
+                        color: Color(0xff385477),
+                        fontSize: 15,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 18),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: const Color(0xffeef4ff),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: const Color(0xffd8e6ff)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'PRICE',
+                      style: TextStyle(
+                        color: Color(0xff526b8d),
+                        fontSize: 11,
+                        letterSpacing: 1.1,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      sample.price,
+                      style: const TextStyle(
+                        color: Color(0xff075ce5),
+                        fontWeight: FontWeight.w900,
+                        fontSize: 25,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 18),
+              const Text(
+                'Key details',
+                style: TextStyle(
+                  color: Color(0xff0a174f),
+                  fontSize: 17,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 9,
+                runSpacing: 9,
+                children: [
+                  _SampleDetailChip(
+                    icon: sample.specIcon,
+                    label: sample.details,
+                  ),
+                  if (sample.extraIcon != null && sample.extraDetails != null)
+                    _SampleDetailChip(
+                      icon: sample.extraIcon!,
+                      label: sample.extraDetails!,
+                    ),
+                ],
+              ),
+              const SizedBox(height: 18),
+              const Text(
+                'About this asset',
+                style: TextStyle(
+                  color: Color(0xff0a174f),
+                  fontSize: 17,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 7),
+              Text(
+                sample.description,
+                style: const TextStyle(
+                  color: Color(0xff385477),
+                  fontSize: 14,
+                  height: 1.5,
+                ),
+              ),
+              const SizedBox(height: 18),
+              const Divider(height: 26),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 48),
+                        foregroundColor: const Color(0xff174276),
+                        side: const BorderSide(color: Color(0xffcfddf2)),
+                      ),
+                      child: const Text('Close'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    flex: 2,
+                    child: FilledButton.icon(
+                      onPressed: onContact,
+                      icon: const Icon(Icons.chat_bubble_outline_rounded),
+                      label: const Text('Contact owner'),
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(0, 48),
+                        backgroundColor: const Color(0xff0965ff),
+                        textStyle: const TextStyle(fontWeight: FontWeight.w800),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          );
+          return SingleChildScrollView(
+            padding: const EdgeInsets.all(22),
+            child: wide
+                ? Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(flex: 5, child: photo),
+                      const SizedBox(width: 24),
+                      Expanded(
+                        flex: 6,
+                        child: SizedBox(height: 570, child: info),
+                      ),
+                    ],
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [photo, const SizedBox(height: 22), info],
+                  ),
+          );
+        },
+      ),
+    ),
+  );
+}
+
+class _DepthPhotoFrame extends StatefulWidget {
+  const _DepthPhotoFrame({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_DepthPhotoFrame> createState() => _DepthPhotoFrameState();
+}
+
+class _DepthPhotoFrameState extends State<_DepthPhotoFrame> {
+  bool hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final transform = Matrix4.identity()
+      ..setEntry(3, 2, 0.0015)
+      ..rotateX(hovered ? 0.018 : 0)
+      ..rotateY(hovered ? -0.035 : 0);
+    return MouseRegion(
+      onEnter: (_) => setState(() => hovered = true),
+      onExit: (_) => setState(() => hovered = false),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 260),
+        curve: Curves.easeOutCubic,
+        transform: transform,
+        transformAlignment: Alignment.center,
+        padding: const EdgeInsets.all(5),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(23),
+          gradient: const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Colors.white, Color(0xffb8d3ff), Color(0xfff8fbff)],
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(
+                0xff075ce5,
+              ).withValues(alpha: hovered ? 0.24 : 0.15),
+              blurRadius: hovered ? 34 : 24,
+              spreadRadius: hovered ? 3 : 1,
+              offset: Offset(0, hovered ? 18 : 12),
+            ),
+            const BoxShadow(
+              color: Color(0x26071a44),
+              blurRadius: 12,
+              offset: Offset(0, 5),
+            ),
+          ],
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(18),
+          child: widget.child,
+        ),
+      ),
+    );
+  }
+}
+
+class _SampleDetailChip extends StatelessWidget {
+  const _SampleDetailChip({required this.icon, required this.label});
+
+  final IconData icon;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+    decoration: BoxDecoration(
+      color: const Color(0xfff5f8fd),
+      borderRadius: BorderRadius.circular(12),
+      border: Border.all(color: const Color(0xffdce6f4)),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, color: const Color(0xff075ce5), size: 19),
+        const SizedBox(width: 7),
+        Text(
+          label,
+          style: const TextStyle(
+            color: Color(0xff17365f),
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ],
     ),
   );
 }
@@ -1843,22 +2740,50 @@ class _DetailState extends State<_Detail> {
         ),
       ],
     );
-    final price = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          item.formattedPrice,
-          style: theme.textTheme.headlineSmall?.copyWith(color: colors.primary),
-        ),
-        Text(terms[item.term] ?? item.term, style: theme.textTheme.bodyMedium),
-      ],
+    final price = Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: const Color(0xffeef4ff),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xffd8e6ff)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'PRICE',
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: const Color(0xff526b8d),
+              letterSpacing: 1.1,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            item.formattedPrice,
+            style: theme.textTheme.headlineSmall?.copyWith(
+              color: const Color(0xff075ce5),
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            terms[item.term] ?? item.term,
+            style: theme.textTheme.bodyMedium,
+          ),
+        ],
+      ),
     );
     final memberId = signedIn?.memberId ?? widget.memberId;
     final guest = signedIn == null && widget.token == null;
     final seller = <Widget>[
       ListTile(
         contentPadding: EdgeInsets.zero,
-        leading: const CircleAvatar(child: Icon(Icons.person_outline)),
+        leading: CircleAvatar(
+          backgroundColor: const Color(0xffeaf2ff),
+          foregroundColor: colors.primary,
+          child: const Icon(Icons.person_outline),
+        ),
         title: const Text('Listed by'),
         subtitle: Text(item.owner, style: theme.textTheme.titleMedium),
       ),
@@ -1875,11 +2800,20 @@ class _DetailState extends State<_Detail> {
     ];
     final description = <Widget>[
       if (item.description.trim().isNotEmpty) ...[
-        Text('Description', style: theme.textTheme.titleLarge),
+        Text(
+          'About this asset',
+          style: theme.textTheme.titleLarge?.copyWith(
+            color: const Color(0xff0a174f),
+            fontWeight: FontWeight.w800,
+          ),
+        ),
         const SizedBox(height: 8),
         Text(
           item.description,
-          style: theme.textTheme.bodyLarge?.copyWith(height: 1.5),
+          style: theme.textTheme.bodyLarge?.copyWith(
+            color: const Color(0xff385477),
+            height: 1.6,
+          ),
         ),
       ],
     ];
@@ -1900,7 +2834,7 @@ class _DetailState extends State<_Detail> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         photo ?? heading,
-                        const SizedBox(height: 24),
+                        const SizedBox(height: 22),
                         ...description,
                       ],
                     ),
@@ -1910,17 +2844,21 @@ class _DetailState extends State<_Detail> {
                     flex: 2,
                     child: Card(
                       margin: EdgeInsets.zero,
+                      elevation: 2,
+                      shadowColor: const Color(0x1c174b91),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(20),
+                        side: const BorderSide(color: Color(0xffe0eaf8)),
+                      ),
                       child: Padding(
                         padding: const EdgeInsets.all(24),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            if (photo != null) ...[
-                              heading,
-                              const SizedBox(height: 24),
-                            ],
+                            heading,
+                            const SizedBox(height: 22),
                             price,
-                            const Divider(height: 32),
+                            const Divider(height: 34),
                             ...seller,
                           ],
                         ),
@@ -1930,13 +2868,13 @@ class _DetailState extends State<_Detail> {
                 ],
               )
             else ...[
+              if (photo != null) ...[photo, const SizedBox(height: 20)],
               heading,
-              const SizedBox(height: 16),
+              const SizedBox(height: 18),
               price,
-              if (photo != null) ...[const SizedBox(height: 20), photo],
               const SizedBox(height: 24),
               ...description,
-              const Divider(height: 32),
+              const Divider(height: 36),
               ...seller,
             ],
           ],
@@ -1951,38 +2889,43 @@ class _ListingPhoto extends StatelessWidget {
   final Listing item;
 
   @override
-  Widget build(BuildContext context) => AspectRatio(
-    aspectRatio: 1.65,
-    child: Stack(
-      fit: StackFit.expand,
-      children: [
-        ListingCover(listing: item),
-        Positioned(
-          bottom: 12,
-          right: 12,
-          child: IconButton.filled(
-            tooltip: 'Expand photo',
-            icon: const Icon(Icons.fullscreen),
-            style: IconButton.styleFrom(
-              backgroundColor: Colors.white,
-              foregroundColor: Theme.of(context).colorScheme.primary,
-            ),
-            onPressed: () => showDialog<void>(
-              context: context,
-              builder: (context) => Dialog.fullscreen(
-                child: Scaffold(
-                  appBar: AppBar(
-                    leading: const CloseButton(),
-                    title: Text(
-                      item.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+  Widget build(BuildContext context) => _DepthPhotoFrame(
+    child: AspectRatio(
+      aspectRatio: 1.65,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          ListingCover(listing: item),
+          Positioned(
+            bottom: 12,
+            right: 12,
+            child: IconButton.filled(
+              tooltip: 'Expand photo',
+              icon: const Icon(Icons.fullscreen),
+              style: IconButton.styleFrom(
+                backgroundColor: Colors.white,
+                foregroundColor: Theme.of(context).colorScheme.primary,
+              ),
+              onPressed: () => showDialog<void>(
+                context: context,
+                builder: (context) => Dialog.fullscreen(
+                  child: Scaffold(
+                    appBar: AppBar(
+                      leading: const CloseButton(),
+                      title: Text(
+                        item.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
-                  ),
-                  body: SafeArea(
-                    child: SizedBox.expand(
-                      child: InteractiveViewer(
-                        child: ListingCover(listing: item, fit: BoxFit.contain),
+                    body: SafeArea(
+                      child: SizedBox.expand(
+                        child: InteractiveViewer(
+                          child: ListingCover(
+                            listing: item,
+                            fit: BoxFit.contain,
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -1990,8 +2933,8 @@ class _ListingPhoto extends StatelessWidget {
               ),
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     ),
   );
 }

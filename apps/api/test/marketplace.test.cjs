@@ -51,6 +51,41 @@ test('listing ownership, retry, publication and withdrawal over HTTP', async t =
   assert.deepEqual((await request(search)).items, []);
 });
 
+test('expanded asset categories are accepted and browsable', async t => {
+  const token = await member();
+  await request('/me', { method: 'PUT', token, body: { displayName: 'Category test member' } });
+  const categories = ['ELECTRONICS', 'FURNITURE', 'EQUIPMENT', 'OTHER'];
+  const listings = [];
+  t.after(() => Promise.all(listings.map(({ path }) =>
+    request(path, { method: 'DELETE', token, expected: 204 }))));
+
+  for (const category of categories) {
+    const key = randomUUID();
+    const path = `/me/assets/${key}`;
+    const title = `${category} test listing ${key}`;
+    listings.push({ path });
+    const saved = await request(path, {
+      method: 'PUT', token,
+      body: {
+        market: 'TZ', area: 'Category test', category, terms: 'SALE',
+        status: 'PUBLISHED', title, description: 'Category API test.', price: '10',
+      },
+    });
+    assert.equal(saved.category, category);
+    assert.deepEqual((await request(`/assets?market=TZ&category=${category}&q=${key}`))
+      .items.map(row => row.id), [saved.id]);
+  }
+
+  const invalidPath = `/me/assets/${randomUUID()}`;
+  await request(invalidPath, {
+    method: 'PUT', token, expected: 400,
+    body: {
+      market: 'TZ', area: 'Category test', category: 'REAL_ESTATE', terms: 'SALE',
+      status: 'DRAFT', title: 'Invalid stored alias', description: 'Must not store alias.', price: '10',
+    },
+  });
+});
+
 test('nearby results use geodesic distance, visibility and stable cursor ties', async t => {
   const token = await member();
   await request('/me', { method: 'PUT', token, body: { displayName: 'Nearby test member' } });
@@ -88,10 +123,13 @@ test('nearby results use geodesic distance, visibility and stable cursor ties', 
   assert.ok(page2.items[1].distanceMeters > 1000 && page2.items[1].distanceMeters < 1200);
   assert.deepEqual((await request(search.replace('market=TZ', 'market=KE'))).items, []);
   assert.deepEqual((await request(search + '&category=CAR')).items, []);
+  assert.equal((await request(search + '&category=REAL_ESTATE')).items.length, 3);
+  assert.equal((await request(search + '&category=REAL_ESTATE&area=test%25')).items.length, 0);
   assert.deepEqual((await request(search + '&terms=SALE')).items, []);
   assert.equal((await request(search + '&area=test_zone')).items.length, 3);
   assert.deepEqual((await request(search + '&area=test%25')).items, []);
   assert.equal((await request('/assets?market=TZ&area=Test_zone&q=' + tag)).items.length, 5);
+  assert.equal((await request('/assets?market=TZ&area=Test%25')).items.length, 0);
 
   assert.equal((await first.save({ title: 'Updated ' + tag })).latitude, -6.8);
   assert.equal((await first.save({ clearLocation: true })).latitude, null);

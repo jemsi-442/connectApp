@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { Prisma } from '@prisma/client';
 import { Database } from '../database';
 import { filters, listingInput, nearbyInput } from './inputs';
-import { page, paging } from '../input';
+import { escapeLike, page, paging } from '../input';
 
 import { nearbyListings } from './nearby';
 
@@ -29,8 +29,9 @@ export class Listings {
   async browse({ marketCode, category, terms, area, term }: ReturnType<typeof filters>, { limit, before }: Page) {
     const rows = await this.db.assetListing.findMany({
       where: {
-        ...published, marketCode, category, terms, id: { lt: before },
-        area: area === undefined ? undefined : { equals: area, mode: 'insensitive' },
+        ...published, marketCode, terms, id: { lt: before },
+        category: category === undefined ? undefined : { in: category },
+        area: area === undefined ? undefined : { contains: escapeLike(area), mode: 'insensitive' },
         OR: term === undefined ? undefined : [
           { title: { contains: term, mode: 'insensitive' } },
           { description: { contains: term, mode: 'insensitive' } },

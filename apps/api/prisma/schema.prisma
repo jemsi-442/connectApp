@@ -56,6 +56,10 @@ enum AssetCategory {
   ROOM
   LAND
   CAR
+  ELECTRONICS
+  FURNITURE
+  EQUIPMENT
+  OTHER
 }
 
 enum AssetTerms {

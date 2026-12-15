@@ -94,7 +94,7 @@ void main() {
   );
 
   testWidgets(
-    'a desktop category opens the selected market with the matching filter',
+    'a desktop category opens Assets directly with the matching filters',
     (tester) async {
       tester.view.physicalSize = const Size(1280, 800);
       tester.view.devicePixelRatio = 1;
@@ -109,29 +109,13 @@ void main() {
           await tester.pumpAndSettle();
           await tester.tap(find.text('Rooms'));
           await tester.pumpAndSettle();
-          final marketSearch = find.widgetWithText(TextField, 'Search markets');
-          await tester.enterText(marketSearch, 'missing');
-          await tester.pumpAndSettle();
-          expect(find.text('No markets match your search.'), findsOneWidget);
-          await tester.tap(find.byTooltip('Clear search'));
-          await tester.pumpAndSettle();
-          expect(find.text('Kenya'), findsOneWidget);
-          await tester.enterText(marketSearch, ' tz ');
-          await tester.pumpAndSettle();
-          expect(find.text('Kenya'), findsNothing);
-          await tester.tap(find.text('Tanzania'));
-          await tester.pumpAndSettle();
-          expect(filters, {'market': 'TZ', 'category': 'ROOM'});
-          expect(
-            tester
-                .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Rooms'))
-                .selected,
-            isTrue,
-          );
-          expect(
-            tester.getCenter(find.text('Filters')).dx,
-            lessThan(tester.getCenter(find.text('Listings')).dx),
-          );
+          expect(find.text('Featured Assets'), findsOneWidget);
+          expect(find.text('Real Estate'), findsOneWidget);
+          expect(filters, {
+            'market': 'TZ',
+            'category': 'ROOM',
+            'area': 'Dar es Salaam',
+          });
           await tester.tap(find.text('Clear filters'));
           await tester.pumpAndSettle();
           expect(filters, {'market': 'TZ'});
@@ -151,42 +135,40 @@ void main() {
     },
   );
 
-  testWidgets(
-    'welcome search carries the typed query into the selected market',
-    (tester) async {
-      tester.view.physicalSize = const Size(900, 700);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-      final searches = <Map<String, String>>[];
-      await http.runWithClient(
-        () async {
-          await tester.pumpWidget(const ConnectApp());
-          await tester.pumpAndSettle();
-          await tester.enterText(find.byType(TextField), '  studio  ');
-          await tester.testTextInput.receiveAction(TextInputAction.search);
-          await tester.pumpAndSettle();
-          await tester.tap(find.text('Tanzania'));
-          await tester.pumpAndSettle();
-          expect(searches, [
-            {'market': 'TZ', 'q': 'studio'},
-          ]);
-          expect(find.text('studio'), findsOneWidget);
-          expect(tester.takeException(), isNull);
-        },
-        () => MockClient((request) async {
-          if (request.url.path.endsWith('/markets')) {
-            return http.Response(
-              '[{"countryCode":"TZ","name":"Tanzania","currency":"TZS"}]',
-              200,
-            );
-          }
-          searches.add(request.url.queryParameters);
-          return http.Response('{"items":[],"nextCursor":null}', 200);
-        }),
-      );
-    },
-  );
+  testWidgets('welcome search opens Assets directly with the typed query', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(900, 700);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final searches = <Map<String, String>>[];
+    await http.runWithClient(
+      () async {
+        await tester.pumpWidget(const ConnectApp());
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(TextField), '  studio  ');
+        await tester.testTextInput.receiveAction(TextInputAction.search);
+        await tester.pumpAndSettle();
+        expect(find.text('Featured Assets'), findsOneWidget);
+        expect(searches, [
+          {'market': 'TZ', 'q': 'studio', 'area': 'Dar es Salaam'},
+        ]);
+        expect(find.text('studio'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+      () => MockClient((request) async {
+        if (request.url.path.endsWith('/markets')) {
+          return http.Response(
+            '[{"countryCode":"TZ","name":"Tanzania","currency":"TZS"}]',
+            200,
+          );
+        }
+        searches.add(request.url.queryParameters);
+        return http.Response('{"items":[],"nextCursor":null}', 200);
+      }),
+    );
+  });
 
   testWidgets(
     'welcome adapts to a phone and sign-in keeps input when resized',
@@ -582,7 +564,8 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.text('Browse listings'));
         await tester.pumpAndSettle();
-        expect(find.text('Choose a market'), findsOneWidget);
+        expect(find.text('Featured Assets'), findsOneWidget);
+        expect(tester.takeException(), isNull);
       }, () => MockClient((request) async => http.Response('[]', 200)));
     },
   );
