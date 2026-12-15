@@ -8,6 +8,8 @@ import 'package:http/testing.dart';
 import 'package:jaytrix_connect/service_requests_page.dart';
 import 'package:jaytrix_connect/main.dart' show HomePage;
 
+import 'text_field_finders.dart';
+
 void main() {
   testWidgets(
     'notification paging and read retries preserve the selected service message',
@@ -185,7 +187,7 @@ void main() {
           lessThan(tester.getCenter(outgoing).dx),
         );
         await tester.enterText(
-          find.widgetWithText(TextField, 'Message'),
+          textFieldWithHint('Type a message...'),
           'Thanks.',
         );
         await tester.pump();

@@ -7,13 +7,15 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:jaytrix_connect/service_requests_page.dart';
 
+import 'text_field_finders.dart';
+
 void main() {
   testWidgets(
     'reply drafts belong to one session and conversation and survive a late send response',
     (tester) async {
       final delivery = Completer<http.Response>();
       final sent = <String>[];
-      final field = find.widgetWithText(TextField, 'Message');
+      final field = textFieldWithHint('Type a message...');
       String draft() => tester.widget<TextField>(field).controller!.text;
       Future<void> open(String label) async {
         await tester.tap(find.text(label));
@@ -139,7 +141,7 @@ void main() {
           );
           await tester.tap(find.text('Open chat'));
           await tester.pumpAndSettle();
-          final field = find.widgetWithText(TextField, 'Message');
+          final field = textFieldWithHint('Type a message...');
           await tester.enterText(field, 'My draft');
           await tick();
           expect(find.text('Preparing the order.'), findsOneWidget);
@@ -238,7 +240,7 @@ void main() {
           await tap(find.text('Try again'));
           expect(find.text('First contact'), findsOneWidget);
           await tester.enterText(
-            find.widgetWithText(TextField, 'Message'),
+            textFieldWithHint('Type a message...'),
             'Understood',
           );
           await tester.pumpAndSettle();
@@ -253,7 +255,7 @@ void main() {
           await tap(find.text('Messages'));
           expect(
             tester
-                .widget<TextField>(find.widgetWithText(TextField, 'Message'))
+                .widget<TextField>(textFieldWithHint('Type a message...'))
                 .controller!
                 .text,
             'Understood',
@@ -267,7 +269,7 @@ void main() {
           expect(find.text('First contact'), findsOneWidget);
           expect(
             tester
-                .widget<TextField>(find.widgetWithText(TextField, 'Message'))
+                .widget<TextField>(textFieldWithHint('Type a message...'))
                 .controller!
                 .text,
             isEmpty,
@@ -349,7 +351,7 @@ void main() {
           await tester.pumpAndSettle();
           await tester.tap(find.text('Customer Jules'));
           await tester.pumpAndSettle();
-          final field = find.widgetWithText(TextField, 'Message');
+          final field = textFieldWithHint('Type a message...');
           await tester.enterText(field, 'I can visit on Friday.');
           await tester.tap(find.text('View request'));
           await tester.pumpAndSettle();

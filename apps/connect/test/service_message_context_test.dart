@@ -6,6 +6,8 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:jaytrix_connect/service_requests_page.dart';
 
+import 'text_field_finders.dart';
+
 void main() {
   testWidgets(
     'open a specific match and page both ways without changing read state',
@@ -43,7 +45,7 @@ void main() {
           );
           await tester.pumpAndSettle();
           await tester.enterText(
-            find.widgetWithText(TextField, 'Search conversations'),
+            textFieldWithHint('Search conversations...'),
             'tap',
           );
           await tester.pump(const Duration(milliseconds: 400));

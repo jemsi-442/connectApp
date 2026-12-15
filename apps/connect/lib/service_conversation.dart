@@ -437,17 +437,6 @@ class _ConversationPageState extends State<_ConversationPage> {
                     ),
                   ),
                 ),
-            if (!widget.embedded && ready && widget.linkedOrderId != null)
-              _ViewOrderButton(
-                token: widget.token,
-                orderId: widget.linkedOrderId!,
-                role: role,
-              ),
-            if (!widget.embedded && ready && widget.linkedRequestId != null)
-              _ViewRequestButton(
-                token: widget.token,
-                requestId: widget.linkedRequestId!,
-              ),
           ],
         ),
         const Divider(height: 1),

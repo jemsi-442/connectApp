@@ -234,7 +234,11 @@ void main() {
             expect(find.text('Messages'), findsOneWidget);
             expect(find.text('Is it available?'), findsOneWidget);
             expect(find.text('With Owner'), findsOneWidget);
-            final reply = find.widgetWithText(TextField, 'Message');
+            final reply = find.byWidgetPredicate(
+              (widget) =>
+                  widget is TextField &&
+                  widget.decoration?.hintText == 'Type a message...',
+            );
             await tester.enterText(reply, 'Can I visit tomorrow?');
             await tester.tap(find.text('View listing'));
             await tester.pumpAndSettle();

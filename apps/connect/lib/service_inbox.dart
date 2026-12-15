@@ -609,6 +609,19 @@ class _ConversationInboxPageState extends State<ConversationInboxPage> {
                   child: Text('$count', style: theme.textTheme.labelSmall),
                 ),
               ],
+              IconButton(
+                tooltip: folder == 'archive'
+                    ? 'Restore conversation'
+                    : 'Archive conversation',
+                icon: Icon(
+                  folder == 'archive'
+                      ? Icons.unarchive_outlined
+                      : Icons.archive_outlined,
+                ),
+                onPressed: loading || updatingMessage != null
+                    ? null
+                    : () => setArchived(thread),
+              ),
             ],
           ),
         ),
@@ -825,7 +838,6 @@ class _ConversationInboxPageState extends State<ConversationInboxPage> {
 
   Widget sampleConversationPane() {
     final theme = Theme.of(context);
-    final colors = theme.colorScheme;
     final selected = _referenceConversations.firstWhere(
       (row) => row.name == selectedReferenceName,
       orElse: () => _referenceConversations.first,
@@ -1216,33 +1228,32 @@ class _ConversationInboxPageState extends State<ConversationInboxPage> {
             ),
           ),
         searchBox,
-        if (!marketplace)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  for (final entry in _folders.entries)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 6),
-                      child: ChoiceChip(
-                        label: Text(entry.value.$1),
-                        showCheckmark: false,
-                        selectedColor: theme.colorScheme.primary,
-                        labelStyle: TextStyle(
-                          color: folder == entry.key
-                              ? theme.colorScheme.onPrimary
-                              : theme.colorScheme.onSurface,
-                        ),
-                        selected: folder == entry.key,
-                        onSelected: (_) => changeFilters(newFolder: entry.key),
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (final entry in _folders.entries)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: ChoiceChip(
+                      label: Text(entry.value.$1),
+                      showCheckmark: false,
+                      selectedColor: theme.colorScheme.primary,
+                      labelStyle: TextStyle(
+                        color: folder == entry.key
+                            ? theme.colorScheme.onPrimary
+                            : theme.colorScheme.onSurface,
                       ),
+                      selected: folder == entry.key,
+                      onSelected: (_) => changeFilters(newFolder: entry.key),
                     ),
-                ],
-              ),
+                  ),
+              ],
             ),
           ),
+        ),
         Expanded(
           child: Stack(
             fit: StackFit.expand,
@@ -1251,7 +1262,7 @@ class _ConversationInboxPageState extends State<ConversationInboxPage> {
                 controller: scroll,
                 padding: EdgeInsets.zero,
                 children: [
-                  if (updateFailed && !marketplace)
+                  if (updateFailed)
                     const Text('Could not refresh conversations. Retrying…'),
                   if (marketplace &&
                       threads.isEmpty &&

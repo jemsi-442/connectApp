@@ -7,6 +7,8 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:jaytrix_connect/service_requests_page.dart';
 
+import 'text_field_finders.dart';
+
 void main() {
   testWidgets(
     'inbox retries at the top and offers updates without moving older conversations',
@@ -303,7 +305,12 @@ void main() {
           await tester.pump(const Duration(milliseconds: 400));
           await choose('Listings');
           await tester.pumpAndSettle();
-          expect(find.text('Balcony room'), findsOneWidget);
+          expect(requests.last, {
+            'kind': 'ASSET',
+            'folder': 'unread',
+            'q': 'Friday',
+          });
+          expect(find.text('Sam'), findsOneWidget);
           await tester.tap(find.text('More conversations'));
           await tester.pump();
           expect(requests.last, {
@@ -316,30 +323,8 @@ void main() {
           olderListings.complete(page(name: 'Older room'));
           await tester.pumpAndSettle();
           expect(find.text('Older room'), findsNothing);
-          expect(find.text('Balcony room'), findsNothing);
+          expect(find.text('Sam'), findsNothing);
           expect(find.text('More conversations'), findsNothing);
-          tester.view.devicePixelRatio = 1;
-          tester.view.physicalSize = const Size(1200, 800);
-          addTearDown(tester.view.resetPhysicalSize);
-          addTearDown(tester.view.resetDevicePixelRatio);
-          await tester.pumpAndSettle();
-          expect(
-            tester
-                .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Unread'))
-                .selected,
-            isTrue,
-          );
-          expect(
-            find.descendant(
-              of: find.byTooltip('Conversation type'),
-              matching: find.text('Food orders'),
-            ),
-            findsOneWidget,
-          );
-          expect(
-            tester.widget<TextField>(find.byType(TextField)).controller!.text,
-            'Friday',
-          );
           for (final (label, kind) in [
             ('Food orders', 'FOOD'),
             ('Services', 'SERVICE'),
@@ -352,10 +337,28 @@ void main() {
               'q': 'Friday',
             });
           }
-          await tester.tap(find.widgetWithText(TextButton, 'Clear search'));
+          tester.view.devicePixelRatio = 1;
+          tester.view.physicalSize = const Size(1200, 800);
+          addTearDown(tester.view.resetPhysicalSize);
+          addTearDown(tester.view.resetDevicePixelRatio);
+          await tester.pumpAndSettle();
+          expect(
+            tester
+                .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Unread'))
+                .selected,
+            isTrue,
+          );
+          expect(
+            tester
+                .widget<TextField>(textFieldWithHint('Search conversations...'))
+                .controller!
+                .text,
+            'Friday',
+          );
+          await tester.tap(find.byTooltip('Clear search'));
           await tester.pumpAndSettle();
           expect(requests.last, {'kind': 'MARKETPLACE', 'folder': 'unread'});
-          await tester.tap(find.text('Back to inbox'));
+          await tester.tap(find.text('All conversations'));
           await tester.pumpAndSettle();
           expect(requests.last, {'kind': 'MARKETPLACE', 'folder': 'all'});
         },
@@ -398,19 +401,20 @@ void main() {
           await tester.pumpAndSettle();
           await tester.tap(find.text('Unread'));
           await tester.pumpAndSettle();
-          final search = find.widgetWithText(TextField, 'Search conversations');
+          final search = textFieldWithHint('Search conversations...');
           await tester.enterText(search, 'Friday');
           await tester.pump(const Duration(milliseconds: 400));
           await tester.pumpAndSettle();
-          for (final title in [
-            'Lake Cafe · Order #4',
-            'Garden room',
-            'Tap repair · Request #7',
+          for (final (member, title) in [
+            ('Food customer', 'Lake Cafe · Order #4'),
+            ('Asset customer', 'Garden room'),
+            ('Service customer', 'Tap repair · Request #7'),
           ]) {
-            await tester.ensureVisible(find.text(title));
-            await tester.tap(find.text(title));
+            await tester.ensureVisible(find.text(member));
+            await tester.tap(find.text(member));
             await tester.pumpAndSettle();
             expect(find.text('Matching messages'), findsOneWidget);
+            expect(find.text(title), findsOneWidget);
             expect(find.text('Friday works'), findsOneWidget);
             if (title.contains('Order')) {
               expect(find.byTooltip('View order'), findsOneWidget);
@@ -418,8 +422,8 @@ void main() {
             await tester.pageBack();
             await tester.pumpAndSettle();
             final tile = find.ancestor(
-              of: find.text(title),
-              matching: find.byType(ListTile),
+              of: find.text(member),
+              matching: find.byType(InkWell),
             );
             final archive = find.descendant(
               of: tile,
@@ -456,7 +460,13 @@ void main() {
                   for (final row in rows)
                     {
                       ...row,
-                      'member': {'displayName': 'Pat'},
+                      'member': {
+                        'displayName': switch (row['kind']) {
+                          'FOOD' => 'Food customer',
+                          'ASSET' => 'Asset customer',
+                          _ => 'Service customer',
+                        },
+                      },
                       'unreadCount': 1,
                       if (q.containsKey('q')) 'matchedMessageId': 10,
                       'latestMessage': {
@@ -884,7 +894,7 @@ void main() {
             ),
           );
           await tester.pumpAndSettle();
-          final field = find.widgetWithText(TextField, 'Search conversations');
+          final field = textFieldWithHint('Search conversations...');
           await tester.enterText(field, 'old');
           await tester.pump(const Duration(milliseconds: 400));
           await tester.enterText(field, '  tap & seal  ');
