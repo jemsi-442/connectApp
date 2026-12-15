@@ -1,0 +1,14 @@
+stateDiagram-v2
+  [*] --> OFFERED
+  OFFERED --> ACCEPTED: rider accepts
+  OFFERED --> REJECTED: rider declines
+  OFFERED --> EXPIRED: deadline passes
+  OFFERED --> CANCELLED: dispatcher cancels
+  ACCEPTED --> PICKED_UP: rider confirms pickup
+  ACCEPTED --> CANCELLED: cancel or reassign
+  PICKED_UP --> DELIVERED: authorized handoff
+  PICKED_UP --> CANCELLED: approved exception
+  REJECTED --> [*]
+  EXPIRED --> [*]
+  CANCELLED --> [*]
+  DELIVERED --> [*]

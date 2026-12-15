@@ -1,0 +1,30 @@
+flowchart LR
+  Member[Member / customer]
+  Vendor[Vendor / restaurant staff]
+  Provider[Service provider / staff]
+  Rider[Delivery rider]
+  Admin[Admin / Super Admin]
+  Flutter[Flutter web and mobile]
+  API[NestJS versioned REST API]
+  DB[(PostgreSQL + PostGIS)]
+  Redis[(Redis + BullMQ)]
+  Worker[Notification / async workers]
+  Auth[Firebase Authentication]
+  Media[Media storage: local volume / optional S3]
+  Future[Future providers: payment / maps / push / email / SMS]
+
+  Member --> Flutter
+  Vendor --> Flutter
+  Provider --> Flutter
+  Rider --> Flutter
+  Admin --> Flutter
+  Flutter -->|HTTPS + ID token| API
+  Flutter -->|Sign in / refresh| Auth
+  API -->|Verify ID token| Auth
+  API --> DB
+  API --> Redis
+  Redis --> Worker
+  Worker --> DB
+  API --> Media
+  Worker -. future adapters .-> Future
+  API -. approved provider adapters .-> Future

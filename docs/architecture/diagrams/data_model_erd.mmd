@@ -1,0 +1,208 @@
+erDiagram
+  PROFILE ||--o{ ASSET_LISTING : owns_current
+  PROFILE ||--o{ FOOD_RESTAURANT : owns_current
+  PROFILE ||--o| SERVICE_PROVIDER : owns_current
+  PROFILE ||--o{ FOOD_ORDER : buys_current
+  PROFILE ||--o{ FOOD_ORDER : merchant_snapshot_current
+  PROFILE ||--o{ SERVICE_REQUEST : customer_current
+  PROFILE ||--o{ SERVICE_MESSAGE : sender_current
+  PROFILE ||--o{ USER_ROLE : receives_proposed
+  ROLE ||--o{ USER_ROLE : assigned_proposed
+  ROLE ||--o{ ROLE_PERMISSION : has_proposed
+  PERMISSION ||--o{ ROLE_PERMISSION : included_proposed
+  PROFILE ||--o{ ROLE_APPLICATION : requests_proposed
+  ROLE ||--o{ ROLE_APPLICATION : requested_proposed
+  ORGANIZATION ||--o{ ORGANIZATION_MEMBER : contains_proposed
+  PROFILE ||--o{ ORGANIZATION_MEMBER : joins_proposed
+  ORGANIZATION ||--o{ USER_ROLE : scopes_proposed
+  ORGANIZATION ||--o{ ORGANIZATION_INVITATION : issues_proposed
+  ORGANIZATION ||--o{ FOOD_RESTAURANT : operates_proposed
+  ORGANIZATION ||--o{ SERVICE_PROVIDER : operates_proposed
+  SERVICE_PROVIDER ||--o{ SERVICE_REQUEST : receives_current
+  SERVICE_REQUEST ||--o{ SERVICE_MESSAGE : contains_current
+  SERVICE_REQUEST ||--o{ VISIT_PROPOSAL : schedules_current
+  SERVICE_REQUEST ||--o| SERVICE_REVIEW : receives_current
+  FOOD_RESTAURANT ||--o{ FOOD_MENU_ITEM : offers_current
+  FOOD_RESTAURANT ||--o{ FOOD_ORDER : receives_target_relation_only
+  FOOD_ORDER ||--|{ FOOD_ORDER_ITEM : snapshots_current
+  FOOD_ORDER ||--o{ FOOD_ORDER_EVENT : records_current
+  FOOD_ORDER ||--o| FOOD_SANDBOX_PAYMENT : sandbox_payment_current
+  FOOD_ORDER ||--o{ PAYMENT_ATTEMPT : has_payment_attempts_proposed
+  PAYMENT_ATTEMPT ||--o{ PAYMENT_EVENT : records_proposed
+  FOOD_ORDER ||--o{ DELIVERY_ASSIGNMENT : has_offer_history_proposed
+  DELIVERY_ASSIGNMENT ||--o{ DELIVERY_ASSIGNMENT_EVENT : records_proposed
+  PROFILE ||--o{ DELIVERY_ASSIGNMENT : rides_proposed
+  PROFILE ||--o{ DELIVERY_ASSIGNMENT_EVENT : acts_proposed
+  PROFILE ||--o{ AUDIT_LOG : acts_proposed
+  ORGANIZATION ||--o{ AUDIT_LOG : scopes_proposed
+
+  PROFILE {
+    string firebase_uid PK "current"
+    uuid member_id UK "current"
+    string display_name "current"
+  }
+  ASSET_LISTING {
+    int id PK "current"
+    string owner_uid FK "current Member owner"
+    string market_code FK "current"
+    string status "current"
+  }
+  FOOD_RESTAURANT {
+    int id PK "current"
+    string owner_uid FK "current creator and legacy owner"
+    uuid client_key "current"
+    bigint organization_id FK "proposed"
+  }
+  FOOD_MENU_ITEM {
+    int id PK "current"
+    int restaurant_id FK "current"
+    uuid client_key "current"
+    decimal price "current"
+  }
+  SERVICE_PROVIDER {
+    int id PK "current"
+    string owner_uid FK "current unique owner"
+    bigint organization_id FK "proposed"
+  }
+  SERVICE_REQUEST {
+    int id PK "current"
+    string customer_uid FK "current"
+    int provider_id FK "current"
+    string status "current"
+  }
+  SERVICE_MESSAGE {
+    int id PK "current"
+    int request_id FK "current"
+    string sender_uid FK "current"
+    uuid client_key "current"
+  }
+  VISIT_PROPOSAL {
+    int request_id PK "current"
+    int revision PK "current"
+    string proposed_by "current"
+    datetime starts_at "current"
+  }
+  SERVICE_REVIEW {
+    int id PK "current"
+    int request_id FK UK "current"
+    int rating "current"
+  }
+  FOOD_ORDER {
+    int id PK "current"
+    int restaurant_id "current scalar, no FK"
+    string buyer_uid FK "current"
+    string merchant_uid FK "current actor snapshot"
+    string status "current"
+  }
+  ROLE {
+    string code PK "proposed"
+    string allowed_scope "proposed"
+    boolean self_requestable "proposed"
+  }
+  PERMISSION {
+    string code PK "proposed"
+    string resource "proposed"
+    string action "proposed"
+  }
+  ROLE_PERMISSION {
+    string role_code FK "proposed"
+    string permission_code FK "proposed"
+  }
+  USER_ROLE {
+    bigint id PK "proposed"
+    string firebase_uid FK "proposed"
+    string role_code FK "proposed"
+    string scope_type "proposed ACCOUNT ORGANIZATION PLATFORM"
+    bigint organization_id FK "proposed nullable by scope"
+    string status "proposed"
+  }
+  ROLE_APPLICATION {
+    bigint id PK "proposed"
+    string applicant_uid FK "proposed"
+    string role_code FK "proposed"
+    string scope_type "proposed"
+    bigint organization_id FK "proposed optional by scope"
+    string status "proposed"
+    string reviewer_uid FK "proposed optional"
+  }
+  ORGANIZATION {
+    bigint id PK "proposed"
+    string type "proposed"
+    string status "proposed"
+  }
+  ORGANIZATION_MEMBER {
+    bigint id PK "proposed"
+    bigint organization_id FK "proposed"
+    string firebase_uid FK "proposed"
+    string relationship_kind "proposed descriptive only"
+    string status "proposed eligibility only"
+  }
+  ORGANIZATION_INVITATION {
+    bigint id PK "proposed"
+    bigint organization_id FK "proposed"
+    string token_hash UK "proposed"
+    string status "proposed"
+    datetime expires_at "proposed"
+  }
+  FOOD_SANDBOX_PAYMENT {
+    int order_id PK "current one per order"
+    uuid reference UK "current"
+    datetime confirmed_at "current nullable"
+  }
+  FOOD_ORDER_ITEM {
+    int order_id PK "current"
+    int item_id PK "current snapshot key"
+    string name "current snapshot"
+    int quantity "current"
+    decimal unit_price "current snapshot"
+  }
+  FOOD_ORDER_EVENT {
+    int id PK "current"
+    int order_id FK "current"
+    string status "current"
+    datetime occurred_at "current"
+  }
+  PAYMENT_ATTEMPT {
+    bigint id PK "proposed many per order"
+    int food_order_id FK
+    string status
+    decimal amount
+    string currency
+  }
+  PAYMENT_EVENT {
+    bigint id PK "proposed"
+    bigint payment_attempt_id FK
+    string provider_event_id UK
+    datetime occurred_at
+  }
+  DELIVERY_ASSIGNMENT {
+    bigint id PK "proposed one offer attempt"
+    int food_order_id FK "proposed many attempts per order"
+    string rider_uid FK "proposed"
+    string status "proposed"
+    datetime offered_at "proposed"
+    datetime expires_at "proposed"
+    datetime responded_at "proposed nullable"
+    datetime picked_up_at "proposed nullable"
+    datetime delivered_at "proposed nullable"
+    datetime cancelled_at "proposed nullable"
+    datetime ended_at "proposed nullable"
+  }
+  DELIVERY_ASSIGNMENT_EVENT {
+    bigint id PK "proposed append-only"
+    bigint assignment_id FK "proposed"
+    string actor_uid FK "proposed nullable"
+    string actor_type "proposed"
+    string action "proposed"
+    string from_status "proposed"
+    string to_status "proposed"
+    string reason "proposed"
+    datetime occurred_at "proposed"
+  }
+  AUDIT_LOG {
+    bigint id PK "proposed"
+    string actor_uid FK "proposed"
+    string action "proposed"
+    string target_type "proposed"
+    string target_id "proposed"
+  }

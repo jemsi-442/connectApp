@@ -1,0 +1,21 @@
+sequenceDiagram
+  actor Client
+  participant API as NestJS API
+  participant Auth as Firebase Authentication
+  participant Policy as Authorization policy
+  participant DB as PostgreSQL / Prisma
+  Client->>API: HTTPS request + Firebase ID token + resource context
+  API->>Auth: Verify token signature, issuer, audience, expiry
+  Auth-->>API: Verified Firebase UID
+  API->>DB: Load active profile, grants, membership and resource scope
+  DB-->>Policy: Current authorization facts
+  Policy->>Policy: Check permission + role + org + owner/participant + state
+  alt Authorized
+    Policy-->>API: Permit
+    API->>DB: Execute validated domain operation / transaction
+    DB-->>API: Result
+    API-->>Client: DTO + request ID
+  else Denied
+    Policy-->>API: Deny without leaking object existence
+    API-->>Client: Stable 403/404 error + request ID
+  end

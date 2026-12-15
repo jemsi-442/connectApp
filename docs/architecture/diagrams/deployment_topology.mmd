@@ -1,0 +1,25 @@
+flowchart TB
+  Web[Flutter Web static build]
+  Mobile[Android / iOS app stores]
+  Edge[TLS edge / CDN / reverse proxy]
+  API[NestJS API replicas]
+  Worker[Separate async worker process]
+  DB[(Managed PostgreSQL + PostGIS + backups)]
+  Redis[(Redis / BullMQ)]
+  Media[(Private object storage)]
+  Firebase[Firebase Authentication]
+  Providers[Approved payment / maps / push / email providers]
+  Web --> Edge
+  Mobile --> Edge
+  Edge --> API
+  API --> DB
+  API --> Redis
+  Redis --> Worker
+  Worker --> DB
+  API --> Media
+  API --> Firebase
+  Worker -. adapter calls .-> Providers
+  API -. approved adapters .-> Providers
+
+  Note[Proposed production topology; current repository provides Docker Compose development services only.]
+  Note -.-> API

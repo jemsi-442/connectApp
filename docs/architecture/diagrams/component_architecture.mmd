@@ -1,0 +1,56 @@
+flowchart TB
+  subgraph Client[Flutter client]
+    Shell[Authenticated shell + workspace context]
+    MemberUI[Member discovery / profile]
+    AssetUI[Assets]
+    FoodUI[Food / orders]
+    ServiceUI[Services]
+    ConnectUI[Connect / inbox / safety]
+    AdminUI[Admin tools]
+    Shell --> MemberUI
+    Shell --> AssetUI
+    Shell --> FoodUI
+    Shell --> ServiceUI
+    Shell --> ConnectUI
+    Shell --> AdminUI
+  end
+  subgraph API[NestJS modular monolith — proposed module boundaries]
+    Identity[Identity + Profile]
+    Policy[Roles + Permissions + Organizations]
+    Assets[Asset marketplace]
+    Food[Restaurant + Catalog]
+    Orders[Orders + Fulfilment]
+    Services[Service marketplace]
+    Delivery[Delivery + Rider — proposed]
+    Social[Connect + Safety]
+    Messaging[Messaging + Inbox]
+    Notifications[Notifications]
+    Payments[Payments — provider not selected]
+    Admin[Admin + Audit]
+    Identity --> Policy
+    Policy --> Assets
+    Policy --> Food
+    Policy --> Orders
+    Policy --> Services
+    Policy --> Delivery
+    Policy --> Social
+    Policy --> Messaging
+    Policy --> Admin
+    Orders --> Payments
+    Orders --> Delivery
+    Food --> Orders
+    Assets --> Messaging
+    Services --> Messaging
+    Social --> Messaging
+    Orders --> Notifications
+    Services --> Notifications
+    Admin --> Notifications
+  end
+  Client -->|REST /api/v1| API
+  API -->|Prisma + parameterized PostGIS SQL| DB[(PostgreSQL + PostGIS)]
+  API --> Queue[(Redis + BullMQ)]
+  Queue --> Workers[Async workers]
+  Workers --> DB
+  API --> Auth[Firebase Auth verification]
+  API --> Object[Local / S3-compatible media]
+  Workers -. optional adapters .-> Providers[Payment / maps / push / email]

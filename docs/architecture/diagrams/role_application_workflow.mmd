@@ -1,0 +1,21 @@
+sequenceDiagram
+  actor Member
+  actor Reviewer as Authorized Admin
+  participant App as Flutter
+  participant API as NestJS API / policy
+  participant DB as PostgreSQL
+  Member->>App: Request Vendor / Provider / Rider role
+  App->>API: POST /me/role-applications
+  API->>API: Verify token; ensure role is self-requestable
+  API->>DB: Persist PENDING application + audit event
+  DB-->>API: Application receipt
+  API-->>App: Pending status
+  Reviewer->>API: Review application
+  API->>DB: Check review permission and prevent self-approval
+  API->>DB: Transaction: decision + assignment + audit
+  DB-->>API: Committed outcome
+  API-->>App: Approved / rejected decision
+  App->>API: GET /me/workspaces
+  API->>DB: Resolve active role and organization memberships
+  DB-->>API: Member + authorized workspaces
+  API-->>App: Workspace choices

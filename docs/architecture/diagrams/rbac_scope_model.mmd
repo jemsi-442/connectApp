@@ -1,0 +1,22 @@
+flowchart LR
+  Profile[Profile / Firebase UID]
+  Assignment[UserRole assignment]
+  Role[Role catalogue]
+  Map[RolePermission mapping]
+  Permission[Permission]
+  Membership[OrganizationMember status]
+  Organization[Organization]
+  Resource[Business resource]
+  Policy[Server authorization policy]
+
+  Profile --> Assignment
+  Assignment --> Role
+  Role --> Map --> Permission
+  Assignment -. organization scope .-> Organization
+  Profile --> Membership --> Organization
+  Organization --> Resource
+  Assignment --> Policy
+  Membership --> Policy
+  Resource --> Policy
+  Permission --> Policy
+  Policy -->|allow only if all scope/status checks pass| Decision[Allow / deny]

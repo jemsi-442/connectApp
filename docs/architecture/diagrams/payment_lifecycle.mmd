@@ -1,0 +1,20 @@
+sequenceDiagram
+  actor Customer
+  participant App as Flutter
+  participant API as NestJS API
+  participant DB as PostgreSQL
+  participant PSP as Future payment provider
+  Customer->>App: Confirm order and payment method
+  App->>API: Create payment attempt (idempotency key)
+  API->>DB: Persist attempt with immutable amount/currency
+  API->>PSP: Create provider payment using provider idempotency key
+  PSP-->>API: Provider reference / next action
+  API-->>App: Payment instructions/status
+  PSP->>API: Signed webhook event
+  API->>API: Verify signature, timestamp, replay and event uniqueness
+  API->>DB: Persist receipt; validate order/amount/currency; transition payment
+  DB-->>API: Durable result
+  API-->>PSP: Acknowledge after durable receipt
+  API-->>App: Client polls payment/order status
+
+  Note over PSP,API: Target flow only; no live provider/webhook is implemented.

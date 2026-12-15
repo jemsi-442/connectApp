@@ -1,0 +1,7 @@
+stateDiagram-v2
+  [*] --> PLACED
+  PLACED --> CONFIRMED: merchant accepts
+  PLACED --> REJECTED: merchant rejects
+  CONFIRMED --> PREPARING: merchant starts
+  PREPARING --> OUT_FOR_DELIVERY: current merchant dispatch
+  OUT_FOR_DELIVERY --> DELIVERED: current merchant confirmation
