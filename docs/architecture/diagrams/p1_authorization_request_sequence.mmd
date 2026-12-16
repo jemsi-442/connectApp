@@ -1,0 +1,78 @@
+sequenceDiagram
+  %% P0-10 is conditional design approval only; this flow does not implement MFA or step-up.
+  %% No break-glass or emergency access path is defined.
+  actor Client
+  participant API as NestJS API
+  participant Firebase as Firebase Admin SDK
+  participant Policy as Authorization Policy Service (proposed)
+  participant DB as PostgreSQL / Prisma
+  participant Audit as Authorization Audit (same DB transaction)
+
+  Client->>API: HTTPS request + Firebase ID token
+  API->>Firebase: Verify token signature, issuer, audience, expiry
+  Firebase-->>API: Verified Firebase UID
+  API->>Policy: Authorize UID + server-derived action and target
+  Note over Policy,DB: Role catalogue: MEMBER, RESTAURANT_VENDOR, SERVICE_PROVIDER, RIDER, ORG_OWNER, ORG_ADMIN, ADMIN, SUPER_ADMIN. Moderation is a permission bundle.
+  Policy->>DB: Load Profile.suspended
+  DB-->>Policy: Account eligibility
+  alt Profile missing or suspended
+    Policy-->>API: Deny all protected application operations
+    API-->>Client: 403/404 stable error + requestId
+  else Profile exists and is not suspended
+    Policy->>DB: Resolve route policy and target resource link state server-side
+    DB-->>Policy: Target category and authoritative resource scope
+    alt Existing owner-UID route and resource is unlinked
+      Policy->>DB: Apply the route's existing ownerUid/participant checks
+      DB-->>Policy: Current legacy authorization facts
+      Note over Policy,DB: Preserve existing authorization behavior until approved migration. Do not require a new UserRole for this legacy path.
+    else Resource is linked to an Organization
+      Policy->>DB: Resolve organizationId from resource; load organization dimensions
+      DB-->>Policy: Verification, operational, suspension and closure facts
+      Policy->>DB: Load matching OrganizationMember + organization UserRole + RolePermission
+      DB-->>Policy: Membership, grant approval/status provenance and permission
+      Policy->>Policy: Require same org scope; apply org-local suspension and domain checks
+      Note over Policy,DB: Account- or platform-scoped grants cannot bypass organization ownership. Never fallback to ownerUid.
+    else Account-scoped operation that is not an organization-owned resource
+      Policy->>DB: Load active ACCOUNT UserRole + RolePermission
+      DB-->>Policy: Account grant and permission facts
+      Policy->>Policy: Check account resource/participant and domain rules
+    else Platform-scoped operation
+      Policy->>DB: Load active PLATFORM UserRole + explicit RolePermission
+      DB-->>Policy: Platform grant and permission facts
+      Policy->>Policy: Check target/action policy
+      Note over Policy,DB: Null organizationId is not platform authority; no blanket Admin bypass.
+    end
+    Policy->>Policy: Apply precedence: account suspension; org-local status; membership; grant; permission; resource/domain rules
+    alt Any required check fails
+      Policy-->>API: Deny by default; no ownerUid fallback for linked resources
+      API-->>Client: 403/404 stable error + requestId
+    else Checks pass for selected authorization path
+      alt Authorization-changing operation
+        alt RoleApplication decision with grant workflow
+          Policy->>DB: Transactionally record application decision and linked pending grant intent
+          Policy->>Audit: Record application decision and request linkage
+          Policy->>DB: Commit decision, pending intent and audit; no active UserRole grant
+          DB-->>API: Approved application, grant still pending activation controls
+          API-->>Client: Application decision DTO; no authorization implied
+        else Grant activation or other privileged change
+          Policy->>DB: Lock exact change request/version and verify target and approval digests
+          Policy->>DB: Revalidate eligibility; activate only after all required approvals
+          Policy->>Audit: Write before/after event in same transaction
+          alt Audit write or approval-integrity check fails
+            Policy->>DB: Roll back transaction
+            Policy-->>API: Fail closed
+            API-->>Client: 503/409 stable error + requestId
+          else Change and audit commit
+            Policy->>DB: Commit
+            DB-->>API: Committed result
+            API-->>Client: Success DTO + requestId
+          end
+        end
+      else Read or non-authorization-changing operation
+        Policy-->>API: Permit scoped operation
+        API->>DB: Execute object-scoped query/mutation
+        DB-->>API: Result
+        API-->>Client: DTO + requestId
+      end
+    end
+  end

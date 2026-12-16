@@ -1,0 +1,200 @@
+erDiagram
+  %% Exact role codes: MEMBER, RESTAURANT_VENDOR, SERVICE_PROVIDER, RIDER, ORG_OWNER, ORG_ADMIN, ADMIN, SUPER_ADMIN.
+  %% Proposed logical model only. P0 decisions remain pending as recorded; P0-10 is conditional design approval only.
+  %% No MFA/step-up implementation or enforcement, break-glass, or emergency access is authorized by this diagram.
+  PROFILE ||--o{ USER_ROLE : subject
+  ROLE ||--o{ USER_ROLE : assigned
+  PROFILE o|--o{ USER_ROLE : human_grantor
+  PROFILE o|--o{ USER_ROLE : approves
+  PROFILE o|--o{ USER_ROLE : suspends_grant
+  PROFILE o|--o{ USER_ROLE : revokes_grant
+  AUTHORIZATION_CHANGE_REQUEST o|--o| USER_ROLE : authorizes_optional
+  ROLE ||--o{ ROLE_PERMISSION : maps
+  PERMISSION ||--o{ ROLE_PERMISSION : includes
+  PROFILE ||--o{ ORGANIZATION_MEMBER : member
+  PROFILE o|--o{ ORGANIZATION_MEMBER : creates_membership
+  PROFILE o|--o{ ORGANIZATION_MEMBER : suspends_membership
+  PROFILE o|--o{ ORGANIZATION_MEMBER : removes_membership
+  ORGANIZATION ||--o{ ORGANIZATION_MEMBER : contains
+  ORGANIZATION o|--o{ USER_ROLE : optional_organization_scope
+  PROFILE ||--o{ ROLE_APPLICATION : applicant
+  ROLE ||--o{ ROLE_APPLICATION : requested
+  ORGANIZATION o|--o{ ROLE_APPLICATION : optional_scope
+  PROFILE o|--o{ ROLE_APPLICATION : reviewer
+  PROFILE o|--o{ ROLE_APPLICATION : decision_actor
+  AUTHORIZATION_CHANGE_REQUEST o|--o| ROLE_APPLICATION : optional_grant_intent
+  ORGANIZATION ||--o{ ORGANIZATION_INVITATION : issues
+  PROFILE ||--o{ ORGANIZATION_INVITATION : issuer
+  PROFILE o|--o{ ORGANIZATION_INVITATION : accepts
+  PROFILE o|--o{ ORGANIZATION : suspends_org
+  PROFILE o|--o{ ORGANIZATION : closes_org
+  MARKET ||--o{ ORGANIZATION : operates_in
+  PROFILE ||--o{ AUTHORIZATION_CHANGE_REQUEST : requester
+  PROFILE o|--o{ AUTHORIZATION_CHANGE_REQUEST : subject
+  ORGANIZATION o|--o{ AUTHORIZATION_CHANGE_REQUEST : optional_scope
+  AUTHORIZATION_CHANGE_REQUEST ||--o{ AUTHORIZATION_APPROVAL : receives
+  PROFILE ||--o{ AUTHORIZATION_APPROVAL : approver
+  PROFILE o|--o{ AUTHORIZATION_AUDIT_EVENT : human_actor
+  PROFILE o|--o{ AUTHORIZATION_AUDIT_EVENT : subject
+  ORGANIZATION o|--o{ AUTHORIZATION_AUDIT_EVENT : optional_scope
+  AUTHORIZATION_CHANGE_REQUEST o|--o{ AUTHORIZATION_AUDIT_EVENT : optional_link
+  PROFILE ||--o{ FOOD_RESTAURANT : legacy_owner
+  ORGANIZATION o|--o{ FOOD_RESTAURANT : optional_owner
+  PROFILE ||--o| SERVICE_PROVIDER : legacy_owner
+  ORGANIZATION o|--o{ SERVICE_PROVIDER : optional_owner
+
+  PROFILE {
+    string firebase_uid PK "current identity key"
+    uuid member_id UK "current public identifier"
+    boolean suspended "current account eligibility flag"
+  }
+  ROLE {
+    string code PK "exact catalogue codes are listed in the baseline"
+    string allowed_scope "proposed ACCOUNT ORGANIZATION PLATFORM"
+    boolean self_requestable "proposed"
+  }
+  PERMISSION {
+    string code PK "proposed stable code"
+    string resource "proposed"
+    string action "proposed"
+  }
+  MARKET {
+    string code PK "current market code"
+  }
+  ROLE_PERMISSION {
+    string role_code PK, FK "proposed"
+    string permission_code PK, FK "proposed"
+  }
+  ORGANIZATION {
+    bigint id PK "proposed"
+    string type "proposed pending policy"
+    string verification_status "separate dimension"
+    string operational_status "separate dimension"
+    boolean suspended "organization-local restriction"
+    string suspended_by_uid FK "proposed nullable"
+    datetime suspended_at "proposed nullable"
+    string suspension_reason "proposed nullable"
+    string closure_state "separate; values pending policy"
+    string closed_by_uid FK "proposed nullable"
+    datetime closed_at "proposed nullable"
+    string closure_reason "proposed nullable"
+    string market_code "proposed"
+  }
+  ORGANIZATION_MEMBER {
+    bigint id PK "proposed"
+    bigint organization_id FK "required"
+    string profile_uid FK "required"
+    string relationship_kind "descriptive only; grants no permission"
+    string status "membership eligibility only"
+    string created_by_uid FK "proposed nullable system actor handled by audit"
+    datetime created_at "proposed"
+    string suspended_by_uid FK "proposed nullable"
+    datetime suspended_at "proposed nullable"
+    string suspension_reason "proposed nullable; retained with actor and time"
+    string removed_by_uid FK "proposed nullable"
+    datetime removed_at "proposed nullable"
+    string removal_reason "proposed nullable"
+    datetime updated_at "proposed"
+  }
+  USER_ROLE {
+    bigint id PK "proposed immutable grant history"
+    string profile_uid FK "required subject"
+    string role_code FK "MEMBER grant persisted during successful app registration"
+    string scope_type "ACCOUNT ORGANIZATION PLATFORM"
+    bigint organization_id FK "required iff ORGANIZATION scope"
+    string grant_status "ACTIVE SUSPENDED REVOKED"
+    string grantor_type "HUMAN or SYSTEM"
+    string granted_by_uid FK "nullable only for system actor"
+    string system_actor_code "required for system grantor"
+    string approved_by_uid FK "optional final activation attribution"
+    bigint authorization_change_request_id FK "nullable when change control applies"
+    string reason "proposed"
+    datetime granted_at "proposed"
+    string suspended_by_uid FK "proposed nullable"
+    datetime suspended_at "proposed nullable"
+    string suspension_reason "proposed nullable"
+    string revoked_by_uid FK "proposed nullable"
+    datetime revoked_at "proposed nullable terminal revocation"
+    string revocation_reason "proposed nullable"
+    datetime expires_at "optional only if policy approves"
+  }
+  ROLE_APPLICATION {
+    bigint id PK "proposed"
+    string applicant_uid FK "required"
+    string role_code FK "required exact role code"
+    string scope_type "typed proposed scope"
+    bigint organization_id FK "required iff ORGANIZATION scope"
+    string status "PENDING UNDER_REVIEW APPROVED REJECTED optional WITHDRAWN"
+    datetime created_at "required"
+    string reviewer_uid FK "current reviewer nullable"
+    string decision_actor_uid FK "nullable until decision"
+    datetime decision_at "nullable until decision"
+    string decision_reason "nullable until decision"
+    bigint authorization_change_request_id FK "optional pending grant intent; approval does not activate grant"
+  }
+  ORGANIZATION_INVITATION {
+    bigint id PK "proposed"
+    bigint organization_id FK "required"
+    string token_digest UK "never store raw token"
+    string verified_account_binding "protected reference"
+    string status "single-use lifecycle proposed"
+    datetime expires_at "expiry pending approval"
+    string issued_by_uid FK "required"
+    string accepted_by_uid FK "proposed nullable"
+  }
+  AUTHORIZATION_CHANGE_REQUEST {
+    bigint id PK "proposed immutable request"
+    string action_code "proposed"
+    string requester_uid FK "required"
+    string subject_uid FK "proposed nullable"
+    string target_scope_type "ACCOUNT ORGANIZATION PLATFORM"
+    bigint target_organization_id FK "required iff ORGANIZATION scope"
+    string target_type "typed target discriminator"
+    string target_id "target identity; validated by domain FK"
+    int request_version "proposed"
+    string payload_digest "canonical immutable request digest"
+    string reason "proposed"
+    string approval_status "separate from grant status"
+    string status "request lifecycle; values pending policy"
+    datetime created_at "request row created"
+    datetime submitted_at "immutable contents digest-bound for review"
+  }
+  AUTHORIZATION_APPROVAL {
+    bigint id PK "proposed"
+    bigint change_request_id FK "required"
+    string approver_uid FK "required distinct Profile"
+    int request_version "approved request version"
+    string approved_payload_digest "must equal current request digest"
+    string decision "proposed"
+    string reason "proposed"
+    datetime decided_at "proposed"
+  }
+  AUTHORIZATION_AUDIT_EVENT {
+    bigint id PK "proposed append-only"
+    string actor_type "HUMAN or SYSTEM; exactly one identity form"
+    string actor_uid FK "required for HUMAN; null for SYSTEM"
+    string system_actor_code "required for SYSTEM; no fabricated human UID"
+    string subject_uid FK "proposed nullable"
+    string action_code "proposed action"
+    string target_type "typed target discriminator"
+    string target_id "target identity; validated by domain policy"
+    string scope_type "ACCOUNT ORGANIZATION PLATFORM"
+    bigint organization_id FK "required iff organization scope"
+    string outcome "proposed"
+    string reason "minimize sensitive content"
+    string request_id "correlation/request ID"
+    bigint change_request_id FK "optional linkage"
+    string before_state_summary "minimal data"
+    string after_state_summary "minimal data"
+    datetime occurred_at "proposed"
+  }
+  FOOD_RESTAURANT {
+    int id PK "current"
+    string owner_uid FK "current legacy attribution"
+    bigint organization_id FK "proposed nullable during migration"
+  }
+  SERVICE_PROVIDER {
+    int id PK "current"
+    string owner_uid FK "current legacy attribution; currently unique"
+    bigint organization_id FK "proposed nullable during migration"
+  }
